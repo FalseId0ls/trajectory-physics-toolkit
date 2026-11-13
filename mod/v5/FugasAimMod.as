@@ -1,0 +1,303 @@
+package {
+    import flash.events.Event;
+    import flash.events.IOErrorEvent;
+    import flash.events.ProgressEvent;
+    import flash.events.SecurityErrorEvent;
+    import flash.geom.Point;
+    import flash.net.Socket;
+    import flash.utils.ByteArray;
+    import flash.utils.Endian;
+    import flash.utils.getDefinitionByName;
+    import flash.utils.getQualifiedClassName;
+    import flash.utils.getTimer;
+
+    /** Button-triggered trajectory analysis. Never changes aim, charge or fires. */
+    public final class FugasAimMod {
+        private static const LIMIT:int = 16 * 1024 * 1024;
+        private static const MAX_REPLY:int = 512 * 1024;
+        private static const TIMEOUT:int = 15000;
+        private static var initialized:Boolean;
+        private static var singletons:Object;
+        private static var force:Object;
+        private static var socket:Socket;
+        private static var requested:Boolean;
+        private static var deadline:int;
+        private static var replyLength:int = -1;
+        private static var serial:uint;
+        private static var capture:Object;
+        private static var pending:Object;
+        private static var shown:Object;
+
+        public static function bootstrap():void {
+            if (initialized) return;
+            try {
+                singletons = getDefinitionByName("ru.pragmatix.wormix.controller.Singletons");
+                force = getDefinitionByName("ru.pragmatix.wormix.physics.Force");
+                singletons.getFlashStage().addEventListener(Event.ENTER_FRAME, onFrame);
+                FugasDiagnostics.setAction(requestAnalysis);
+                initialized = true;
+                FugasDiagnostics.mark("analysis button ready");
+                FugasDiagnostics.setStatus("Select Fugas in a stable local turn, then tap Drown shot.");
+            } catch (error:Error) { FugasDiagnostics.report(error); }
+        }
+
+        public static function requestAnalysis():void {
+            if (requested || pending) {
+                FugasDiagnostics.setStatus("Analysis already in progress.");
+                return;
+            }
+            try {
+                var state:Object = readState();
+                if (!state) {
+                    FugasDiagnostics.setStatus("Select Fugas during your turn and wait for the scene to stop moving.");
+                    return;
+                }
+                requested = true;
+                capture = null; shown = null;
+                FugasDiagnostics.clearPaths();
+                FugasDiagnostics.mark("Drown shot requested");
+                if (!socket || !socket.connected) connect();
+            } catch (error:Error) { fail(error); }
+        }
+
+        private static function connect():void {
+            socket = new Socket();
+            socket.endian = Endian.BIG_ENDIAN;
+            socket.addEventListener(Event.CONNECT, onConnect);
+            socket.addEventListener(Event.CLOSE, onError);
+            socket.addEventListener(IOErrorEvent.IO_ERROR, onError);
+            socket.addEventListener(SecurityErrorEvent.SECURITY_ERROR, onError);
+            socket.addEventListener(ProgressEvent.SOCKET_DATA, onData);
+            deadline = getTimer() + TIMEOUT;
+            FugasDiagnostics.setStatus("Connecting to bridge at 127.0.0.1:51337...");
+            socket.connect("127.0.0.1", 51337);
+        }
+
+        private static function onConnect(event:Event):void {
+            FugasDiagnostics.mark("bridge connected");
+        }
+
+        private static function disconnect():void {
+            if (socket) {
+                socket.removeEventListener(Event.CONNECT, onConnect);
+                socket.removeEventListener(Event.CLOSE, onError);
+                socket.removeEventListener(ProgressEvent.SOCKET_DATA, onData);
+                // Leave error listeners to consume any already queued failure.
+                try { socket.close(); } catch (ignored:Error) {}
+            }
+            socket = null;
+            requested = false; pending = null; capture = null; replyLength = -1;
+        }
+
+        private static function fail(error:*):void {
+            disconnect();
+            shown = null;
+            FugasDiagnostics.clearPaths();
+            FugasDiagnostics.report(error);
+        }
+
+        private static function onError(event:Event):void {
+            if (event.currentTarget !== socket) return;
+            fail("Bridge unavailable. Run bridge.py and adb reverse, then tap again. " + event);
+        }
+
+        private static function describeUnit(unit:Object, enemy:Boolean):Object {
+            return {id:String(unit.getId()), x:Number(unit.x), y:Number(unit.y),
+                width:Number(unit.width), height:Number(unit.height), hp:Number(unit.hp),
+                speed_x:Number(unit.speedX), speed_y:Number(unit.speedY), enemy:enemy};
+        }
+
+        private static function readState():Object {
+            var controller:Object = singletons["_-t"];
+            if (!controller || !controller.gameMaster || !controller.scene) return null;
+            var master:Object = controller.gameMaster;
+            var scene:Object = controller.scene;
+            if (!master.localTurn() || !scene.gameObjectProcessor.isSceneStable()) return null;
+            var unit:Object = master.activeUnit;
+            if (!unit || unit.disposed || !unit.stable || !unit.weapon) return null;
+            var weapon:Object = unit.weapon;
+            if (getQualifiedClassName(weapon) != "ru.pragmatix.wormix.weapons::GroundBreaker") return null;
+            var crosshair:Object = weapon.getCurrentCrosshair();
+            if (!crosshair || !crosshair.isActive() || crosshair["_-q1G"]()) return null;
+            var enemies:Object = master.getEnemies(unit);
+            var worms:Array = [];
+            for each (var other:Object in master.getAllUnits()) {
+                if (other && !other.disposed) worms.push(describeUnit(other, enemies.indexOf(other) >= 0));
+            }
+            var ammo:Object = weapon.getPrimaryAmmo();
+            var state:Object = {scene:scene, unit:unit, width:int(scene.sceneW), height:int(scene.sceneH),
+                water_y:Number(scene.getWaterLevel()), turn:int(master.getTurnNumber()),
+                shooter:describeUnit(unit, false), worms:worms, direction:int(unit.direction),
+                current_angle:Number(crosshair.getAngle()), angle_step:Number(crosshair.getAngleDelta()),
+                gravity:Number(force.GRAVITY.ay), wind_power:int(force.getWindPower()), wind_ax:Number(force.WIND.ax),
+                weapon:"GroundBreaker", charge:20, power:Number(weapon["_-U1W"](20)),
+                damage:Number(ammo.damage.value), damage_radius:Number(ammo.damageRadius.value),
+                explosion_radius:Number(ammo.explosionRadius.value)};
+            if (state.width <= 0 || state.height <= 0 || Number(state.width) * state.height > LIMIT ||
+                !isFinite(state.current_angle) || !isFinite(state.angle_step) || state.angle_step <= 0 ||
+                (state.direction != 1 && state.direction != -1) || state.power != 45) return null;
+            state.key = JSON.stringify([state.turn, state.width, state.height, state.water_y,
+                state.shooter, worms, state.direction, state.power, state.angle_step,
+                state.wind_power, state.gravity, state.wind_ax, state.damage, state.damage_radius, state.explosion_radius]);
+            return state;
+        }
+
+        private static function encode(bytes:ByteArray):String {
+            const alphabet:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            var parts:Array = [];
+            bytes.compress(); bytes.position = 0;
+            while (bytes.bytesAvailable) {
+                var left:int = bytes.bytesAvailable;
+                var a:int = bytes.readUnsignedByte();
+                var b:int = left > 1 ? bytes.readUnsignedByte() : 0;
+                var c:int = left > 2 ? bytes.readUnsignedByte() : 0;
+                parts.push(alphabet.charAt(a >> 2) + alphabet.charAt(((a & 3) << 4) | (b >> 4)) +
+                    (left > 1 ? alphabet.charAt(((b & 15) << 2) | (c >> 6)) : "=") +
+                    (left > 2 ? alphabet.charAt(c & 63) : "="));
+            }
+            return parts.join("");
+        }
+
+        private static function scan(state:Object):Boolean {
+            if (!capture || capture.scene !== state.scene || capture.key != state.key) {
+                capture = {scene:state.scene, key:state.key, x:0, y:0, value:0, permanent:0,
+                    bits:0, bytes:new ByteArray(), permanentBytes:new ByteArray()};
+            }
+            var began:int = getTimer();
+            var count:int = 0;
+            while (capture.y < state.height && count < 32768) {
+                capture.value = (capture.value << 1) | (state.scene.hitTestPoint(capture.x, capture.y) ? 1 : 0);
+                capture.permanent = (capture.permanent << 1) | (state.scene.hitTestPermanent(capture.x, capture.y) ? 1 : 0);
+                capture.x++; capture.bits++; count++;
+                if (capture.bits == 8 || capture.x == state.width) {
+                    capture.bytes.writeByte(capture.value << (8 - capture.bits));
+                    capture.permanentBytes.writeByte(capture.permanent << (8 - capture.bits));
+                    capture.bits = 0; capture.value = 0; capture.permanent = 0;
+                }
+                if (capture.x == state.width) { capture.x = 0; capture.y++; }
+                if ((count & 255) == 0 && getTimer() - began >= 4) break;
+            }
+            FugasDiagnostics.setStatus("Scanning terrain: " + int(100 * capture.y / state.height) + "%");
+            return capture.y == state.height;
+        }
+
+        private static function send(state:Object):void {
+            var snapshot:Object = {};
+            for each (var key:String in ["turn", "shooter", "worms", "direction", "current_angle", "angle_step",
+                "weapon", "charge", "power", "damage", "damage_radius", "explosion_radius", "gravity", "wind_power", "wind_ax"]) {
+                snapshot[key] = state[key];
+            }
+            snapshot.version = 2; snapshot.mode = "drown"; snapshot.id = ++serial;
+            snapshot.terrain = {width:state.width, height:state.height, water_y:state.water_y,
+                encoding:"zlib-base64-bitset-msb", data:encode(capture.bytes), permanent_data:encode(capture.permanentBytes)};
+            var bytes:ByteArray = new ByteArray();
+            bytes.writeUTFBytes(JSON.stringify(snapshot));
+            if (bytes.length > 8 * 1024 * 1024) throw new Error("snapshot too large");
+            pending = {state:state, id:serial};
+            capture = null;
+            socket.writeUnsignedInt(bytes.length); socket.writeBytes(bytes); socket.flush();
+            deadline = getTimer() + TIMEOUT;
+            FugasDiagnostics.mark("snapshot " + serial + " sent");
+            FugasDiagnostics.setStatus("Searching for a clear-fall drowning shot...");
+        }
+
+        private static function onData(event:ProgressEvent):void {
+            try {
+                if (replyLength < 0) {
+                    if (socket.bytesAvailable < 4) return;
+                    replyLength = socket.readUnsignedInt();
+                    if (replyLength < 1 || replyLength > MAX_REPLY) throw new Error("invalid response length");
+                }
+                if (socket.bytesAvailable < replyLength) return;
+                var result:Object = JSON.parse(socket.readUTFBytes(replyLength));
+                replyLength = -1;
+                if (!pending || result.version != 2 || result.id != pending.id || socket.bytesAvailable != 0) throw new Error("unexpected response");
+                var state:Object = readState();
+                if (!state || state.scene !== pending.state.scene || state.unit !== pending.state.unit || state.key != pending.state.key) {
+                    FugasDiagnostics.setStatus("Battle changed. Tap again for a fresh trajectory.");
+                } else if (result.status == "predicted") {
+                    if (!isFinite(Number(result.angle)) || !(result.trajectory is Array) || !(result.fall_path is Array)) throw new Error("invalid trajectory");
+                    shown = {state:state, result:result};
+                    FugasDiagnostics.mark("predicted drowning shot: target " + result.target);
+                    FugasDiagnostics.setStatus("Predicted drown | UP " + result.taps_up + " / DOWN " + result.taps_down +
+                        " | full power\nCyan: shot, green: fall, orange: crater. Aim and fire manually.");
+                    render();
+                } else {
+                    FugasDiagnostics.mark(String(result.message));
+                    FugasDiagnostics.setStatus(String(result.message));
+                }
+                disconnect();
+            } catch (error:Error) { fail(error); }
+        }
+
+        private static function render():void {
+            if (!shown) return;
+            var scene:Object = shown.state.scene;
+            var origin:Point = scene.stagePointToGroundPoint(new Point(0, 0));
+            var ux:Point = scene.stagePointToGroundPoint(new Point(1, 0));
+            var uy:Point = scene.stagePointToGroundPoint(new Point(0, 1));
+            var a:Number = ux.x - origin.x, b:Number = ux.y - origin.y;
+            var c:Number = uy.x - origin.x, d:Number = uy.y - origin.y;
+            var det:Number = a * d - b * c;
+            if (Math.abs(det) < .000000001) return;
+            var starling:Object = getDefinitionByName("starling.core.Starling").current;
+            var view:Object = starling.viewPort;
+            var map:Object = {x:origin.x, y:origin.y, a:a, b:b, c:c, d:d, det:det,
+                view:view, stageWidth:starling.stage.stageWidth, stageHeight:starling.stage.stageHeight};
+            var result:Object = shown.result;
+            var circle:Array = [];
+            for (var i:int = 0; i <= 48; i++) {
+                var t:Number = i * Math.PI / 24;
+                circle.push([Number(result.impact[0]) + Math.cos(t) * Number(result.explosion_radius),
+                    Number(result.impact[1]) + Math.sin(t) * Number(result.explosion_radius)]);
+            }
+            FugasDiagnostics.draw(project(result.trajectory, map), project(result.fall_path, map), project(circle, map));
+        }
+
+        private static function project(points:Array, map:Object):Array {
+            var output:Array = [];
+            for each (var point:Array in points) {
+                var x:Number = Number(point[0]) - map.x;
+                var y:Number = Number(point[1]) - map.y;
+                output.push([map.view.x + (map.d * x - map.c * y) / map.det * map.view.width / map.stageWidth,
+                    map.view.y + (map.a * y - map.b * x) / map.det * map.view.height / map.stageHeight]);
+            }
+            return output;
+        }
+
+        private static function onFrame(event:Event):void {
+            try {
+                if (!requested && !shown) return;
+                var state:Object = readState();
+                if (shown) {
+                    if (!state || state.scene !== shown.state.scene || state.key != shown.state.key) {
+                        shown = null; FugasDiagnostics.clearPaths();
+                        FugasDiagnostics.setStatus("Battle changed. Tap Drown shot for a fresh trajectory.");
+                    } else {
+                        shown.state.current_angle = state.current_angle;
+                        var taps:int = int(Math.round((Number(shown.result.angle) - state.current_angle) /
+                            (state.direction * state.angle_step)));
+                        FugasDiagnostics.setStatus("Predicted drown | UP " + Math.max(0, -taps) + " / DOWN " + Math.max(0, taps) +
+                            " | full power\nCyan: shot, green: fall, orange: crater. Aim and fire manually.");
+                        render();
+                    }
+                }
+                if (!requested) return;
+                if (!state) {
+                    disconnect();
+                    FugasDiagnostics.setStatus("Battle is moving or weapon changed. Tap again when stable.");
+                    return;
+                }
+                if (!socket || !socket.connected) {
+                    if (getTimer() > deadline) fail("Bridge connection timed out.");
+                    return;
+                }
+                if (pending) {
+                    if (getTimer() > deadline) fail("Analysis timed out. Tap again to retry.");
+                    return;
+                }
+                if (scan(state)) send(state);
+            } catch (error:Error) { fail(error); }
+        }
+    }
+}

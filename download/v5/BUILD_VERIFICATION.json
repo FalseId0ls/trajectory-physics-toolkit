@@ -1,0 +1,64 @@
+{
+  "status": "diagnostic/button candidate; Android startup not verified",
+  "baseline_sha256": "3d931339c6c83d8f20898bf3e3343afd26d164c929d1dce1fca1c50fa5adaf21",
+  "v2_script_scope_defect": {
+    "declared": 2,
+    "required": 3,
+    "valid": false
+  },
+  "v2_script_stack_defect": {
+    "declared": 2,
+    "valid": false,
+    "underflow_at": "initproperty"
+  },
+  "compiled_script_scopes": {
+    "FugasAimMod": {
+      "declared": 3,
+      "required": 3,
+      "valid": true
+    },
+    "FugasDiagnostics": {
+      "declared": 3,
+      "required": 3,
+      "valid": true
+    }
+  },
+  "compiled_script_stacks": {
+    "FugasAimMod": {
+      "declared": 2,
+      "required": 2,
+      "final_depth": 0,
+      "valid": true
+    },
+    "FugasDiagnostics": {
+      "declared": 2,
+      "required": 2,
+      "final_depth": 0,
+      "valid": true
+    }
+  },
+  "trace_calls_retained": true,
+  "unrelated_class_script_template_changes": [],
+  "expected_changed_game_classes": [
+    "Application",
+    "MobileMain",
+    "FugasAimMod"
+  ],
+  "new_game_classes": [
+    "FugasDiagnostics"
+  ],
+  "asasm_file_count": 22075,
+  "swf_changes": "DoABC only",
+  "cws_fws_equal": true,
+  "native_patch": "unchanged from v2",
+  "native_sha256": "b62b188967dec1c855b5b589b1aaaab353bb40718e23a36691fb8c35c9730c69",
+  "device_tested": false,
+  "sha256": {
+    "wormix-mobile-patched.swf": "9820b8142b2f3973dde39fb178e51596c5baccd195f595e2917ecbb5b6310a57",
+    "wormix-mobile-patched-cws.swf": "7006d814160f3d941d39050b6b6a5b66301def850ec135380156221b9aadcf88"
+  },
+  "source_sha256": {
+    "FugasDiagnostics.as": "d764f11366afa5f9ae41468e097c44ce95baa8251c0b0c81a38145a5f7ab61cc",
+    "FugasAimMod.as": "691b6c70192a70577c739803c406d4aeffba27bb928dc27efb74b02e910f1937"
+  }
+}

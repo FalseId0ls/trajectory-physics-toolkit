@@ -1,0 +1,1086 @@
+class
+ refid "FugasDiagnostics"
+ instance QName(PackageNamespace(""), "FugasDiagnostics")
+  extends QName(PackageNamespace(""), "Object")
+  flag SEALED
+  flag FINAL
+  flag PROTECTEDNS
+  protectedns ProtectedNamespace("FugasDiagnostics")
+  iinit
+   name ""
+   refid "FugasDiagnostics/instance/init"
+   body
+    maxstack 1
+    localcount 1
+    initscopedepth 4
+    maxscopedepth 5
+    code
+     getlocal0
+     pushscope
+
+     getlocal0
+     constructsuper      0
+
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; instance
+ cinit
+  name ""
+  refid "FugasDiagnostics/class/init"
+  body
+   maxstack 2
+   localcount 1
+   initscopedepth 3
+   maxscopedepth 4
+   code
+    getlocal0
+    pushscope
+
+    findproperty        QName(PrivateNamespace("FugasDiagnostics"), "history")
+    newarray            0
+    setproperty         QName(PrivateNamespace("FugasDiagnostics"), "history")
+
+    findproperty        QName(PrivateNamespace("FugasDiagnostics"), "lastCheckpoint")
+    pushstring          "not attached"
+    setproperty         QName(PrivateNamespace("FugasDiagnostics"), "lastCheckpoint")
+
+    returnvoid
+   end ; code
+  end ; body
+ end ; method
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "nativeStage") slotid 1 type QName(PackageNamespace("flash.display"), "Stage") end
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "layer") slotid 2 type QName(PackageNamespace("flash.display"), "Sprite") end
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "button") slotid 3 type QName(PackageNamespace("flash.display"), "Sprite") end
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "label") slotid 4 type QName(PackageNamespace("flash.text"), "TextField") end
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "status") slotid 5 type QName(PackageNamespace("flash.text"), "TextField") end
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "boot") slotid 6 type QName(PackageNamespace("flash.text"), "TextField") end
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "paths") slotid 7 type QName(PackageNamespace("flash.display"), "Shape") end
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "action") slotid 8 type QName(PackageNamespace(""), "Function") end
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "history") slotid 9 type QName(PackageNamespace(""), "Array") end
+ trait slot QName(PrivateNamespace("FugasDiagnostics"), "lastCheckpoint") slotid 10 type QName(PackageNamespace(""), "String") value Utf8("not attached") end
+ trait method QName(PrivateNamespace("FugasDiagnostics"), "field") flag FINAL dispid 3
+  method
+   name ""
+   refid "FugasDiagnostics/class/FugasDiagnostics/class/field"
+   param QName(PackageNamespace(""), "int")
+   param QName(PackageNamespace(""), "uint")
+   returns QName(PackageNamespace("flash.text"), "TextField")
+   body
+    maxstack 5
+    localcount 4
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PackageNamespace("flash.text"), "TextField")
+     constructprop       QName(PackageNamespace("flash.text"), "TextField"), 0
+     coerce              QName(PackageNamespace("flash.text"), "TextField")
+     setlocal3
+
+     getlocal3
+     findpropstrict      QName(PackageNamespace("flash.text"), "TextFormat")
+     pushstring          "_sans"
+     getlocal1
+     getlocal2
+     constructprop       QName(PackageNamespace("flash.text"), "TextFormat"), 3
+     setproperty         QName(PackageNamespace(""), "defaultTextFormat")
+
+     getlocal3
+     pushfalse
+     setproperty         QName(PackageNamespace(""), "mouseEnabled")
+
+     getlocal3
+     pushtrue
+     setproperty         QName(PackageNamespace(""), "multiline")
+
+     getlocal3
+     pushtrue
+     setproperty         QName(PackageNamespace(""), "wordWrap")
+
+     getlocal3
+     returnvalue
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PackageNamespace(""), "attach") flag FINAL dispid 4
+  method
+   name ""
+   refid "FugasDiagnostics/class/attach"
+   param QName(PackageNamespace("flash.display"), "Sprite")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 6
+    localcount 2
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     convert_b
+     dup
+     convert_b
+     iftrue              L13
+
+     pop
+     getlocal1
+     getproperty         QName(PackageNamespace(""), "stage")
+     not
+     convert_b
+L13:
+     iffalse             L15
+
+     returnvoid
+
+L15:
+     findproperty        QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getlocal1
+     getproperty         QName(PackageNamespace(""), "stage")
+     setproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+
+     findproperty        QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     findpropstrict      QName(PackageNamespace("flash.display"), "Sprite")
+     constructprop       QName(PackageNamespace("flash.display"), "Sprite"), 0
+     setproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     pushfalse
+     setproperty         QName(PackageNamespace(""), "mouseEnabled")
+
+     findproperty        QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     findpropstrict      QName(PackageNamespace("flash.display"), "Shape")
+     constructprop       QName(PackageNamespace("flash.display"), "Shape"), 0
+     setproperty         QName(PrivateNamespace("FugasDiagnostics"), "paths")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     callproperty        QName(PackageNamespace(""), "addChild"), 1
+     pop
+     findproperty        QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "field")
+     pushbyte            16
+     pushint             16769154
+     callproperty        QName(PrivateNamespace("FugasDiagnostics"), "field"), 2
+     setproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     pushtrue
+     setproperty         QName(PackageNamespace(""), "background")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     pushint             2106410
+     setproperty         QName(PackageNamespace(""), "backgroundColor")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     pushbyte            78
+     setproperty         QName(PackageNamespace(""), "height")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     callproperty        QName(PackageNamespace(""), "addChild"), 1
+     pop
+     findproperty        QName(PrivateNamespace("FugasDiagnostics"), "button")
+     findpropstrict      QName(PackageNamespace("flash.display"), "Sprite")
+     constructprop       QName(PackageNamespace("flash.display"), "Sprite"), 0
+     setproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+     pushtrue
+     setproperty         QName(PackageNamespace(""), "buttonMode")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PackageNamespace(""), "graphics")
+     pushint             1402304
+     pushdouble          0x1.e666666666666p-1
+     callproperty        QName(PackageNamespace(""), "beginFill"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PackageNamespace(""), "graphics")
+     pushbyte            0
+     pushbyte            0
+     pushshort           180
+     pushbyte            48
+     pushbyte            12
+     callproperty        QName(PackageNamespace(""), "drawRoundRect"), 5
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PackageNamespace(""), "graphics")
+     callproperty        QName(PackageNamespace(""), "endFill"), 0
+     pop
+     findproperty        QName(PrivateNamespace("FugasDiagnostics"), "label")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "field")
+     pushbyte            21
+     pushint             16777215
+     callproperty        QName(PrivateNamespace("FugasDiagnostics"), "field"), 2
+     setproperty         QName(PrivateNamespace("FugasDiagnostics"), "label")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "label")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "label")
+     pushstring          "Drown shot"
+     setproperty         QName(PackageNamespace(""), "text")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "label")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "label")
+     pushshort           176
+     setproperty         QName(PackageNamespace(""), "width")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "label")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "label")
+     pushbyte            36
+     setproperty         QName(PackageNamespace(""), "height")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "label")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "label")
+     pushbyte            10
+     setproperty         QName(PackageNamespace(""), "x")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "label")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "label")
+     pushbyte            9
+     setproperty         QName(PackageNamespace(""), "y")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "label")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "label")
+     callproperty        QName(PackageNamespace(""), "addChild"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+     findpropstrict      QName(PackageNamespace("flash.events"), "MouseEvent")
+     getproperty         QName(PackageNamespace("flash.events"), "MouseEvent")
+     getproperty         QName(PackageNamespace(""), "CLICK")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "onClick")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "onClick")
+     callproperty        QName(PackageNamespace(""), "addEventListener"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+     callproperty        QName(PackageNamespace(""), "addChild"), 1
+     pop
+     findproperty        QName(PrivateNamespace("FugasDiagnostics"), "status")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "field")
+     pushbyte            17
+     pushint             16777215
+     callproperty        QName(PrivateNamespace("FugasDiagnostics"), "field"), 2
+     setproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+     pushtrue
+     setproperty         QName(PackageNamespace(""), "background")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+     pushint             2106410
+     setproperty         QName(PackageNamespace(""), "backgroundColor")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+     pushbyte            68
+     setproperty         QName(PackageNamespace(""), "height")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+     callproperty        QName(PackageNamespace(""), "addChild"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     callproperty        QName(PackageNamespace(""), "addChild"), 1
+     pop
+     getlocal1
+     getproperty         QName(PackageNamespace(""), "loaderInfo")
+     getproperty         QName(PackageNamespace(""), "uncaughtErrorEvents")
+     findpropstrict      QName(PackageNamespace("flash.events"), "UncaughtErrorEvent")
+     getproperty         QName(PackageNamespace("flash.events"), "UncaughtErrorEvent")
+     getproperty         QName(PackageNamespace(""), "UNCAUGHT_ERROR")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "onError")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "onError")
+     pushtrue
+     pushint             2147483647
+     callproperty        QName(PackageNamespace(""), "addEventListener"), 4
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     findpropstrict      QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace(""), "RESIZE")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layout")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layout")
+     callproperty        QName(PackageNamespace(""), "addEventListener"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     findpropstrict      QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace(""), "ENTER_FRAME")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "keepVisible")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "keepVisible")
+     callproperty        QName(PackageNamespace(""), "addEventListener"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layout")
+     callproperty        QName(PrivateNamespace("FugasDiagnostics"), "layout"), 0
+     pop
+     findpropstrict      QName(PackageNamespace(""), "mark")
+     pushstring          "v5: MobileMain.init"
+     callproperty        QName(PackageNamespace(""), "mark"), 1
+     pop
+     findpropstrict      QName(PackageNamespace(""), "setStatus")
+     pushstring          "Waiting for game startup. Analysis does not connect until tapped."
+     callproperty        QName(PackageNamespace(""), "setStatus"), 1
+     pop
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasDiagnostics"), "layout") flag FINAL dispid 5
+  method
+   name ""
+   refid "FugasDiagnostics/class/FugasDiagnostics/class/layout"
+   param QName(PackageNamespace("flash.events"), "Event")
+   returns QName(PackageNamespace(""), "void")
+   flag HAS_OPTIONAL
+   optional Null()
+   body
+    maxstack 5
+    localcount 2
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     not
+     iffalse             L7
+
+     returnvoid
+
+L7:
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     pushbyte            12
+     setproperty         QName(PackageNamespace(""), "x")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     pushbyte            12
+     setproperty         QName(PackageNamespace(""), "y")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     pushshort           180
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PackageNamespace(""), "stageWidth")
+     pushbyte            24
+     subtract
+     callproperty        QName(PackageNamespace(""), "max"), 2
+     setproperty         QName(PackageNamespace(""), "width")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+     pushbyte            16
+     setproperty         QName(PackageNamespace(""), "x")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "button")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "button")
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     pushbyte            94
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PackageNamespace(""), "stageHeight")
+     pushbyte            66
+     subtract
+     callproperty        QName(PackageNamespace(""), "max"), 2
+     setproperty         QName(PackageNamespace(""), "y")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+     pushshort           208
+     setproperty         QName(PackageNamespace(""), "x")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     pushbyte            94
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PackageNamespace(""), "stageHeight")
+     pushbyte            78
+     subtract
+     callproperty        QName(PackageNamespace(""), "max"), 2
+     setproperty         QName(PackageNamespace(""), "y")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     pushbyte            120
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PackageNamespace(""), "stageWidth")
+     pushshort           224
+     subtract
+     callproperty        QName(PackageNamespace(""), "max"), 2
+     setproperty         QName(PackageNamespace(""), "width")
+
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasDiagnostics"), "keepVisible") flag FINAL dispid 6
+  method
+   name ""
+   refid "FugasDiagnostics/class/FugasDiagnostics/class/keepVisible"
+   param QName(PackageNamespace("flash.events"), "Event")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 4
+    localcount 2
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     coerce_a
+     convert_b
+     dup
+     convert_b
+     iffalse             L18
+
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PackageNamespace(""), "parent")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     strictequals
+     coerce_a
+     convert_b
+L18:
+     dup
+     convert_b
+     iffalse             L35
+
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     callproperty        QName(PackageNamespace(""), "getChildIndex"), 1
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PackageNamespace(""), "numChildren")
+     pushbyte            1
+     subtract
+     equals
+     not
+     convert_b
+L35:
+     iffalse             L47
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "layer")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "nativeStage")
+     getproperty         QName(PackageNamespace(""), "numChildren")
+     pushbyte            1
+     subtract
+     callproperty        QName(PackageNamespace(""), "setChildIndex"), 2
+     pop
+L47:
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasDiagnostics"), "onClick") flag FINAL dispid 7
+  method
+   name ""
+   refid "FugasDiagnostics/class/FugasDiagnostics/class/onClick"
+   param QName(PackageNamespace("flash.events"), "MouseEvent")
+   returns QName(PackageNamespace(""), "void")
+   flag NEED_ACTIVATION
+   body
+    maxstack 3
+    localcount 4
+    initscopedepth 4
+    maxscopedepth 9
+    code
+     getlocal0
+     pushscope
+
+     newactivation
+     dup
+     setlocal2
+
+     pushscope
+
+     getscopeobject      1
+     getlocal1
+     setslot             1
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "action")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "action")
+     pushnull
+     ifeq                L36
+
+L13:
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "action")
+     callproperty        QName(PrivateNamespace("FugasDiagnostics"), "action"), 0
+     pop
+L16:
+     jump                L35
+
+L17:
+     getlocal0
+     pushscope
+
+     getlocal2
+     pushscope
+
+     newcatch            0
+     dup
+     setlocal3
+
+     dup
+     pushscope
+
+     swap
+     setslot             1
+
+     findpropstrict      QName(PackageNamespace(""), "report")
+     getscopeobject      2
+     getslot             1
+     callproperty        QName(PackageNamespace(""), "report"), 1
+     pop
+     popscope
+     kill                3
+L35:
+     jump                L43
+
+L36:
+     findpropstrict      QName(PackageNamespace(""), "setStatus")
+     pushstring          "Game not ready. Last startup step: "
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "lastCheckpoint")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "lastCheckpoint")
+     add
+     callproperty        QName(PackageNamespace(""), "setStatus"), 1
+     pop
+L43:
+     returnvoid
+    end ; code
+    try from L13 to L16 target L17 type QName(PackageNamespace(""), "Error") name QName(PackageNamespace(""), "error") end
+    trait slot QName(PackageInternalNs(""), "event") slotid 1 type QName(PackageNamespace("flash.events"), "MouseEvent") end
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PackageNamespace(""), "setAction") flag FINAL dispid 8
+  method
+   name ""
+   refid "FugasDiagnostics/class/setAction"
+   param QName(PackageNamespace(""), "Function")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 2
+    localcount 2
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findproperty        QName(PrivateNamespace("FugasDiagnostics"), "action")
+     getlocal1
+     setproperty         QName(PrivateNamespace("FugasDiagnostics"), "action")
+
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PackageNamespace(""), "setStatus") flag FINAL dispid 9
+  method
+   name ""
+   refid "FugasDiagnostics/class/setStatus"
+   param QName(PackageNamespace(""), "String")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 2
+    localcount 2
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+     convert_b
+     iffalse             L10
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "status")
+     getlocal1
+     setproperty         QName(PackageNamespace(""), "text")
+
+L10:
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PackageNamespace(""), "mark") flag FINAL dispid 10
+  method
+   name ""
+   refid "FugasDiagnostics/class/mark"
+   param QName(PackageNamespace(""), "String")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 4
+    localcount 3
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findproperty        QName(PrivateNamespace("FugasDiagnostics"), "lastCheckpoint")
+     getlocal1
+     setproperty         QName(PrivateNamespace("FugasDiagnostics"), "lastCheckpoint")
+
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     pushstring          " "
+     add
+     getlocal1
+     add
+     coerce_s
+     setlocal2
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "history")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "history")
+     getlocal2
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "push"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "history")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "history")
+     getproperty         QName(PackageNamespace(""), "length")
+     pushbyte            40
+     ifngt               L27
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "history")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "history")
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "shift"), 0
+     pop
+L27:
+     findpropstrict      QName(PackageNamespace(""), "trace")
+     pushstring          "FugasAimMod: "
+     getlocal2
+     add
+     callproperty        QName(PackageNamespace(""), "trace"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     convert_b
+     iffalse             L48
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     pushstring          "Fugas v5 | "
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "history")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "history")
+     pushbyte            -3
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "slice"), 1
+     pushstring          "\n"
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "join"), 1
+     add
+     setproperty         QName(PackageNamespace(""), "text")
+
+L48:
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasDiagnostics"), "onError") flag FINAL dispid 11
+  method
+   name ""
+   refid "FugasDiagnostics/class/FugasDiagnostics/class/onError"
+   param QName(PackageNamespace("flash.events"), "UncaughtErrorEvent")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 2
+    localcount 2
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PackageNamespace(""), "report")
+     getlocal1
+     getproperty         QName(PackageNamespace(""), "error")
+     callproperty        QName(PackageNamespace(""), "report"), 1
+     pop
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PackageNamespace(""), "report") flag FINAL dispid 12
+  method
+   name ""
+   refid "FugasDiagnostics/class/report"
+   param null
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 3
+    localcount 6
+    initscopedepth 3
+    maxscopedepth 6
+    code
+     getlocal0
+     pushscope
+
+     pushnull
+     coerce_s
+     setlocal3
+
+     pushnull
+     coerce              QName(PackageNamespace("flash.net"), "SharedObject")
+     setlocal            4
+
+     findpropstrict      QName(PackageNamespace(""), "String")
+     getlocal1
+     callproperty        QName(PackageNamespace(""), "String"), 1
+     coerce_s
+     setlocal2
+
+     getlocal1
+     findpropstrict      QName(PackageNamespace(""), "Error")
+     getproperty         QName(PackageNamespace(""), "Error")
+     istypelate
+     iffalse             L34
+
+     findpropstrict      QName(PackageNamespace(""), "Error")
+     getlocal1
+     callproperty        QName(PackageNamespace(""), "Error"), 1
+     callproperty        QName(PackageNamespace(""), "getStackTrace"), 0
+     coerce_s
+     setlocal3
+
+     getlocal3
+     convert_b
+     iffalse             L34
+
+     getlocal2
+     pushstring          "\n"
+     getlocal3
+     add
+     add
+     coerce_s
+     setlocal2
+
+L34:
+     findpropstrict      QName(PackageNamespace(""), "mark")
+     pushstring          "ERROR "
+     getlocal2
+     add
+     callproperty        QName(PackageNamespace(""), "mark"), 1
+     pop
+     findpropstrict      QName(PackageNamespace(""), "setStatus")
+     getlocal2
+     callproperty        QName(PackageNamespace(""), "setStatus"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     convert_b
+     iffalse             L63
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     pushshort           180
+     setproperty         QName(PackageNamespace(""), "height")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     pushstring          "Fugas v5: "
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "lastCheckpoint")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "lastCheckpoint")
+     add
+     setproperty         QName(PackageNamespace(""), "text")
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "boot")
+     pushint             16747136
+     setproperty         QName(PackageNamespace(""), "textColor")
+
+L63:
+     findpropstrict      QName(PackageNamespace("flash.net"), "SharedObject")
+     getproperty         QName(PackageNamespace("flash.net"), "SharedObject")
+     pushstring          "fugas_diagnostics_v5"
+     callproperty        QName(PackageNamespace(""), "getLocal"), 1
+     coerce              QName(PackageNamespace("flash.net"), "SharedObject")
+     setlocal            4
+
+     getlocal            4
+     getproperty         QName(PackageNamespace(""), "data")
+     getlocal2
+     setproperty         Multiname("lastError", [PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+
+     getlocal            4
+     getproperty         QName(PackageNamespace(""), "data")
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "history")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "history")
+     setproperty         Multiname("history", [PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+
+     getlocal            4
+     callproperty        QName(PackageNamespace(""), "flush"), 0
+     pop
+L81:
+     jump                L93
+
+L82:
+     getlocal0
+     pushscope
+
+     newcatch            0
+     dup
+     setlocal            5
+
+     dup
+     pushscope
+
+     swap
+     setslot             1
+
+     popscope
+     kill                5
+L93:
+     returnvoid
+    end ; code
+    try from L63 to L81 target L82 type QName(PackageNamespace(""), "Error") name QName(PackageNamespace(""), "ignored") end
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PackageNamespace(""), "clearPaths") flag FINAL dispid 13
+  method
+   name ""
+   refid "FugasDiagnostics/class/clearPaths"
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 1
+    localcount 1
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     convert_b
+     iffalse             L11
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PackageNamespace(""), "graphics")
+     callproperty        QName(PackageNamespace(""), "clear"), 0
+     pop
+L11:
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PackageNamespace(""), "draw") flag FINAL dispid 14
+  method
+   name ""
+   refid "FugasDiagnostics/class/draw"
+   param QName(PackageNamespace(""), "Array")
+   param QName(PackageNamespace(""), "Array")
+   param QName(PackageNamespace(""), "Array")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 4
+    localcount 4
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     not
+     iffalse             L7
+
+     returnvoid
+
+L7:
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PackageNamespace(""), "graphics")
+     callproperty        QName(PackageNamespace(""), "clear"), 0
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "polyline")
+     getlocal1
+     pushint             2541311
+     pushbyte            3
+     callproperty        QName(PrivateNamespace("FugasDiagnostics"), "polyline"), 3
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "polyline")
+     getlocal2
+     pushint             7798531
+     pushbyte            3
+     callproperty        QName(PrivateNamespace("FugasDiagnostics"), "polyline"), 3
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "polyline")
+     getlocal3
+     pushint             16758605
+     pushbyte            2
+     callproperty        QName(PrivateNamespace("FugasDiagnostics"), "polyline"), 3
+     pop
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasDiagnostics"), "polyline") flag FINAL dispid 15
+  method
+   name ""
+   refid "FugasDiagnostics/class/FugasDiagnostics/class/polyline"
+   param QName(PackageNamespace(""), "Array")
+   param QName(PackageNamespace(""), "uint")
+   param QName(PackageNamespace(""), "Number")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 4
+    localcount 5
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     getlocal1
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L14
+
+     pop
+     getlocal1
+     getproperty         QName(PackageNamespace(""), "length")
+     pushbyte            0
+     equals
+     convert_b
+L14:
+     iffalse             L16
+
+     returnvoid
+
+L16:
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PackageNamespace(""), "graphics")
+     getlocal3
+     getlocal2
+     pushdouble          0x1.e666666666666p-1
+     callproperty        QName(PackageNamespace(""), "lineStyle"), 3
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PackageNamespace(""), "graphics")
+     getlocal1
+     pushbyte            0
+     getproperty         MultinameL([PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+     pushbyte            0
+     getproperty         MultinameL([PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+     getlocal1
+     pushbyte            0
+     getproperty         MultinameL([PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+     pushbyte            1
+     getproperty         MultinameL([PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+     callproperty        QName(PackageNamespace(""), "moveTo"), 2
+     pop
+     pushbyte            1
+     convert_i
+     setlocal            4
+
+     jump                L63
+
+L43:
+     label
+     findpropstrict      QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PrivateNamespace("FugasDiagnostics"), "paths")
+     getproperty         QName(PackageNamespace(""), "graphics")
+     getlocal1
+     getlocal            4
+     getproperty         MultinameL([PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+     pushbyte            0
+     getproperty         MultinameL([PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+     getlocal1
+     getlocal            4
+     getproperty         MultinameL([PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+     pushbyte            1
+     getproperty         MultinameL([PrivateNamespace("FugasDiagnostics"), PackageNamespace(""), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), PrivateNamespace("FugasDiagnostics.as$1"), ProtectedNamespace("FugasDiagnostics"), StaticProtectedNs("FugasDiagnostics")])
+     callproperty        QName(PackageNamespace(""), "lineTo"), 2
+     pop
+     getlocal            4
+     increment_i
+     convert_i
+     setlocal            4
+
+L63:
+     getlocal            4
+     getlocal1
+     getproperty         QName(PackageNamespace(""), "length")
+     iflt                L43
+
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+end ; class

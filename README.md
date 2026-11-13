@@ -1,5 +1,14 @@
 # Wormix FugasAimMod
 
+The latest work is the **[v5 diagnostic/button candidate](download/v5/README.md)**:
+[download bundle](download/wormix-fugas-patch-v5.zip).
+It adds visible startup/error reporting and a button that requests a predicted
+clear-fall drowning trajectory. Android startup is **not yet verified**; the
+original and failing APKs are needed to finish diagnosing the reported hang.
+Existing v2, v3, and the independently created v4/v4b branches are preserved.
+
+## Earlier Phase 2 build
+
 The Phase 2 build is in [`download/v3`](download/v3/README.md).
 
 - [Download the v3 bundle](download/wormix-fugas-patch-v3.zip)

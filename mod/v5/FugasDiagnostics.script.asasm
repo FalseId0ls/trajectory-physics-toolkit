@@ -1,0 +1,32 @@
+script
+ sinit
+  name ""
+  refid "FugasDiagnostics/init"
+  body
+   maxstack 2
+   localcount 1
+   initscopedepth 1
+   maxscopedepth 3
+   code
+    getlocal0
+    pushscope
+
+    findpropstrict      Multiname("FugasDiagnostics", [PackageNamespace("")])
+    findpropstrict      QName(PackageNamespace(""), "Object")
+    getproperty         QName(PackageNamespace(""), "Object")
+    pushscope
+
+    findpropstrict      QName(PackageNamespace(""), "Object")
+    getproperty         QName(PackageNamespace(""), "Object")
+    newclass            "FugasDiagnostics"
+    popscope
+    initproperty        QName(PackageNamespace(""), "FugasDiagnostics")
+
+    returnvoid
+   end ; code
+  end ; body
+ end ; method
+ trait class QName(PackageNamespace(""), "FugasDiagnostics")
+  #include "FugasDiagnostics.class.asasm"
+ end ; trait
+end ; script

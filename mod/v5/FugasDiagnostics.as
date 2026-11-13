@@ -1,0 +1,155 @@
+package {
+    import flash.display.Shape;
+    import flash.display.Sprite;
+    import flash.display.Stage;
+    import flash.events.Event;
+    import flash.events.MouseEvent;
+    import flash.events.UncaughtErrorEvent;
+    import flash.net.SharedObject;
+    import flash.text.TextField;
+    import flash.text.TextFormat;
+    import flash.utils.getTimer;
+
+    /** Native display-list diagnostics: independent of Starling/menu startup. */
+    public final class FugasDiagnostics {
+        private static var nativeStage:Stage;
+        private static var layer:Sprite;
+        private static var button:Sprite;
+        private static var label:TextField;
+        private static var status:TextField;
+        private static var boot:TextField;
+        private static var paths:Shape;
+        private static var action:Function;
+        private static var history:Array = [];
+        private static var lastCheckpoint:String = "not attached";
+
+        private static function field(size:int, color:uint):TextField {
+            var text:TextField = new TextField();
+            text.defaultTextFormat = new TextFormat("_sans", size, color);
+            text.mouseEnabled = false;
+            text.multiline = true;
+            text.wordWrap = true;
+            return text;
+        }
+
+        public static function attach(root:Sprite):void {
+            if (nativeStage || !root.stage) return;
+            nativeStage = root.stage;
+            layer = new Sprite();
+            layer.mouseEnabled = false;
+            paths = new Shape();
+            layer.addChild(paths);
+            boot = field(16, 0xFFE082);
+            boot.background = true;
+            boot.backgroundColor = 0x20242A;
+            boot.height = 78;
+            layer.addChild(boot);
+            button = new Sprite();
+            button.buttonMode = true;
+            button.graphics.beginFill(0x1565C0, .95);
+            button.graphics.drawRoundRect(0, 0, 180, 48, 12);
+            button.graphics.endFill();
+            label = field(21, 0xFFFFFF);
+            label.text = "Drown shot";
+            label.width = 176;
+            label.height = 36;
+            label.x = 10; label.y = 9;
+            button.addChild(label);
+            button.addEventListener(MouseEvent.CLICK, onClick);
+            layer.addChild(button);
+            status = field(17, 0xFFFFFF);
+            status.background = true;
+            status.backgroundColor = 0x20242A;
+            status.height = 68;
+            layer.addChild(status);
+            nativeStage.addChild(layer);
+            root.loaderInfo.uncaughtErrorEvents.addEventListener(
+                UncaughtErrorEvent.UNCAUGHT_ERROR, onError, true, 2147483647);
+            nativeStage.addEventListener(Event.RESIZE, layout);
+            nativeStage.addEventListener(Event.ENTER_FRAME, keepVisible);
+            layout();
+            mark("v5: MobileMain.init");
+            setStatus("Waiting for game startup. Analysis does not connect until tapped.");
+        }
+
+        private static function layout(event:Event = null):void {
+            if (!nativeStage) return;
+            boot.x = 12; boot.y = 12;
+            boot.width = Math.max(180, nativeStage.stageWidth - 24);
+            button.x = 16; button.y = Math.max(94, nativeStage.stageHeight - 66);
+            status.x = 208; status.y = Math.max(94, nativeStage.stageHeight - 78);
+            status.width = Math.max(120, nativeStage.stageWidth - 224);
+        }
+
+        private static function keepVisible(event:Event):void {
+            if (nativeStage && layer.parent === nativeStage &&
+                nativeStage.getChildIndex(layer) != nativeStage.numChildren - 1) {
+                nativeStage.setChildIndex(layer, nativeStage.numChildren - 1);
+            }
+        }
+
+        private static function onClick(event:MouseEvent):void {
+            if (action != null) {
+                try { action(); } catch (error:Error) { report(error); }
+            } else setStatus("Game not ready. Last startup step: " + lastCheckpoint);
+        }
+
+        public static function setAction(callback:Function):void { action = callback; }
+
+        public static function setStatus(message:String):void {
+            if (status) status.text = message;
+        }
+
+        public static function mark(message:String):void {
+            lastCheckpoint = message;
+            var entry:String = getTimer() + " " + message;
+            history.push(entry);
+            if (history.length > 40) history.shift();
+            trace("FugasAimMod: " + entry);
+            if (boot) boot.text = "Fugas v5 | " + history.slice(-3).join("\n");
+        }
+
+        private static function onError(event:UncaughtErrorEvent):void {
+            report(event.error);
+            // Preserve the game's existing error handling; do not suppress it.
+        }
+
+        public static function report(error:*):void {
+            var message:String = String(error);
+            if (error is Error) {
+                var stack:String = Error(error).getStackTrace();
+                if (stack) message += "\n" + stack;
+            }
+            mark("ERROR " + message);
+            setStatus(message);
+            if (boot) {
+                boot.height = 180;
+                boot.text = "Fugas v5: " + lastCheckpoint;
+                boot.textColor = 0xFF8A80;
+            }
+            try {
+                var saved:SharedObject = SharedObject.getLocal("fugas_diagnostics_v5");
+                saved.data.lastError = message;
+                saved.data.history = history;
+                saved.flush();
+            } catch (ignored:Error) {}
+        }
+
+        public static function clearPaths():void { if (paths) paths.graphics.clear(); }
+
+        public static function draw(flight:Array, fall:Array, crater:Array):void {
+            if (!paths) return;
+            paths.graphics.clear();
+            polyline(flight, 0x26C6FF, 3);
+            polyline(fall, 0x76FF03, 3);
+            polyline(crater, 0xFFB74D, 2);
+        }
+
+        private static function polyline(points:Array, color:uint, width:Number):void {
+            if (!points || points.length == 0) return;
+            paths.graphics.lineStyle(width, color, .95);
+            paths.graphics.moveTo(points[0][0], points[0][1]);
+            for (var i:int = 1; i < points.length; i++) paths.graphics.lineTo(points[i][0], points[i][1]);
+        }
+    }
+}

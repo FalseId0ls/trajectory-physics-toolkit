@@ -192,6 +192,19 @@ class SocketTests(unittest.TestCase):
         other.sendall(frame(snapshot()))
         self.assertAlmostEqual(self.reply(other), 0)
 
+    def test_v2_drowning_response_includes_matching_id_and_paths(self):
+        from test_drown import drowning_snapshot
+        sock = self.connect()
+        encoded = frame(drowning_snapshot())
+        sock.sendall(encoded[:3])
+        sock.sendall(encoded[3:])
+        result = self.reply(sock)
+        self.assertEqual(result["version"], 2)
+        self.assertEqual(result["id"], 42)
+        self.assertEqual(result["status"], "predicted")
+        self.assertGreater(len(result["trajectory"]), 1)
+        self.assertGreater(result["fall_path"][-1][1], 230)
+
 
 if __name__ == "__main__":
     unittest.main()

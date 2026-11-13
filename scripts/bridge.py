@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Length-prefixed loopback bridge for FugasAimMod v3. Python 3.10+, stdlib only."""
+"""FugasAimMod v5 loopback bridge (legacy v3 schema supported). Python 3.10+, stdlib only."""
 from __future__ import annotations
 
 import argparse
@@ -101,7 +101,7 @@ class Impact:
 
 
 def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
-             power: float, gravity: float, wind_ax: float) -> Impact | None:
+             power: float, gravity: float, wind_ax: float, path: list | None = None) -> Impact | None:
     """Port the supplied Generic/AmmoPhysicModel movement order (not SI ballistics).
 
     Uses floor(max(abs(dx), abs(dy))) iterations with the *unrounded* divisor;
@@ -110,6 +110,8 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
     px, py = shooter.x, shooter.y
     x, y = math.floor(px), math.floor(py)
     dx, dy = math.cos(angle) * power, math.sin(angle) * power
+    if path is not None:
+        path.append([x, y])
     ignored = {worm.id for worm in worms if worm.contains(x, y)}
     for _tick in range(MAX_TICKS):
         ignored = {worm.id for worm in worms if worm.id in ignored and worm.contains(x, y)}
@@ -127,11 +129,17 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
                 if terrain.solid(x, y):
                     # GroundBreaker's synchronous collision listener explodes
                     # at self.x/y before processCollision can restore old x/y.
+                    if path is not None:
+                        path.append([x, y])
                     return Impact(x, y)
                 if substep % 4 == 0:
                     for worm in worms:
                         if worm.id not in ignored and worm.contains(x, y):
+                            if path is not None:
+                                path.append([x, y])
                             return Impact(x, y, worm.id)
+        if path is not None and path[-1] != [x, y]:
+            path.append([x, y])
         if abs(wind_ax) > EPSILON:
             dx += wind_ax
         if abs(gravity) > EPSILON:
@@ -244,10 +252,14 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                 if not 1 <= size <= MAX_FRAME:
                     raise ValueError("request length exceeds limit")
                 snapshot = json.loads(recv_exact(self.request, size))
-                angle = compute_aim(snapshot)
-                reply = json.dumps(angle, allow_nan=False, separators=(",", ":")).encode("utf-8")
+                if isinstance(snapshot, dict) and snapshot.get("version") == 2:
+                    from drown_solver import analyze_drown
+                    result = analyze_drown(snapshot)
+                else:
+                    result = compute_aim(snapshot)
+                reply = json.dumps(result, allow_nan=False, separators=(",", ":")).encode("utf-8")
                 self.request.sendall(struct.pack(">I", len(reply)) + reply)
-                LOG.info("snapshot %s: %s", snapshot.get("id", "?"), "no shot" if angle is None else f"angle={angle:.9f} rad ({math.degrees(angle):.2f} deg)")
+                LOG.info("snapshot %s: %s", snapshot.get("id", "?"), result.get("status") if isinstance(result, dict) else result)
         except (OSError, EOFError, ValueError, KeyError, TypeError, OverflowError, zlib.error, binascii.Error) as error:
             LOG.info("client disconnected: %s", error)
 

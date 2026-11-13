@@ -1,0 +1,18 @@
+{
+  "python_tests": {
+    "run": 30,
+    "failures": 0,
+    "errors": 0,
+    "passed": true
+  },
+  "as3_smoke_harness": {
+    "compilation": "passed",
+    "runtime": "not executed: Chromium IPC socket operation blocked by environment"
+  },
+  "android_device_tested": false,
+  "startup_root_cause_confirmed_for_installed_apk": false,
+  "required_inputs": [
+    "original unmodified APK",
+    "failing installed/repacked APK"
+  ]
+}

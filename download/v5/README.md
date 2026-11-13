@@ -1,5 +1,13 @@
 # FugasAimMod v5 — diagnostic/button candidate
 
+> **v5.1 correction (this branch):** the drowning-shot search on the original v5 reported
+> false negatives on most real terrain. The root cause and the Python-side fix are in
+> [`download/FINDINGS_false_negatives.md`](../FINDINGS_false_negatives.md): the fall model
+> demanded a clear 34x36 body box and worm-free path, while the game samples only a 9-px
+> feet triangle and has no unit-unit collision while falling. The fixed
+> `scripts/drown_solver.py` (schema-compatible, no APK/SWF rebuild needed) and regression
+> tests are included; `wormix-fugas-patch-v5.zip` on this branch is regenerated with them.
+
 **The reported Android black screen is not yet confirmed fixed.** This candidate
 repairs known v2 bytecode defects, restores logging, adds early visible errors,
 and implements a manual **Drown shot** analysis button. It needs a device test

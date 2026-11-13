@@ -1,0 +1,178 @@
+# Drown-shot false negatives — root-cause investigation (v5)
+
+**Branch:** `wormix-fugas-patch-v5.1` (investigation + fix; `wormix-fugas-patch-v5` left intact
+as the rollback point)
+**Scope:** the v5 **Drown shot** button — `scripts/drown_solver.py` (Python bridge side only;
+no SWF/APK change is required for the fix).
+**Method:** every claim below was verified against the decompiled game p-code in
+`download/scripts.zip` (file + behavior), then reproduced with standalone scenarios against
+the actual solver code. Reproduction scripts and regression tests are included (see §6).
+
+## 1. Summary
+
+The solver's projectile side (`bridge.simulate`) is a faithful port of
+`GenericPhysicModel.nextState` / `AmmoPhysicModel` and is **not** the problem. The false
+negatives come from the **post-explosion worm-fall model** in `drown_solver.py`, which was
+written from an over-cautious mental model of the worm's body. Three of its assumptions are
+wrong versus the real game, and together they suppress nearly every drowning shot on
+realistic terrain:
+
+| # | Solver assumed | Game actually does | Impact |
+|---|---|---|---|
+| 1 | The worm's whole 34×36 body box must stay clear during the fall (`bounds()` + `exposed_clear`) | While falling, only a **9-px-wide triangle under the feet** is sampled (plus a 9-px leading edge while drifting). The body box is never tested. | Dominant false-negative source |
+| 2 | The fall is blocked if the body box touches **any other worm** (`overlaps_other`) | Falling units have **no unit-unit collision at all** (`collidesWith = COLLIDES_WITH_GROUND`) | Large |
+| 3 | The knockback is unknown, so **five** fall variants (vx ∈ {0, ±0.2} × vy ∈ {−2, 0}) must all be clear | The knockback is **deterministic**: a damaged survivor gets `(+0.2, −2)` (Math2.sign(0) = **+1**); an undamaged worm falls from rest `(0, 0)` | Medium |
+| 4 | The fall fails when `x` leaves `[0, width]` | The game disposes only past `x < −width` or `x > 2·width`; a worm drifting past the scene edge still drowns at the water line | Small |
+| 5 | Crater radius `floor(r) − 1` | `int(round(r))` (0.1 % of crater area difference) | Negligible |
+
+Secondary (documented, unmodeled) sources that can still hide valid shots: rolling after a
+landing (`UnitPhysicModel` roll), the "unstick" self-carve (`customDamage` radius
+`UNIT_HALF_HEIGHT + 1` while colliding), armor/buffs reducing blast damage below lethal, and
+shard RNG.
+
+## 2. What the game really does (p-code evidence)
+
+All references are to `download/scripts.zip` (`ru/pragmatix/wormix/…`).
+
+### 2.1 The worm's ground footprint while falling is tiny
+
+* `physics/model/GenericPhysicModel.pcode` — `nextState()` moves per substep
+  (`int(max(|dx|,|dy|))` substeps of `v/longest`), then calls `hitTestGround(prevX, prevY)`.
+* `physics/model/AnimalPhysicModel.pcode` — `hitTestGround` override: when the step delta is
+  ≤ 1 px (always true for substeps), a vertical step delegates to `HitTest.gobjUpDown` and a
+  horizontal step to `HitTest.gobjLeftRight`; only jumps larger than 1 px use the full
+  diamond (`HitTest.gameObject`).
+* `physics/HitTest.pcode` — `GOBJ_HALF_WIDTH = 4`, `GOBJ_MIN_HEIGHT = 5`;
+  `gobjUpDown(x, y, halfHeight=Physics.UNIT_HALF_HEIGHT=18, …)` samples **9 points**: columns
+  `x−4 … x+4` on rows `y+14 … y+18` forming a V under the feet (apex at `(x, y+18)`),
+  mirrored above the head (`y−18 … y−14`) while rising. `gobjLeftRight` samples the leading
+  edge column `x±4` from row `y−14` to `y+18` plus the top diagonal from `(x, y−18)`.
+* `physics/Physics.pcode` — `UNIT_WIDTH = 34`, `UNIT_HEIGHT = 36`, so the body box is 34×36,
+  but it is **never sampled during free fall**. A worm fits through any gap wider than 9 px
+  and slides past walls/ledges that touch only its shoulders.
+* Standing worms are likewise legal with their box corners inside terrain: landing
+  (`UnitPhysicModel.processCollision`) only requires the ±4 px **diamond** (`HitTest.unit`)
+  to be free and pops the worm up by up to `crawlHeight` (10) px. So the old solver's very
+  first check — the whole starting box must be clear after the crater — rejected enemies
+  that legally stand in slots, grooves and slopes.
+
+### 2.2 Falling worms do not collide with other worms
+
+* `objects/§_-219§.pcode` — `initPhysicModel`: `physParams.collidesWith =
+  PhysParams.COLLIDES_WITH_GROUND` (units never set `COLLIDES_WITH_UNIT`).
+* `physics/model/GenericPhysicModel.pcode` — the per-substep unit check runs
+  `getHitObjects()`, which is gated by `collidesWithUnit` (false for units). Worms pass
+  through each other while falling. (Unit-unit pushing only happens in the rolling/crawl
+  paths via `Physics.processEachUnitCollidingUnits`.)
+
+The old `overlaps_other()` gate therefore rejected every shot whose fall path came within
+one body width of any other worm — including the very common "enemy team standing together
+near water" case, which is precisely the shot a player wants.
+
+### 2.3 The knockback is deterministic
+
+* `objects/§_-219§.pcode` — `defaultOnDamaged`: for a `UnitPhysicModel`, if
+  `speedY > −2 + ε` then `setSpeedXY(speedX, −2)`; then if `|speedX| < 0.2 + ε` then
+  `setSpeedXY(Math2.sign(speedX) * 0.2, speedY)`.
+* `ru/pragmatix/flox/utils/Math2.pcode` — `sign(v) = v < 0 ? −1 : 1`, so
+  **`sign(0) = +1`**: a stationary worm always drifts **right** at 0.2 px/tick while popping
+  up at −2 px/tick.
+* The button only analyzes snapshots where every worm is stationary
+  (`bridge.analyze_drown` rejects moving worms, and the AS3 gate requires
+  `isSceneStable()`), so the damaged-survivor case is always exactly `(+0.2, −2)` and the
+  only-loses-ground case (no `damaged` event ⇒ no `defaultOnDamaged`) is exactly `(0, 0)`.
+* The old code required **five** variants — `(0, −2), (±0.2, −2), (±0.2, 0)` — to all be
+  clear. Four of them cannot occur for a damaged worm (`vy` is forced to −2 and `vx` is
+  never 0), so any fall clear to the right but blocked to the left (a wall on the left of
+  the drop, which the ±0.2 drift reaches within ~3 px over a long fall) was falsely
+  rejected.
+
+### 2.4 Verified-faithful parts (not causes)
+
+Checked line-by-line against the p-code and left unchanged:
+
+* Launch from the worm center at speed 45 (`calcInitialPoint(angle, 0)`,
+  `setSpeedVector`, `Weapon._-U1W` full-charge = `MAX_POWER`).
+* Substep movement order, ground test at the new pixel each substep, worm-body test every
+  4th substep with `hitTestObject` (`|int(dx)| < width/2`, `|int(dy)| < height/2`),
+  forces applied **after** movement (`GRAVITY.ay = 1`, `WIND.ax = windPower/1000`).
+* Explosion at the ammo's current pixel; crater = circle `int(round(explosionRadius))` on
+  the destructible layer only (`§_-Z1C§.drawGroundDamage` → `SceneGround.drawDamage` with
+  `DAMAGE_IMAGE_RADIUS_REVERT = 0.02` scaling — a circle of the passed radius).
+* Damage falloff `damage · (1 − d²/damageRadius²)` with the `UNIT_HALF_HEIGHT = 18`
+  vertical band (`getDamagePowerOnObject`).
+* Drowning when the unit's **center** passes the water line
+  (`checkBounds` → `getSinkLevel()` = `sceneH − getWaterHeight()` = `Scene.getWaterLevel()`).
+* Angle grid: taps are `current ± n·angleStep` clamped to the crosshair bounds; left-facing
+  angles live in `[π/2, 3π/2]` (`AngleCrosshair.moveUp/moveDown/setAngle`).
+
+## 3. Reproduced false negatives (before the fix)
+
+Scenarios are fully valid game states (worms stand per the diamond rule, center ≈ surface − 19).
+Each was confirmed to drown under a game-faithful simulator using the rules in §2, while the
+v5 solver answered `none` for **every** angle:
+
+| Scenario | Game | v5 solver |
+|---|---|---|
+| A. Enemy falls down a 17-px slot between permanent walls | drowns | `none` (initial box check) |
+| B. Permanent ledge 10 px beside the drop line | drowns | `none` (box clips ledge mid-fall) |
+| C. Second enemy worm standing 20 px from the fall path | drowns (no unit collision) | `none` (`overlaps_other`) |
+| D. Control: identical to B with the ledge 35 px away | drowns | `predicted` |
+
+The geometry behind A–C is exactly what real Wormix maps look like (islands, caves, pillar
+shoulders, worms clustered near water), which matches the reported symptom: the button
+essentially never finds a shot except on wide-open platforms.
+
+## 4. The fix (this branch)
+
+`scripts/drown_solver.py` was rewritten to use the game's own footprint:
+
+* `foot_points(x, y, up)` / `side_points(x, y, left)` port `HitTest.gobjUpDown` /
+  `HitTest.gobjLeftRight` exactly (9-point feet V, 9-px leading edge).
+* `clear_fall()` now tests, per substep, only those sample points against the carved
+  terrain; vertical and horizontal steps run their respective sample set; the fall ignores
+  all other worms; world exit only past `x < −width`, `x > 2·width`, `y < −1.2·height`;
+  drowning at `y > water_y` (center), as in `checkBounds`.
+* The starting-box and worm-overlap gates are gone — standing validity is guaranteed by the
+  snapshot itself (the game put the worm there).
+* `knockback()` picks the deterministic post-blast velocity: `(+0.2, −2)` when the target
+  takes non-lethal damage, `(0, 0)` when it only loses ground. The five-way nudge fan-out
+  is removed.
+* The ally gate keeps its purpose (never suggest a shot that drowns your own worm) but now
+  uses the same game-faithful fall, and skips allies that die to the blast.
+* Crater conservatism (`floor(r) − 1` ring) is kept deliberately — it is sound and worth
+  0.1 % of crater area.
+
+**No SWF/APK change is needed** — the v2 snapshot/reply schema is untouched; the client
+rendering, angle math and diagnostics are unaffected. Deploy by replacing
+`scripts/drown_solver.py` (and `tests/`) in the v5 bundle; `download/wormix-fugas-patch-v5.zip`
+on this branch was regenerated with the fixed files.
+
+## 5. Remaining known limitations (can still hide valid shots)
+
+* Rolling after a non-clear landing (`UnitPhysicModel.nextState` / `nextRollPos`,
+  `ROLLING_REDUCE_FACTOR = 9/10`, `MAX_ROLL_DISTANCE = 250`) — a worm that lands on a slope
+  and rolls into water is not predicted.
+* The "unstick" self-carve (`customDamage` with radius `UNIT_HALF_HEIGHT + 1` when the
+  diamond collides) can let a worm dig through thin remaining floors — not modeled.
+* Armor/dodge/buffs (`adjustDamage`) can reduce blast damage below the solver's estimate,
+  making an "expected lethal" hit actually survivable.
+* GroundBreaker shards (10, RNG spread/damage) are not modeled.
+* A ceiling hit during the −2 pop rejects the fall, while the game bounces the worm off the
+  ceiling and it may still fall through; rare (needs ≤ 3 px headroom above a clear drop).
+* The blast destabilization radius (`isGobjInRadius` with `explosionRadius + clip.width`)
+  is wider than the crater; destabilized-but-supported worms merely settle in the game and
+  are correctly not predicted, but the exact settle jiggle is not simulated.
+
+## 6. Evidence in this repository
+
+* `tests/test_drown.py` — four new regression tests
+  (`test_narrow_slot_fall_survives_walls_beside_the_body`,
+  `test_ledge_beside_the_drop_line_survives`,
+  `test_enemy_worm_in_the_fall_path_does_not_block`,
+  `test_fall_survives_past_the_scene_edge`) plus the reworked ally test. All 34 tests pass:
+  `python3 -m unittest discover -s tests`.
+* `scripts/drown_solver.py` — the fixed fall model with per-rule p-code references in the
+  module docstring.
+* The before/after scenario table in §3 was produced with the solver code itself
+  (pre-fix checkout vs this branch) using `tests/test_bridge.py` helpers.

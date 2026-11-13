@@ -3,7 +3,7 @@ import math
 import unittest
 
 from test_bridge import terrain, worm
-from drown_solver import Crater, Terrain, Worm, analyze_drown, clear_fall, row_solid
+from drown_solver import Crater, Terrain, Worm, analyze_drown, clear_fall, foot_points, row_solid, side_points
 
 
 def drowning_snapshot():
@@ -55,10 +55,61 @@ class DrowningTests(unittest.TestCase):
         s["damage"] = 1e6
         self.assertEqual(analyze_drown(s)["status"], "none")
 
-    def test_collision_with_another_worm_invalidates_open_fall(self):
+    def test_shot_that_drowns_an_ally_is_rejected(self):
+        # Falling units never collide with other units, so a worm in the fall
+        # path no longer blocks the target. An ALLY that would drown in the
+        # same crater still rejects the shot.
         s = drowning_snapshot()
-        s["worms"].append(worm("blocker", 400, 215, False))
+        s["worms"].append(worm("ally", 400, 215, False))
         self.assertEqual(analyze_drown(s)["status"], "none")
+
+    def test_enemy_worm_in_the_fall_path_does_not_block(self):
+        # Regression (false negative): the game has no unit-unit collision
+        # while falling (SquadMember collidesWith = COLLIDES_WITH_GROUND),
+        # so a second enemy standing next to the drop must not invalidate
+        # the target's drowning fall.
+        s = drowning_snapshot()
+        s["worms"].append(worm("other", 425, 179, True))
+        result = analyze_drown(s)
+        self.assertEqual(result["status"], "predicted")
+        self.assertEqual(result["target"], "target")
+
+    def test_narrow_slot_fall_survives_walls_beside_the_body(self):
+        # Regression (false negative): the game samples only a 9-px feet
+        # triangle while falling (HitTest.gobjUpDown), so the target drops
+        # through a 17-px slot that the old 34x36 box model called blocked.
+        s = drowning_snapshot()
+        data = terrain(900, 300, lambda x, y: (x <= 180 and y >= 168)
+                       or (350 <= x <= 430 and 198 <= y <= 215)
+                       or (383 <= x <= 391 and 198 <= y <= 260)
+                       or (409 <= x <= 417 and 198 <= y <= 260))
+        s["terrain"]["data"] = data["data"]
+        s["terrain"]["permanent_data"] = terrain(900, 300, lambda x, y:
+                                                   (383 <= x <= 391 and 198 <= y <= 260)
+                                                   or (409 <= x <= 417 and 198 <= y <= 260))["data"]
+        self.assertEqual(analyze_drown(s)["status"], "predicted")
+
+    def test_ledge_beside_the_drop_line_survives(self):
+        # Regression (false negative): a permanent ledge 10 px right of the
+        # drop misses the game's 9-px feet triangle but used to clip the
+        # body box and suppress every angle.
+        s = drowning_snapshot()
+        s["terrain"]["permanent_data"] = terrain(900, 300, lambda x, y:
+                                                  410 <= x <= 418 and 216 <= y <= 260)["data"]
+        self.assertEqual(analyze_drown(s)["status"], "predicted")
+
+    def test_fall_survives_past_the_scene_edge(self):
+        # Regression (false negative): the game only disposes a falling unit
+        # past x < -width or x > 2*width; drifting beyond the visible scene
+        # still drowns at the water line.
+        s = drowning_snapshot()
+        s["shooter"]["x"] = 780
+        s["worms"][0]["x"] = 780
+        s["worms"][1]["x"] = 886
+        s["terrain"]["data"] = terrain(900, 300, lambda x, y: (700 <= x <= 800 and y >= 168)
+                                         or (860 <= x <= 900 and 198 <= y <= 215))["data"]
+        s["terrain"]["permanent_data"] = terrain(900, 300, lambda x, y: False)["data"]
+        self.assertEqual(analyze_drown(s)["status"], "predicted")
 
     def test_moving_units_are_not_predicted(self):
         s = drowning_snapshot()

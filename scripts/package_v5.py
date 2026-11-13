@@ -15,6 +15,9 @@ def main():
     files["libCore.patched.so"] = ROOT / "download/libCore.patched.so"
     files["download/libCore.so"] = ROOT / "download/libCore.so"
     files["download/wormix-mobile-patched.swf"] = ROOT / "download/wormix-mobile-patched.swf"
+    findings = ROOT / "download/FINDINGS_false_negatives.md"
+    if findings.exists():
+        files["FINDINGS_false_negatives.md"] = findings
     for name in ["bridge.py", "drown_solver.py", "inspect_apks.py", "repack_zip.py",
                  "build_mod.py", "build_v5.py", "patch_rabcdasm.py"]:
         files["scripts/" + name] = ROOT / "scripts" / name

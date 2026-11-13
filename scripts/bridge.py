@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Length-prefixed loopback bridge for FugasAimMod v3. Python 3.10+, stdlib only."""
+from __future__ import annotations
+
+import argparse
+import base64
+import binascii
+from dataclasses import dataclass
+import json
+import logging
+import math
+import socket
+import socketserver
+import struct
+import zlib
+
+MAX_FRAME = 8 * 1024 * 1024
+MAX_PIXELS = 16 * 1024 * 1024
+MAX_TICKS = 1200
+EPSILON = 1e-6
+LOG = logging.getLogger("fugas")
+
+
+def number(value, name: str, low: float, high: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a number")
+    value = float(value)
+    if not math.isfinite(value) or not low <= value <= high:
+        raise ValueError(f"{name} is outside the supported range")
+    return value
+
+
+def integer(value, name: str, low: int, high: int) -> int:
+    result = number(value, name, low, high)
+    if result != int(result):
+        raise ValueError(f"{name} must be an integer")
+    return int(result)
+
+
+@dataclass(frozen=True)
+class Terrain:
+    width: int
+    height: int
+    water_y: float
+    bits: bytes
+
+    @classmethod
+    def from_snapshot(cls, data: dict) -> Terrain:
+        width = integer(data["width"], "width", 1, MAX_PIXELS)
+        height = integer(data["height"], "height", 1, MAX_PIXELS)
+        if width * height > MAX_PIXELS:
+            raise ValueError("terrain exceeds pixel limit")
+        water = number(data["water_y"], "water_y", 0, height)
+        if data["encoding"] != "zlib-base64-bitset-msb":
+            raise ValueError("unsupported terrain encoding")
+        expected = ((width + 7) // 8) * height
+        compressed = base64.b64decode(data["data"], validate=True)
+        decoder = zlib.decompressobj()
+        bits = decoder.decompress(compressed, expected + 1)
+        if len(bits) != expected or not decoder.eof or decoder.unused_data:
+            raise ValueError("terrain length or zlib stream mismatch")
+        return cls(width, height, water, bits)
+
+    def solid(self, x: int, y: int) -> bool:
+        if x < 0 or x >= self.width or y < 0 or y >= self.height:
+            return False
+        return bool(self.bits[y * ((self.width + 7) // 8) + (x >> 3)] & (128 >> (x & 7)))
+
+
+@dataclass(frozen=True)
+class Worm:
+    id: str
+    x: float
+    y: float
+    width: float
+    height: float
+    hp: float
+    enemy: bool
+
+    @classmethod
+    def from_snapshot(cls, data: dict, terrain: Terrain) -> Worm:
+        if not isinstance(data["enemy"], bool):
+            raise ValueError("enemy must be boolean")
+        return cls(str(data["id"]),
+                   number(data["x"], "worm.x", -terrain.width, 2 * terrain.width),
+                   number(data["y"], "worm.y", -1.2 * terrain.height, terrain.height),
+                   number(data["width"], "worm.width", 1, 1024),
+                   number(data["height"], "worm.height", 1, 1024),
+                   number(data["hp"], "worm.hp", 0, 1e9), data["enemy"])
+
+    def contains(self, x: int, y: int) -> bool:
+        # GenericPhysicModel.hitTestObject converts coordinate differences to int.
+        return abs(int(x - self.x)) < self.width / 2 and abs(int(y - self.y)) < self.height / 2
+
+
+@dataclass(frozen=True)
+class Impact:
+    x: int
+    y: int
+    victim: str | None = None
+
+
+def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
+             power: float, gravity: float, wind_ax: float) -> Impact | None:
+    """Port the supplied Generic/AmmoPhysicModel movement order (not SI ballistics).
+
+    Uses floor(max(abs(dx), abs(dy))) iterations with the *unrounded* divisor;
+    ground is checked each substep and unit bodies every fourth substep.
+    """
+    px, py = shooter.x, shooter.y
+    x, y = math.floor(px), math.floor(py)
+    dx, dy = math.cos(angle) * power, math.sin(angle) * power
+    ignored = {worm.id for worm in worms if worm.contains(x, y)}
+    for _tick in range(MAX_TICKS):
+        ignored = {worm.id for worm in worms if worm.id in ignored and worm.contains(x, y)}
+        if y > terrain.water_y or y < -1.2 * terrain.height or x < -terrain.width or x > 2 * terrain.width:
+            return None
+        longest = max(abs(dx), abs(dy))
+        if longest:
+            sx, sy = dx / longest, dy / longest
+            for substep in range(int(longest)):
+                px += sx
+                py += sy
+                x, y = math.floor(px), math.floor(py)
+                if y > terrain.water_y or y < -1.2 * terrain.height or x < -terrain.width or x > 2 * terrain.width:
+                    return None
+                if terrain.solid(x, y):
+                    # GroundBreaker's synchronous collision listener explodes
+                    # at self.x/y before processCollision can restore old x/y.
+                    return Impact(x, y)
+                if substep % 4 == 0:
+                    for worm in worms:
+                        if worm.id not in ignored and worm.contains(x, y):
+                            return Impact(x, y, worm.id)
+        if abs(wind_ax) > EPSILON:
+            dx += wind_ax
+        if abs(gravity) > EPSILON:
+            dy += gravity
+    return None
+
+
+def aim_candidates(current: float, direction: int, step: float) -> list[float]:
+    # setAngle snaps *relative to the existing angle*. Left-facing angles live
+    # in [pi/2, 3*pi/2], not the right-facing [-pi/2, pi/2] interval.
+    lower = -math.pi / 2 if direction == 1 else math.pi / 2
+    upper = math.pi / 2 if direction == 1 else 3 * math.pi / 2
+    first = math.ceil((lower - current - EPSILON) / step)
+    last = math.floor((upper - current + EPSILON) / step)
+    return [current + n * step for n in range(first, last + 1)]
+
+
+def expected_damage(impact: Impact, worm: Worm, damage=50.0, radius=90.0) -> float:
+    if impact.victim == worm.id:
+        return min(damage, worm.hp)
+    # getDamagePowerOnObject retains the center inside +/- UNIT_HALF_HEIGHT;
+    # only explosions outside that band use the nearest vertical body edge.
+    edge_y = worm.y
+    if impact.y > worm.y + 18:
+        edge_y += 18
+    elif impact.y < worm.y - 18:
+        edge_y -= 18
+    distance_sq = int(abs(impact.x - worm.x)) ** 2 + int(abs(impact.y - edge_y)) ** 2
+    return min(worm.hp, damage * max(0.0, 1.0 - distance_sq / (radius * radius)))
+
+
+def compute_aim(snapshot: dict) -> float | None:
+    if snapshot["version"] != 1 or snapshot["weapon"] != "GroundBreaker":
+        raise ValueError("unsupported snapshot version or weapon")
+    terrain = Terrain.from_snapshot(snapshot["terrain"])
+    if not isinstance(snapshot["worms"], list) or not 1 <= len(snapshot["worms"]) <= 256:
+        raise ValueError("invalid worm list")
+    worms = [Worm.from_snapshot(w, terrain) for w in snapshot["worms"]]
+    if len({w.id for w in worms}) != len(worms):
+        raise ValueError("duplicate worm id")
+    shooter = Worm.from_snapshot(snapshot["shooter"], terrain)
+    if not any(w == shooter for w in worms) or shooter.enemy:
+        raise ValueError("shooter must be a friendly member of worms")
+    direction = integer(snapshot["direction"], "direction", -1, 1)
+    if direction == 0:
+        raise ValueError("direction must be -1 or 1")
+    current = number(snapshot["current_angle"], "current_angle", -math.pi / 2, 3 * math.pi / 2)
+    step = number(snapshot["angle_step"], "angle_step", math.pi / 180, math.pi / 4)
+    local_angle = current if direction == 1 else math.pi - current
+    if abs(local_angle) > math.pi / 2 + EPSILON:
+        raise ValueError("current angle does not match facing direction")
+    power = number(snapshot["power"], "power", 15, 45)
+    charge = integer(snapshot["charge"], "charge", 0, 20)
+    if charge != 20 or power != 45:
+        raise ValueError("v3 aims at full charge/power only")
+    damage = number(snapshot["damage"], "damage", 0, 1e6)
+    radius = number(snapshot["damage_radius"], "damage_radius", EPSILON, 10000)
+    number(snapshot["explosion_radius"], "explosion_radius", 0, 10000)
+    gravity = number(snapshot["gravity"], "gravity", EPSILON, 10)
+    wind = integer(snapshot["wind_power"], "wind_power", -100000, 100000)
+    wind_ax = number(snapshot["wind_ax"], "wind_ax", -100, 100)
+    if abs(wind_ax - wind / 1000) > EPSILON:
+        raise ValueError("wind fields disagree")
+    # Source snapshot must describe stationary worms; do not predict moving bodies.
+    for worm in snapshot["worms"]:
+        if abs(number(worm["speed_x"], "speed_x", -1000, 1000)) > EPSILON or abs(number(worm["speed_y"], "speed_y", -1000, 1000)) > EPSILON:
+            return None
+    if not any(w.enemy and w.hp > 0 for w in worms):
+        return None
+    best_angle = None
+    best_rank = None
+    for angle in aim_candidates(current, direction, step):
+        impact = simulate(terrain, shooter, worms, angle, power, gravity, wind_ax)
+        if impact is None:
+            continue
+        enemy_damage = sum(expected_damage(impact, w, damage, radius) for w in worms if w.enemy)
+        friendly_damage = sum(expected_damage(impact, w, damage, radius) for w in worms if not w.enemy)
+        net = enemy_damage - friendly_damage
+        if enemy_damage <= EPSILON or net <= EPSILON:
+            continue
+        # Best estimated immediate damage, then fewest taps, then lower angle.
+        rank = (net, -abs(angle - current), -angle)
+        if best_rank is None or rank > best_rank:
+            best_rank, best_angle = rank, angle
+    return best_angle
+
+
+def recv_exact(sock: socket.socket, size: int, *, allow_eof: bool = False) -> bytes | None:
+    chunks = bytearray()
+    while len(chunks) < size:
+        chunk = sock.recv(size - len(chunks))
+        if not chunk:
+            if allow_eof and not chunks:
+                return None
+            raise EOFError("truncated frame")
+        chunks.extend(chunk)
+    return bytes(chunks)
+
+
+class BridgeHandler(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        self.request.settimeout(30)
+        LOG.info("client connected")
+        try:
+            while True:
+                header = recv_exact(self.request, 4, allow_eof=True)
+                if header is None:
+                    return
+                size, = struct.unpack(">I", header)
+                if not 1 <= size <= MAX_FRAME:
+                    raise ValueError("request length exceeds limit")
+                snapshot = json.loads(recv_exact(self.request, size))
+                angle = compute_aim(snapshot)
+                reply = json.dumps(angle, allow_nan=False, separators=(",", ":")).encode("utf-8")
+                self.request.sendall(struct.pack(">I", len(reply)) + reply)
+                LOG.info("snapshot %s: %s", snapshot.get("id", "?"), "no shot" if angle is None else f"angle={angle:.9f} rad ({math.degrees(angle):.2f} deg)")
+        except (OSError, EOFError, ValueError, KeyError, TypeError, OverflowError, zlib.error, binascii.Error) as error:
+            LOG.info("client disconnected: %s", error)
+
+
+class BridgeServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=51337)
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("port must be 1..65535")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    with BridgeServer(("127.0.0.1", args.port), BridgeHandler) as server:
+        LOG.info("listening on 127.0.0.1:%d; use adb reverse tcp:%d tcp:%d", args.port, args.port, args.port)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

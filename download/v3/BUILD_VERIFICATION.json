@@ -1,0 +1,15 @@
+{
+  "baseline_sha256": "3d931339c6c83d8f20898bf3e3343afd26d164c929d1dce1fca1c50fa5adaf21",
+  "as3_sha256": "8653523173ffc4da0ed15c369771ecc47b92a6481b084b3d657febd912e7138e",
+  "unrelated_class_script_template_changes": 0,
+  "template_comparison": "method/label aliases and undecoded dead-byte comments normalized; not a runtime verifier",
+  "asasm_file_count": 22073,
+  "changed_swf_tag": "DoABC only",
+  "cws_fws_equal": true,
+  "native_patch": "v2 unchanged: 4 bytes at 0x79f4f4",
+  "device_tested": false,
+  "sha256": {
+    "wormix-mobile-patched.swf": "41251c51a174f7462ad60838bac1f0927010d4367603452073abe3ba5efbed67",
+    "wormix-mobile-patched-cws.swf": "0de59af36072f6fbc2b00c134ee7fb73880f50ec3e14dc54b6763824970c667b"
+  }
+}

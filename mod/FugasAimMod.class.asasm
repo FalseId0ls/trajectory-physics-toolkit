@@ -1,0 +1,2605 @@
+class
+ refid "FugasAimMod"
+ instance QName(PackageNamespace(""), "FugasAimMod")
+  extends QName(PackageNamespace(""), "Object")
+  flag SEALED
+  flag FINAL
+  flag PROTECTEDNS
+  protectedns ProtectedNamespace("FugasAimMod")
+  iinit
+   name ""
+   refid "FugasAimMod/instance/init"
+   body
+    maxstack 1
+    localcount 1
+    initscopedepth 4
+    maxscopedepth 5
+    code
+     getlocal0
+     pushscope
+
+     getlocal0
+     constructsuper      0
+
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; instance
+ cinit
+  name ""
+  refid "FugasAimMod/class/init"
+  body
+   maxstack 3
+   localcount 1
+   initscopedepth 3
+   maxscopedepth 4
+   code
+    getlocal0
+    pushscope
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "PORT")
+    pushint             51337
+    initproperty        QName(PrivateNamespace("FugasAimMod"), "PORT")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "MAX_REPLY")
+    pushshort           128
+    initproperty        QName(PrivateNamespace("FugasAimMod"), "MAX_REPLY")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "MAX_REQUEST")
+    pushbyte            8
+    pushshort           1024
+    multiply
+    pushshort           1024
+    multiply
+    initproperty        QName(PrivateNamespace("FugasAimMod"), "MAX_REQUEST")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "MAX_PIXELS")
+    pushbyte            16
+    pushshort           1024
+    multiply
+    pushshort           1024
+    multiply
+    initproperty        QName(PrivateNamespace("FugasAimMod"), "MAX_PIXELS")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "RETRY_MS")
+    pushshort           3000
+    initproperty        QName(PrivateNamespace("FugasAimMod"), "RETRY_MS")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "TIMEOUT_MS")
+    pushshort           10000
+    initproperty        QName(PrivateNamespace("FugasAimMod"), "TIMEOUT_MS")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "SNAPSHOT_MS")
+    pushshort           2000
+    initproperty        QName(PrivateNamespace("FugasAimMod"), "SNAPSHOT_MS")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "bootstrapped")
+    pushfalse
+    setproperty         QName(PrivateNamespace("FugasAimMod"), "bootstrapped")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "connecting")
+    pushfalse
+    setproperty         QName(PrivateNamespace("FugasAimMod"), "connecting")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "retryAt")
+    pushbyte            0
+    setproperty         QName(PrivateNamespace("FugasAimMod"), "retryAt")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "nextSend")
+    pushbyte            0
+    setproperty         QName(PrivateNamespace("FugasAimMod"), "nextSend")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "replyLength")
+    pushbyte            -1
+    setproperty         QName(PrivateNamespace("FugasAimMod"), "replyLength")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "serial")
+    pushbyte            0
+    setproperty         QName(PrivateNamespace("FugasAimMod"), "serial")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "epoch")
+    pushbyte            0
+    setproperty         QName(PrivateNamespace("FugasAimMod"), "epoch")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+    findpropstrict      QName(PackageNamespace(""), "NaN")
+    getproperty         QName(PackageNamespace(""), "NaN")
+    setproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+
+    findproperty        QName(PrivateNamespace("FugasAimMod"), "lastError")
+    pushshort           -10000
+    setproperty         QName(PrivateNamespace("FugasAimMod"), "lastError")
+
+    returnvoid
+   end ; code
+  end ; body
+ end ; method
+ trait const QName(PrivateNamespace("FugasAimMod"), "PORT") slotid 1 type QName(PackageNamespace(""), "int") value Integer(51337) end
+ trait const QName(PrivateNamespace("FugasAimMod"), "MAX_REPLY") slotid 2 type QName(PackageNamespace(""), "int") value Integer(128) end
+ trait const QName(PrivateNamespace("FugasAimMod"), "MAX_REQUEST") slotid 3 type QName(PackageNamespace(""), "int") value Double(0x1.0000000000000p+23) end
+ trait const QName(PrivateNamespace("FugasAimMod"), "MAX_PIXELS") slotid 4 type QName(PackageNamespace(""), "int") value Double(0x1.0000000000000p+24) end
+ trait const QName(PrivateNamespace("FugasAimMod"), "RETRY_MS") slotid 5 type QName(PackageNamespace(""), "int") value Integer(3000) end
+ trait const QName(PrivateNamespace("FugasAimMod"), "TIMEOUT_MS") slotid 6 type QName(PackageNamespace(""), "int") value Integer(10000) end
+ trait const QName(PrivateNamespace("FugasAimMod"), "SNAPSHOT_MS") slotid 7 type QName(PackageNamespace(""), "int") value Integer(2000) end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "bootstrapped") slotid 8 type QName(PackageNamespace(""), "Boolean") value False() end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "singletons") slotid 9 type QName(PackageNamespace(""), "Object") end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "force") slotid 10 type QName(PackageNamespace(""), "Object") end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "bridgeSocket") slotid 11 type QName(PackageNamespace("flash.net"), "Socket") end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "connecting") slotid 12 type QName(PackageNamespace(""), "Boolean") value False() end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "retryAt") slotid 13 type QName(PackageNamespace(""), "int") value Integer(0) end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "nextSend") slotid 14 type QName(PackageNamespace(""), "int") value Integer(0) end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "replyLength") slotid 15 type QName(PackageNamespace(""), "int") value Integer(-1) end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "serial") slotid 16 type QName(PackageNamespace(""), "uint") value Integer(0) end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "epoch") slotid 17 type QName(PackageNamespace(""), "uint") value Integer(0) end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "cached") slotid 18 type QName(PackageNamespace(""), "Object") end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "capture") slotid 19 type QName(PackageNamespace(""), "Object") end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "pending") slotid 20 type QName(PackageNamespace(""), "Object") end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "replyAngle") slotid 21 type QName(PackageNamespace(""), "Number") value Double(nan) end
+ trait slot QName(PrivateNamespace("FugasAimMod"), "lastError") slotid 22 type QName(PackageNamespace(""), "int") value Integer(-10000) end
+ trait method QName(PackageNamespace(""), "bootstrap") flag FINAL dispid 3
+  method
+   name ""
+   refid "FugasAimMod/class/bootstrap"
+   returns QName(PackageNamespace(""), "void")
+   flag NEED_ACTIVATION
+   body
+    maxstack 3
+    localcount 3
+    initscopedepth 4
+    maxscopedepth 9
+    code
+     getlocal0
+     pushscope
+
+     newactivation
+     dup
+     setlocal1
+
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bootstrapped")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bootstrapped")
+     iffalse             L10
+
+     returnvoid
+
+L10:
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "singletons")
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getDefinitionByName")
+     pushstring          "ru.pragmatix.wormix.controller.Singletons"
+     callproperty        QName(PackageNamespace("flash.utils"), "getDefinitionByName"), 1
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "singletons")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "force")
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getDefinitionByName")
+     pushstring          "ru.pragmatix.wormix.physics.Force"
+     callproperty        QName(PackageNamespace("flash.utils"), "getDefinitionByName"), 1
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "force")
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "singletons")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "singletons")
+     callproperty        Multiname("getFlashStage", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     findpropstrict      QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace(""), "ENTER_FRAME")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "onEnterFrame")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "onEnterFrame")
+     callproperty        Multiname("addEventListener", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 2
+     pop
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "bootstrapped")
+     pushtrue
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "bootstrapped")
+
+L33:
+     jump                L52
+
+L34:
+     getlocal0
+     pushscope
+
+     getlocal1
+     pushscope
+
+     newcatch            0
+     dup
+     setlocal2
+
+     dup
+     pushscope
+
+     swap
+     setslot             1
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "logError")
+     getscopeobject      2
+     getslot             1
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "logError"), 1
+     pop
+     popscope
+     kill                2
+L52:
+     returnvoid
+    end ; code
+    try from L10 to L33 target L34 type QName(PackageNamespace(""), "Error") name QName(PackageNamespace(""), "error") end
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "logError") flag FINAL dispid 4
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/logError"
+   param QName(PackageNamespace(""), "Object")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 2
+    localcount 2
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "lastError")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "lastError")
+     subtract
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "RETRY_MS")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "RETRY_MS")
+     ifnge               L14
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "lastError")
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "lastError")
+
+L14:
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "disconnect") flag FINAL dispid 5
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/disconnect"
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 3
+    localcount 3
+    initscopedepth 3
+    maxscopedepth 6
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     convert_b
+     iffalse             L49
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace(""), "CONNECT")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "onConnect")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "onConnect")
+     callproperty        QName(PackageNamespace(""), "removeEventListener"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace(""), "CLOSE")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "onSocketError")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "onSocketError")
+     callproperty        QName(PackageNamespace(""), "removeEventListener"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.events"), "ProgressEvent")
+     getproperty         QName(PackageNamespace("flash.events"), "ProgressEvent")
+     getproperty         QName(PackageNamespace(""), "SOCKET_DATA")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "onData")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "onData")
+     callproperty        QName(PackageNamespace(""), "removeEventListener"), 2
+     pop
+L33:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     callproperty        QName(PackageNamespace(""), "close"), 0
+     pop
+L37:
+     jump                L49
+
+L38:
+     getlocal0
+     pushscope
+
+     newcatch            0
+     dup
+     setlocal1
+
+     dup
+     pushscope
+
+     swap
+     setslot             1
+
+     popscope
+     kill                1
+L49:
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "connecting")
+     pushfalse
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "connecting")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "pending")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     findpropstrict      QName(PackageNamespace(""), "NaN")
+     getproperty         QName(PackageNamespace(""), "NaN")
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     pushbyte            -1
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "replyLength")
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "epoch")
+     dup
+     setlocal1
+
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "epoch")
+     increment
+     setlocal2
+
+     getlocal1
+     getlocal2
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "epoch")
+
+     kill                2
+     kill                1
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "cached")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "cached")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "capture")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "retryAt")
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "RETRY_MS")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "RETRY_MS")
+     add
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "retryAt")
+
+     returnvoid
+    end ; code
+    try from L33 to L37 target L38 type QName(PackageNamespace(""), "Error") name QName(PackageNamespace(""), "ignored") end
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "connect") flag FINAL dispid 6
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/connect"
+   returns QName(PackageNamespace(""), "void")
+   flag NEED_ACTIVATION
+   body
+    maxstack 3
+    localcount 3
+    initscopedepth 4
+    maxscopedepth 9
+    code
+     getlocal0
+     pushscope
+
+     newactivation
+     dup
+     setlocal1
+
+     pushscope
+
+L6:
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.net"), "Socket")
+     constructprop       QName(PackageNamespace("flash.net"), "Socket"), 0
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.utils"), "Endian")
+     getproperty         QName(PackageNamespace("flash.utils"), "Endian")
+     getproperty         QName(PackageNamespace(""), "BIG_ENDIAN")
+     setproperty         QName(PackageNamespace(""), "endian")
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace(""), "CONNECT")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "onConnect")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "onConnect")
+     callproperty        QName(PackageNamespace(""), "addEventListener"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace(""), "CLOSE")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "onSocketError")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "onSocketError")
+     callproperty        QName(PackageNamespace(""), "addEventListener"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.events"), "IOErrorEvent")
+     getproperty         QName(PackageNamespace("flash.events"), "IOErrorEvent")
+     getproperty         QName(PackageNamespace(""), "IO_ERROR")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "onSocketError")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "onSocketError")
+     callproperty        QName(PackageNamespace(""), "addEventListener"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.events"), "SecurityErrorEvent")
+     getproperty         QName(PackageNamespace("flash.events"), "SecurityErrorEvent")
+     getproperty         QName(PackageNamespace(""), "SECURITY_ERROR")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "onSocketError")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "onSocketError")
+     callproperty        QName(PackageNamespace(""), "addEventListener"), 2
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PackageNamespace("flash.events"), "ProgressEvent")
+     getproperty         QName(PackageNamespace("flash.events"), "ProgressEvent")
+     getproperty         QName(PackageNamespace(""), "SOCKET_DATA")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "onData")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "onData")
+     callproperty        QName(PackageNamespace(""), "addEventListener"), 2
+     pop
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "connecting")
+     pushtrue
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "connecting")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "retryAt")
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "TIMEOUT_MS")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "TIMEOUT_MS")
+     add
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "retryAt")
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     pushstring          "127.0.0.1"
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "PORT")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "PORT")
+     callproperty        QName(PackageNamespace(""), "connect"), 2
+     pop
+L78:
+     jump                L100
+
+L79:
+     getlocal0
+     pushscope
+
+     getlocal1
+     pushscope
+
+     newcatch            0
+     dup
+     setlocal2
+
+     dup
+     pushscope
+
+     swap
+     setslot             1
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "logError")
+     getscopeobject      2
+     getslot             1
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "logError"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "disconnect")
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "disconnect"), 0
+     pop
+     popscope
+     kill                2
+L100:
+     returnvoid
+    end ; code
+    try from L6 to L78 target L79 type QName(PackageNamespace(""), "Error") name QName(PackageNamespace(""), "error") end
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "onConnect") flag FINAL dispid 7
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/onConnect"
+   param QName(PackageNamespace("flash.events"), "Event")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 2
+    localcount 2
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "connecting")
+     pushfalse
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "connecting")
+
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "onSocketError") flag FINAL dispid 8
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/onSocketError"
+   param QName(PackageNamespace("flash.events"), "Event")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 2
+    localcount 2
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     getlocal1
+     getproperty         QName(PackageNamespace(""), "currentTarget")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     ifstricteq          L8
+
+     returnvoid
+
+L8:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "logError")
+     getlocal1
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "logError"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "disconnect")
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "disconnect"), 0
+     pop
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "onData") flag FINAL dispid 9
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/onData"
+   param QName(PackageNamespace("flash.events"), "ProgressEvent")
+   returns QName(PackageNamespace(""), "void")
+   flag NEED_ACTIVATION
+   body
+    maxstack 4
+    localcount 4
+    initscopedepth 4
+    maxscopedepth 9
+    code
+     getlocal0
+     pushscope
+
+     newactivation
+     dup
+     setlocal2
+
+     pushscope
+
+     getscopeobject      1
+     pushundefined
+     coerce_a
+     setslot             2
+
+     getscopeobject      1
+     getlocal1
+     setslot             1
+
+L13:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     pushbyte            0
+     ifnlt               L48
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PackageNamespace(""), "bytesAvailable")
+     pushbyte            4
+     ifnlt               L23
+
+     returnvoid
+
+L23:
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     callproperty        QName(PackageNamespace(""), "readUnsignedInt"), 0
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "replyLength")
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     pushbyte            1
+     lessthan
+     convert_b
+     dup
+     convert_b
+     iftrue              L43
+
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "MAX_REPLY")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "MAX_REPLY")
+     greaterthan
+     convert_b
+L43:
+     iffalse             L48
+
+     findpropstrict      QName(PackageNamespace(""), "Error")
+     pushstring          "invalid reply length"
+     constructprop       QName(PackageNamespace(""), "Error"), 1
+     throw
+
+L48:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PackageNamespace(""), "bytesAvailable")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     ifnlt               L55
+
+     returnvoid
+
+L55:
+     getscopeobject      1
+     findpropstrict      QName(PackageNamespace(""), "JSON")
+     getproperty         QName(PackageNamespace(""), "JSON")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     callproperty        QName(PackageNamespace(""), "readUTFBytes"), 1
+     callproperty        QName(PackageNamespace(""), "parse"), 1
+     coerce_a
+     setslot             2
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "replyLength")
+     pushbyte            -1
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "replyLength")
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "pending")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L83
+
+     pop
+     findpropstrict      QName(PackageNamespace(""), "isNaN")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     callproperty        QName(PackageNamespace(""), "isNaN"), 1
+     not
+     convert_b
+L83:
+     iffalse             L88
+
+     findpropstrict      QName(PackageNamespace(""), "Error")
+     pushstring          "unsolicited reply"
+     constructprop       QName(PackageNamespace(""), "Error"), 1
+     throw
+
+L88:
+     getscopeobject      1
+     getslot             2
+     pushnull
+     ifstrictne          L96
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "pending")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+
+     jump                L126
+
+L96:
+     getscopeobject      1
+     getslot             2
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getproperty         QName(PackageNamespace(""), "Number")
+     istypelate
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L115
+
+     pop
+     findpropstrict      QName(PackageNamespace(""), "isFinite")
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getscopeobject      1
+     getslot             2
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     callproperty        QName(PackageNamespace(""), "isFinite"), 1
+     not
+     convert_b
+L115:
+     iffalse             L120
+
+     findpropstrict      QName(PackageNamespace(""), "Error")
+     pushstring          "invalid angle"
+     constructprop       QName(PackageNamespace(""), "Error"), 1
+     throw
+
+L120:
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getscopeobject      1
+     getslot             2
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+
+L126:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PackageNamespace(""), "bytesAvailable")
+     pushbyte            0
+     ifeq                L135
+
+     findpropstrict      QName(PackageNamespace(""), "Error")
+     pushstring          "extra reply data"
+     constructprop       QName(PackageNamespace(""), "Error"), 1
+     throw
+
+L135:
+     jump                L157
+
+L136:
+     getlocal0
+     pushscope
+
+     getlocal2
+     pushscope
+
+     newcatch            0
+     dup
+     setlocal3
+
+     dup
+     pushscope
+
+     swap
+     setslot             1
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "logError")
+     getscopeobject      2
+     getslot             1
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "logError"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "disconnect")
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "disconnect"), 0
+     pop
+     popscope
+     kill                3
+L157:
+     returnvoid
+    end ; code
+    try from L13 to L135 target L136 type QName(PackageNamespace(""), "Error") name QName(PackageNamespace(""), "error") end
+    trait slot QName(PackageInternalNs(""), "event") slotid 1 type QName(PackageNamespace("flash.events"), "ProgressEvent") end
+    trait slot QName(PackageInternalNs(""), "reply") slotid 2 end
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "describeUnit") flag FINAL dispid 10
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/describeUnit"
+   param QName(PackageNamespace(""), "Object")
+   param QName(PackageNamespace(""), "Boolean")
+   returns QName(PackageNamespace(""), "Object")
+   body
+    maxstack 18
+    localcount 3
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     pushstring          "id"
+     findpropstrict      QName(PackageNamespace(""), "String")
+     getlocal1
+     callproperty        Multiname("getId", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     callproperty        QName(PackageNamespace(""), "String"), 1
+     pushstring          "x"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal1
+     getproperty         Multiname("x", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "y"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal1
+     getproperty         Multiname("y", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "width"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal1
+     getproperty         Multiname("width", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "height"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal1
+     getproperty         Multiname("height", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "hp"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal1
+     getproperty         Multiname("hp", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "speed_x"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal1
+     getproperty         Multiname("speedX", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "speed_y"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal1
+     getproperty         Multiname("speedY", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "enemy"
+     getlocal2
+     newobject           9
+     returnvalue
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "readState") flag FINAL dispid 11
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/readState"
+   returns QName(PackageNamespace(""), "Object")
+   body
+    maxstack 41
+    localcount 23
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     pushnull
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            10
+
+     pushnull
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            11
+
+     pushbyte            0
+     setlocal            12
+
+     pushnan
+     setlocal            13
+
+     pushnan
+     setlocal            14
+
+     pushbyte            0
+     setlocal            15
+
+     pushnan
+     setlocal            16
+
+     pushnull
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            17
+
+     pushbyte            0
+     setlocal            18
+
+     pushbyte            0
+     setlocal            19
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "singletons")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "singletons")
+     pushstring          "_-t"
+     getproperty         MultinameL([PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal1
+
+     getlocal1
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L42
+
+     pop
+     getlocal1
+     getproperty         Multiname("gameMaster", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     not
+     convert_b
+L42:
+     dup
+     convert_b
+     iftrue              L50
+
+     pop
+     getlocal1
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     not
+     convert_b
+L50:
+     iffalse             L53
+
+     pushnull
+     returnvalue
+
+L53:
+     getlocal1
+     getproperty         Multiname("gameMaster", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal2
+
+     getlocal1
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal3
+
+     getlocal2
+     callproperty        Multiname("localTurn", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L74
+
+     pop
+     getlocal3
+     getproperty         Multiname("gameObjectProcessor", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        Multiname("isSceneStable", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     not
+     convert_b
+L74:
+     iffalse             L77
+
+     pushnull
+     returnvalue
+
+L77:
+     getlocal2
+     getproperty         Multiname("activeUnit", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            4
+
+     getlocal            4
+     not
+     coerce_a
+     dup
+     convert_b
+     iftrue              L91
+
+     pop
+     getlocal            4
+     getproperty         Multiname("disposed", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     coerce_a
+L91:
+     coerce_a
+     convert_b
+     dup
+     convert_b
+     iftrue              L102
+
+     pop
+     getlocal            4
+     getproperty         Multiname("stable", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     not
+     coerce_a
+     convert_b
+L102:
+     dup
+     convert_b
+     iftrue              L110
+
+     pop
+     getlocal            4
+     getproperty         Multiname("weapon", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     not
+     convert_b
+L110:
+     iffalse             L113
+
+     pushnull
+     returnvalue
+
+L113:
+     getlocal            4
+     getproperty         Multiname("weapon", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            5
+
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getQualifiedClassName")
+     getlocal            5
+     callproperty        QName(PackageNamespace("flash.utils"), "getQualifiedClassName"), 1
+     pushstring          "ru.pragmatix.wormix.weapons::GroundBreaker"
+     ifeq                L124
+
+     pushnull
+     returnvalue
+
+L124:
+     getlocal            5
+     callproperty        Multiname("getCurrentCrosshair", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            6
+
+     getlocal            6
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L139
+
+     pop
+     getlocal            6
+     callproperty        Multiname("isActive", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     not
+     convert_b
+L139:
+     dup
+     convert_b
+     iftrue              L152
+
+     pop
+     getlocal            6
+     dup
+     setlocal            21
+
+     pushstring          "_-q1G"
+     getproperty         MultinameL([PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal            21
+     call                0
+     kill                21
+     convert_b
+L152:
+     iffalse             L155
+
+     pushnull
+     returnvalue
+
+L155:
+     getlocal2
+     getlocal            4
+     callproperty        Multiname("getEnemies", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 1
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            7
+
+     getlocal2
+     callproperty        Multiname("getAllUnits", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            8
+
+     newarray            0
+     coerce              QName(PackageNamespace(""), "Array")
+     setlocal            9
+
+     pushbyte            0
+     setlocal            21
+
+     getlocal            8
+     coerce_a
+     setlocal            22
+
+     jump                L201
+
+L173:
+     label
+     getlocal            22
+     getlocal            21
+     nextvalue
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            10
+
+     getlocal            10
+     convert_b
+     dup
+     convert_b
+     iffalse             L189
+
+     pop
+     getlocal            10
+     getproperty         Multiname("disposed", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     not
+     convert_b
+L189:
+     iffalse             L201
+
+     getlocal            9
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "describeUnit")
+     getlocal            10
+     getlocal            7
+     getlocal            10
+     callproperty        Multiname("indexOf", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 1
+     pushbyte            0
+     greaterequals
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "describeUnit"), 2
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "push"), 1
+     pop
+L201:
+     hasnext2            22, 21
+     iftrue              L173
+
+     kill                22
+     kill                21
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "describeUnit")
+     getlocal            4
+     pushfalse
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "describeUnit"), 2
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            11
+
+     findpropstrict      QName(PackageNamespace(""), "int")
+     getlocal            4
+     getproperty         Multiname("direction", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "int"), 1
+     convert_i
+     setlocal            12
+
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal            6
+     callproperty        Multiname("getAngle", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     convert_d
+     setlocal            13
+
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal            6
+     callproperty        Multiname("getAngleDelta", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     convert_d
+     setlocal            14
+
+     pushbyte            20
+     convert_i
+     setlocal            15
+
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal            5
+     dup
+     setlocal            21
+
+     pushstring          "_-U1W"
+     getproperty         MultinameL([PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal            21
+     getlocal            15
+     call                1
+     kill                21
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     convert_d
+     setlocal            16
+
+     getlocal            5
+     callproperty        Multiname("getPrimaryAmmo", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            17
+
+     findpropstrict      QName(PackageNamespace(""), "int")
+     getlocal3
+     getproperty         Multiname("sceneW", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "int"), 1
+     convert_i
+     setlocal            18
+
+     findpropstrict      QName(PackageNamespace(""), "int")
+     getlocal3
+     getproperty         Multiname("sceneH", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "int"), 1
+     convert_i
+     setlocal            19
+
+     getlocal            18
+     pushbyte            0
+     lessequals
+     convert_b
+     dup
+     convert_b
+     iftrue              L273
+
+     pop
+     getlocal            19
+     pushbyte            0
+     lessequals
+     convert_b
+L273:
+     dup
+     convert_b
+     iftrue              L286
+
+     pop
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal            18
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     getlocal            19
+     multiply
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "MAX_PIXELS")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "MAX_PIXELS")
+     greaterthan
+     convert_b
+L286:
+     dup
+     convert_b
+     iftrue              L295
+
+     pop
+     findpropstrict      QName(PackageNamespace(""), "isFinite")
+     getlocal            13
+     callproperty        QName(PackageNamespace(""), "isFinite"), 1
+     not
+     convert_b
+L295:
+     dup
+     convert_b
+     iftrue              L304
+
+     pop
+     findpropstrict      QName(PackageNamespace(""), "isFinite")
+     getlocal            14
+     callproperty        QName(PackageNamespace(""), "isFinite"), 1
+     not
+     convert_b
+L304:
+     dup
+     convert_b
+     iftrue              L312
+
+     pop
+     getlocal            14
+     pushbyte            0
+     lessequals
+     convert_b
+L312:
+     dup
+     convert_b
+     iftrue              L330
+
+     pop
+     getlocal            12
+     pushbyte            1
+     equals
+     not
+     convert_b
+     dup
+     convert_b
+     iffalse             L330
+
+     pop
+     getlocal            12
+     pushbyte            -1
+     equals
+     not
+     convert_b
+L330:
+     dup
+     convert_b
+     iftrue              L338
+
+     pop
+     getlocal            16
+     pushbyte            15
+     lessthan
+     convert_b
+L338:
+     dup
+     convert_b
+     iftrue              L346
+
+     pop
+     getlocal            16
+     pushbyte            45
+     greaterthan
+     convert_b
+L346:
+     iffalse             L349
+
+     pushnull
+     returnvalue
+
+L349:
+     pushstring          "scene"
+     getlocal3
+     pushstring          "unit"
+     getlocal            4
+     pushstring          "crosshair"
+     getlocal            6
+     pushstring          "width"
+     getlocal            18
+     pushstring          "height"
+     getlocal            19
+     pushstring          "water_y"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal3
+     callproperty        Multiname("getWaterLevel", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "turn"
+     findpropstrict      QName(PackageNamespace(""), "int")
+     getlocal2
+     callproperty        Multiname("getTurnNumber", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     callproperty        QName(PackageNamespace(""), "int"), 1
+     pushstring          "shooter"
+     getlocal            11
+     pushstring          "worms"
+     getlocal            9
+     pushstring          "wind_power"
+     findpropstrict      QName(PackageNamespace(""), "int")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "force")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "force")
+     callproperty        Multiname("getWindPower", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     callproperty        QName(PackageNamespace(""), "int"), 1
+     pushstring          "gravity"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "force")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "force")
+     getproperty         Multiname("GRAVITY", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getproperty         Multiname("ay", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "wind_ax"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "force")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "force")
+     getproperty         Multiname("WIND", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getproperty         Multiname("ax", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "angle"
+     getlocal            13
+     pushstring          "step"
+     getlocal            14
+     pushstring          "direction"
+     getlocal            12
+     pushstring          "power"
+     getlocal            16
+     pushstring          "charge"
+     getlocal            15
+     pushstring          "damage"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal            17
+     getproperty         Multiname("damage", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getproperty         Multiname("value", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "damage_radius"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal            17
+     getproperty         Multiname("damageRadius", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getproperty         Multiname("value", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     pushstring          "explosion_radius"
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal            17
+     getproperty         Multiname("explosionRadius", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getproperty         Multiname("value", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     newobject           20
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal            20
+
+     getlocal            20
+     findpropstrict      QName(PackageNamespace(""), "JSON")
+     getproperty         QName(PackageNamespace(""), "JSON")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "epoch")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "epoch")
+     getlocal            20
+     getproperty         Multiname("turn", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal            18
+     getlocal            19
+     getlocal            20
+     getproperty         Multiname("water_y", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal            11
+     getlocal            9
+     getlocal            12
+     getlocal            16
+     getlocal            14
+     getlocal            20
+     getproperty         Multiname("wind_power", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal            20
+     getproperty         Multiname("gravity", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal            20
+     getproperty         Multiname("wind_ax", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal            20
+     getproperty         Multiname("damage", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal            20
+     getproperty         Multiname("damage_radius", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal            20
+     getproperty         Multiname("explosion_radius", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     newarray            16
+     callproperty        QName(PackageNamespace(""), "stringify"), 1
+     setproperty         Multiname("key", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+     getlocal            20
+     returnvalue
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "base64") flag FINAL dispid 12
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/base64"
+   param QName(PackageNamespace("flash.utils"), "ByteArray")
+   returns QName(PackageNamespace(""), "String")
+   body
+    maxstack 6
+    localcount 8
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     pushbyte            0
+     setlocal            4
+
+     pushbyte            0
+     setlocal            5
+
+     pushbyte            0
+     setlocal            6
+
+     pushbyte            0
+     setlocal            7
+
+     pushstring          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+     coerce_s
+     setlocal2
+
+     newarray            0
+     coerce              QName(PackageNamespace(""), "Array")
+     setlocal3
+
+     getlocal1
+     pushbyte            0
+     setproperty         QName(PackageNamespace(""), "position")
+
+     jump                L107
+
+L20:
+     label
+     getlocal1
+     getproperty         QName(PackageNamespace(""), "bytesAvailable")
+     convert_i
+     setlocal            4
+
+     getlocal1
+     callproperty        QName(PackageNamespace(""), "readUnsignedByte"), 0
+     convert_i
+     setlocal            5
+
+     getlocal            4
+     pushbyte            1
+     greaterthan
+     iffalse             L37
+
+     getlocal1
+     callproperty        QName(PackageNamespace(""), "readUnsignedByte"), 0
+     convert_i
+     jump                L39
+
+L37:
+     pushbyte            0
+     convert_i
+L39:
+     convert_i
+     setlocal            6
+
+     getlocal            4
+     pushbyte            2
+     greaterthan
+     iffalse             L49
+
+     getlocal1
+     callproperty        QName(PackageNamespace(""), "readUnsignedByte"), 0
+     convert_i
+     jump                L51
+
+L49:
+     pushbyte            0
+     convert_i
+L51:
+     convert_i
+     setlocal            7
+
+     getlocal3
+     getlocal2
+     getlocal            5
+     pushbyte            2
+     rshift
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "charAt"), 1
+     getlocal2
+     getlocal            5
+     pushbyte            3
+     bitand
+     pushbyte            4
+     lshift
+     getlocal            6
+     pushbyte            4
+     rshift
+     bitor
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "charAt"), 1
+     add
+     getlocal            4
+     pushbyte            1
+     greaterthan
+     iffalse             L88
+
+     getlocal2
+     getlocal            6
+     pushbyte            15
+     bitand
+     pushbyte            2
+     lshift
+     getlocal            7
+     pushbyte            6
+     rshift
+     bitor
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "charAt"), 1
+     coerce_a
+     jump                L90
+
+L88:
+     pushstring          "="
+     coerce_a
+L90:
+     add
+     getlocal            4
+     pushbyte            2
+     greaterthan
+     iffalse             L102
+
+     getlocal2
+     getlocal            7
+     pushbyte            63
+     bitand
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "charAt"), 1
+     coerce_a
+     jump                L104
+
+L102:
+     pushstring          "="
+     coerce_a
+L104:
+     add
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "push"), 1
+     pop
+L107:
+     getlocal1
+     getproperty         QName(PackageNamespace(""), "bytesAvailable")
+     convert_b
+     iftrue              L20
+
+     getlocal3
+     pushstring          ""
+     callproperty        QName(Namespace("http://adobe.com/AS3/2006/builtin"), "join"), 1
+     returnvalue
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "captureTerrain") flag FINAL dispid 13
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/captureTerrain"
+   param QName(PackageNamespace(""), "Object")
+   returns QName(PackageNamespace(""), "Boolean")
+   body
+    maxstack 15
+    localcount 6
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "cached")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "cached")
+     coerce_a
+     convert_b
+     dup
+     convert_b
+     iffalse             L18
+
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "cached")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "cached")
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal1
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     strictequals
+     coerce_a
+     convert_b
+L18:
+     dup
+     convert_b
+     iffalse             L29
+
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "cached")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "cached")
+     getproperty         Multiname("key", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal1
+     getproperty         Multiname("key", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     equals
+     convert_b
+L29:
+     iffalse             L32
+
+     pushtrue
+     returnvalue
+
+L32:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L48
+
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal1
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     strictequals
+     not
+     convert_b
+L48:
+     dup
+     convert_b
+     iftrue              L60
+
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("key", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal1
+     getproperty         Multiname("key", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     equals
+     not
+     convert_b
+L60:
+     iffalse             L81
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "capture")
+     pushstring          "scene"
+     getlocal1
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "key"
+     getlocal1
+     getproperty         Multiname("key", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "x"
+     pushbyte            0
+     pushstring          "y"
+     pushbyte            0
+     pushstring          "byte"
+     pushbyte            0
+     pushstring          "bits"
+     pushbyte            0
+     pushstring          "bytes"
+     findpropstrict      QName(PackageNamespace("flash.utils"), "ByteArray")
+     constructprop       QName(PackageNamespace("flash.utils"), "ByteArray"), 0
+     newobject           7
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+
+L81:
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     convert_i
+     setlocal2
+
+     pushbyte            0
+     convert_i
+     setlocal3
+
+     jump                L224
+
+L89:
+     label
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("byte", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushbyte            1
+     lshift
+     getlocal1
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("x", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("y", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        Multiname("hitTestPoint", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 2
+     convert_b
+     iffalse             L111
+
+     pushbyte            1
+     coerce_a
+     jump                L113
+
+L111:
+     pushbyte            0
+     coerce_a
+L113:
+     bitor
+     setproperty         Multiname("byte", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     dup
+     setlocal            4
+
+     getproperty         Multiname("bits", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     increment
+     setlocal            5
+
+     getlocal            4
+     getlocal            5
+     setproperty         Multiname("bits", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+     kill                5
+     kill                4
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     dup
+     setlocal            4
+
+     getproperty         Multiname("x", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     increment
+     setlocal            5
+
+     getlocal            4
+     getlocal            5
+     setproperty         Multiname("x", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+     kill                5
+     kill                4
+     getlocal3
+     increment_i
+     convert_i
+     setlocal3
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("bits", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushbyte            8
+     equals
+     convert_b
+     dup
+     convert_b
+     iftrue              L160
+
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("x", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal1
+     getproperty         Multiname("width", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     equals
+     convert_b
+L160:
+     iffalse             L183
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("bytes", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("byte", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushbyte            8
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("bits", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     subtract
+     lshift
+     callproperty        Multiname("writeByte", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     pushbyte            0
+     setproperty         Multiname("bits", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     pushbyte            0
+     setproperty         Multiname("byte", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+L183:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("x", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal1
+     getproperty         Multiname("width", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     ifne                L205
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     pushbyte            0
+     setproperty         Multiname("x", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     dup
+     setlocal            4
+
+     getproperty         Multiname("y", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     increment
+     setlocal            5
+
+     getlocal            4
+     getlocal            5
+     setproperty         Multiname("y", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+     kill                5
+     kill                4
+L205:
+     getlocal3
+     pushshort           255
+     bitand
+     pushbyte            0
+     equals
+     convert_b
+     dup
+     convert_b
+     iffalse             L222
+
+     pop
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     getlocal2
+     subtract
+     pushbyte            4
+     greaterequals
+     convert_b
+L222:
+     iffalse             L224
+
+     jump                L240
+
+L224:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("y", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal1
+     getproperty         Multiname("height", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     lessthan
+     convert_b
+     dup
+     convert_b
+     iffalse             L239
+
+     pop
+     getlocal3
+     pushint             65536
+     lessthan
+     convert_b
+L239:
+     iftrue              L89
+
+L240:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("y", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal1
+     getproperty         Multiname("height", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     ifnlt               L248
+
+     pushfalse
+     returnvalue
+
+L248:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("bytes", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        Multiname("compress", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     pop
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "cached")
+     pushstring          "scene"
+     getlocal1
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "key"
+     getlocal1
+     getproperty         Multiname("key", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "data"
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "base64")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+     getproperty         Multiname("bytes", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "base64"), 1
+     newobject           3
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "cached")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "capture")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+
+     pushtrue
+     returnvalue
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "sendSnapshot") flag FINAL dispid 14
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/sendSnapshot"
+   param QName(PackageNamespace(""), "Object")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 45
+    localcount 6
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     pushstring          "version"
+     pushbyte            1
+     pushstring          "id"
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "serial")
+     dup
+     setlocal            4
+
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "serial")
+     increment
+     dup
+     setlocal            5
+
+     getlocal            4
+     getlocal            5
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "serial")
+
+     kill                5
+     kill                4
+     pushstring          "turn"
+     getlocal1
+     getproperty         Multiname("turn", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "shooter"
+     getlocal1
+     getproperty         Multiname("shooter", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "worms"
+     getlocal1
+     getproperty         Multiname("worms", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "direction"
+     getlocal1
+     getproperty         Multiname("direction", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "current_angle"
+     getlocal1
+     getproperty         Multiname("angle", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "angle_step"
+     getlocal1
+     getproperty         Multiname("step", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "weapon"
+     pushstring          "GroundBreaker"
+     pushstring          "power"
+     getlocal1
+     getproperty         Multiname("power", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "charge"
+     getlocal1
+     getproperty         Multiname("charge", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "damage"
+     getlocal1
+     getproperty         Multiname("damage", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "damage_radius"
+     getlocal1
+     getproperty         Multiname("damage_radius", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "explosion_radius"
+     getlocal1
+     getproperty         Multiname("explosion_radius", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "gravity"
+     getlocal1
+     getproperty         Multiname("gravity", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "wind_power"
+     getlocal1
+     getproperty         Multiname("wind_power", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "wind_ax"
+     getlocal1
+     getproperty         Multiname("wind_ax", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "terrain"
+     pushstring          "width"
+     getlocal1
+     getproperty         Multiname("width", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "height"
+     getlocal1
+     getproperty         Multiname("height", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "water_y"
+     getlocal1
+     getproperty         Multiname("water_y", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushstring          "encoding"
+     pushstring          "zlib-base64-bitset-msb"
+     pushstring          "data"
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "cached")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "cached")
+     getproperty         Multiname("data", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     newobject           5
+     newobject           18
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal2
+
+     findpropstrict      QName(PackageNamespace("flash.utils"), "ByteArray")
+     constructprop       QName(PackageNamespace("flash.utils"), "ByteArray"), 0
+     coerce              QName(PackageNamespace("flash.utils"), "ByteArray")
+     setlocal3
+
+     getlocal3
+     findpropstrict      QName(PackageNamespace(""), "JSON")
+     getproperty         QName(PackageNamespace(""), "JSON")
+     getlocal2
+     callproperty        QName(PackageNamespace(""), "stringify"), 1
+     callproperty        QName(PackageNamespace(""), "writeUTFBytes"), 1
+     pop
+     getlocal3
+     getproperty         QName(PackageNamespace(""), "length")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "MAX_REQUEST")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "MAX_REQUEST")
+     ifngt               L101
+
+     findpropstrict      QName(PackageNamespace(""), "Error")
+     pushstring          "snapshot too large"
+     constructprop       QName(PackageNamespace(""), "Error"), 1
+     throw
+
+L101:
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "pending")
+     getlocal1
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "pending")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     setproperty         Multiname("sentAt", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "pending")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+     pushbyte            0
+     setproperty         Multiname("applyAt", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getlocal3
+     getproperty         QName(PackageNamespace(""), "length")
+     callproperty        QName(PackageNamespace(""), "writeUnsignedInt"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getlocal3
+     callproperty        QName(PackageNamespace(""), "writeBytes"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     callproperty        QName(PackageNamespace(""), "flush"), 0
+     pop
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "nextSend")
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "SNAPSHOT_MS")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "SNAPSHOT_MS")
+     add
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "nextSend")
+
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "tryApply") flag FINAL dispid 15
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/tryApply"
+   param QName(PackageNamespace(""), "Object")
+   returns QName(PackageNamespace(""), "void")
+   body
+    maxstack 4
+    localcount 5
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "pending")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L15
+
+     pop
+     findpropstrict      QName(PackageNamespace(""), "isNaN")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     callproperty        QName(PackageNamespace(""), "isNaN"), 1
+     convert_b
+L15:
+     iffalse             L17
+
+     returnvoid
+
+L17:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "pending")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+     coerce              QName(PackageNamespace(""), "Object")
+     setlocal2
+
+     getlocal1
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L35
+
+     pop
+     getlocal1
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal2
+     getproperty         Multiname("scene", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     strictequals
+     not
+     convert_b
+L35:
+     dup
+     convert_b
+     iftrue              L46
+
+     pop
+     getlocal1
+     getproperty         Multiname("unit", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal2
+     getproperty         Multiname("unit", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     strictequals
+     not
+     convert_b
+L46:
+     dup
+     convert_b
+     iftrue              L57
+
+     pop
+     getlocal1
+     getproperty         Multiname("crosshair", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal2
+     getproperty         Multiname("crosshair", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     strictequals
+     not
+     convert_b
+L57:
+     dup
+     convert_b
+     iftrue              L68
+
+     pop
+     getlocal1
+     getproperty         Multiname("key", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal2
+     getproperty         Multiname("key", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     equals
+     not
+     convert_b
+L68:
+     dup
+     convert_b
+     iftrue              L83
+
+     pop
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     getlocal1
+     getproperty         Multiname("angle", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     getlocal2
+     getproperty         Multiname("angle", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     subtract
+     callproperty        QName(PackageNamespace(""), "abs"), 1
+     pushdouble          0x1.0c6f7a0b5ed8dp-20
+     greaterthan
+     convert_b
+L83:
+     iffalse             L92
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "pending")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     findpropstrict      QName(PackageNamespace(""), "NaN")
+     getproperty         QName(PackageNamespace(""), "NaN")
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+
+     returnvoid
+
+L92:
+     getlocal1
+     getproperty         Multiname("direction", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushbyte            1
+     equals
+     iffalse             L101
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     convert_d
+     jump                L108
+
+L101:
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "PI")
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     subtract
+     convert_d
+L108:
+     convert_d
+     setlocal3
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     getlocal2
+     getproperty         Multiname("angle", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     subtract
+     getlocal1
+     getproperty         Multiname("step", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     divide
+     convert_d
+     setlocal            4
+
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     getlocal3
+     callproperty        QName(PackageNamespace(""), "abs"), 1
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "PI")
+     pushbyte            2
+     divide
+     pushdouble          0x1.0c6f7a0b5ed8dp-20
+     add
+     greaterthan
+     convert_b
+     dup
+     convert_b
+     iftrue              L149
+
+     pop
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     getlocal            4
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     getlocal            4
+     callproperty        QName(PackageNamespace(""), "round"), 1
+     subtract
+     callproperty        QName(PackageNamespace(""), "abs"), 1
+     pushdouble          0x1.4f8b588e368f1p-17
+     greaterthan
+     convert_b
+L149:
+     iffalse             L154
+
+     findpropstrict      QName(PackageNamespace(""), "Error")
+     pushstring          "unreachable angle"
+     constructprop       QName(PackageNamespace(""), "Error"), 1
+     throw
+
+L154:
+     getlocal2
+     getproperty         Multiname("applyAt", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     pushbyte            0
+     ifne                L162
+
+     getlocal2
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     setproperty         Multiname("applyAt", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+
+L162:
+     getlocal1
+     getproperty         Multiname("crosshair", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     callproperty        Multiname("setAngle", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 1
+     pop
+     findpropstrict      QName(PackageNamespace(""), "Math")
+     getproperty         QName(PackageNamespace(""), "Math")
+     findpropstrict      QName(PackageNamespace(""), "Number")
+     getlocal1
+     getproperty         Multiname("crosshair", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     callproperty        Multiname("getAngle", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")]), 0
+     callproperty        QName(PackageNamespace(""), "Number"), 1
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     subtract
+     callproperty        QName(PackageNamespace(""), "abs"), 1
+     pushdouble          0x1.0c6f7a0b5ed8dp-20
+     ifnlt               L189
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "pending")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     findpropstrict      QName(PackageNamespace(""), "NaN")
+     getproperty         QName(PackageNamespace(""), "NaN")
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+
+     jump                L203
+
+L189:
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     getlocal2
+     getproperty         Multiname("applyAt", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     subtract
+     pushshort           500
+     ifngt               L203
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "pending")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+     findpropstrict      QName(PackageNamespace(""), "NaN")
+     getproperty         QName(PackageNamespace(""), "NaN")
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "replyAngle")
+
+L203:
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PrivateNamespace("FugasAimMod"), "onEnterFrame") flag FINAL dispid 16
+  method
+   name ""
+   refid "FugasAimMod/class/FugasAimMod/class/onEnterFrame"
+   param QName(PackageNamespace("flash.events"), "Event")
+   returns QName(PackageNamespace(""), "void")
+   flag NEED_ACTIVATION
+   body
+    maxstack 3
+    localcount 5
+    initscopedepth 4
+    maxscopedepth 9
+    code
+     getlocal0
+     pushscope
+
+     newactivation
+     dup
+     setlocal2
+
+     pushscope
+
+     getscopeobject      1
+     pushnull
+     coerce              QName(PackageNamespace(""), "Object")
+     setslot             2
+
+     getscopeobject      1
+     getlocal1
+     setslot             1
+
+L13:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     not
+     iffalse             L26
+
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "retryAt")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "retryAt")
+     ifnge               L25
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "connect")
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "connect"), 0
+     pop
+L25:
+     returnvoid
+
+L26:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "bridgeSocket")
+     getproperty         QName(PackageNamespace(""), "connected")
+     not
+     iffalse             L49
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "connecting")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "connecting")
+     convert_b
+     dup
+     convert_b
+     iffalse             L44
+
+     pop
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "retryAt")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "retryAt")
+     greaterequals
+     convert_b
+L44:
+     iffalse             L48
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "disconnect")
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "disconnect"), 0
+     pop
+L48:
+     returnvoid
+
+L49:
+     getscopeobject      1
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "readState")
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "readState"), 0
+     coerce              QName(PackageNamespace(""), "Object")
+     setslot             2
+
+     getscopeobject      1
+     getslot             2
+     not
+     iffalse             L75
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "epoch")
+     dup
+     setlocal3
+
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "epoch")
+     increment
+     setlocal            4
+
+     getlocal3
+     getlocal            4
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "epoch")
+
+     kill                4
+     kill                3
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "cached")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "cached")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "capture")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+
+L75:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "tryApply")
+     getscopeobject      1
+     getslot             2
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "tryApply"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "pending")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+     convert_b
+     iffalse             L101
+
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "pending")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "pending")
+     getproperty         Multiname("sentAt", [PrivateNamespace("FugasAimMod"), PackageNamespace(""), PrivateNamespace("FugasAimMod.as$1"), PackageInternalNs(""), Namespace("http://adobe.com/AS3/2006/builtin"), ProtectedNamespace("FugasAimMod"), StaticProtectedNs("FugasAimMod")])
+     subtract
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "TIMEOUT_MS")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "TIMEOUT_MS")
+     ifngt               L100
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "logError")
+     pushstring          "bridge response timeout"
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "logError"), 1
+     pop
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "disconnect")
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "disconnect"), 0
+     pop
+L100:
+     returnvoid
+
+L101:
+     getscopeobject      1
+     getslot             2
+     not
+     convert_b
+     dup
+     convert_b
+     iftrue              L115
+
+     pop
+     findpropstrict      QName(PackageNamespace("flash.utils"), "getTimer")
+     callproperty        QName(PackageNamespace("flash.utils"), "getTimer"), 0
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "nextSend")
+     getproperty         QName(PrivateNamespace("FugasAimMod"), "nextSend")
+     lessthan
+     convert_b
+L115:
+     iffalse             L117
+
+     returnvoid
+
+L117:
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "captureTerrain")
+     getscopeobject      1
+     getslot             2
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "captureTerrain"), 1
+     iffalse             L127
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "sendSnapshot")
+     getscopeobject      1
+     getslot             2
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "sendSnapshot"), 1
+     pop
+L127:
+     jump                L155
+
+L128:
+     getlocal0
+     pushscope
+
+     getlocal2
+     pushscope
+
+     newcatch            0
+     dup
+     setlocal3
+
+     dup
+     pushscope
+
+     swap
+     setslot             1
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "logError")
+     getscopeobject      2
+     getslot             1
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "logError"), 1
+     pop
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "cached")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "cached")
+
+     findproperty        QName(PrivateNamespace("FugasAimMod"), "capture")
+     pushnull
+     setproperty         QName(PrivateNamespace("FugasAimMod"), "capture")
+
+     findpropstrict      QName(PrivateNamespace("FugasAimMod"), "disconnect")
+     callproperty        QName(PrivateNamespace("FugasAimMod"), "disconnect"), 0
+     pop
+     popscope
+     kill                3
+L155:
+     returnvoid
+    end ; code
+    try from L13 to L127 target L128 type QName(PackageNamespace(""), "Error") name QName(PackageNamespace(""), "error") end
+    trait slot QName(PackageInternalNs(""), "event") slotid 1 type QName(PackageNamespace("flash.events"), "Event") end
+    trait slot QName(PackageInternalNs(""), "state") slotid 2 type QName(PackageNamespace(""), "Object") end
+   end ; body
+  end ; method
+ end ; trait
+end ; class

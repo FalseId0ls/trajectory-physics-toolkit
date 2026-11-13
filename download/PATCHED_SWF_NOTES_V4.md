@@ -1,5 +1,38 @@
 # Wormix FugasAimMod — v4 Patched Deliverables (the actual black-screen fix)
 
+## v4b hotfix (this push)
+
+The first v4 push (commit `0f2bade`) fixed the scope-depth bugs but
+introduced a NEW verify error in `onEnterFrame` that caused a worse
+symptom than v2: the app went straight to a dark screen with no load
+screen and no AdobeAIR log output after the ANE extensions loaded.
+
+**The v4 bug:** in the access-chain walk, the weapon null-check used the
+pattern `getlocal 4; getproperty weapon; dup; iffalse L_IDLE` — WITHOUT
+a `setlocal` to consume the dup before the `iffalse`. So when `weapon`
+was null, the jump to `L_IDLE` left `[weapon]` (= `[null]`) on the
+operand stack. But every OTHER null-check into `L_IDLE` (controller,
+gameMaster, activeUnit, crosshair) used `dup; setlocal N; iffalse`,
+which leaves the stack empty. **Stack state mismatch at the join point
+`L_IDLE` → `VerifyError` → entire ABC rejected → dark screen.**
+
+The AVM2 verifier requires that every branch into a label has the same
+stack state (same number of items, same types). My v4 violated this for
+exactly one branch.
+
+**The v4b fix:** the weapon null-check now uses `iffalse` WITHOUT `dup`
+(stack is empty after the branch), then re-fetches `weapon` for the
+`callproperty getCurrentCrosshair, 0`. One extra `getlocal 4;
+getproperty weapon` (cheap — both are slot reads), zero stack mismatch.
+
+All other join points (`L_IDLE`, `L_SEND`, `L_NOT_CONNECTED`,
+`L_TRY_END`, `L_CATCH`, `L_END`) were re-verified to have consistent
+stack states across all incoming branches.
+
+If you already installed the first v4 (`0f2bade`), rebuild + reinstall
+the APK with this v4b SWF. The `libCore.patched.so`, `bridge.py`, and
+`repack_apk.sh` are unchanged.
+
 ## Why v4 (not v3)?
 
 Branch `wormix-fugas-patch-v3` already exists on GitHub from a previous

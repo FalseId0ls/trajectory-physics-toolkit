@@ -147,10 +147,14 @@ L28:
      iffalse             L_IDLE
 
      ; local5 = activeUnit.weapon.getCurrentCrosshair()
+     ; CRITICAL: the null-check must leave the stack empty (matching the
+     ; other null-checks above that jump to L_IDLE). Use iffalse WITHOUT
+     ; dup, then re-fetch the weapon for the callproperty.
      getlocal 4
      getproperty         QName(PackageNamespace("", "#0"), "weapon")
-     dup
      iffalse             L_IDLE
+     getlocal 4
+     getproperty         QName(PackageNamespace("", "#0"), "weapon")
      callproperty        QName(PackageNamespace("", "#0"), "getCurrentCrosshair"), 0
      dup
      setlocal 5

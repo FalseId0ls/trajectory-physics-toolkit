@@ -1,0 +1,348 @@
+class
+ refid "FugasAimMod"
+ instance QName(PackageNamespace("", "#0"), "FugasAimMod")
+  extends QName(PackageNamespace("", "#0"), "Object")
+  flag SEALED
+  flag PROTECTEDNS
+  protectedns ProtectedNamespace("FugasAimMod")
+  iinit
+   refid "FugasAimMod/instance/init"
+   body
+    maxstack 1
+    localcount 1
+    initscopedepth 4
+    maxscopedepth 5
+    code
+     getlocal0
+     pushscope
+
+     getlocal0
+     constructsuper      0
+
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; instance
+ cinit
+  refid "FugasAimMod/class/init"
+  body
+   maxstack 1
+   localcount 1
+   initscopedepth 3
+   maxscopedepth 4
+   code
+    getlocal0
+    pushscope
+
+    returnvoid
+   end ; code
+  end ; body
+ end ; method
+ trait slot QName(PackageNamespace("", "#0"), "bridgeSocket") type QName(PackageNamespace("flash.net"), "Socket") end
+ trait slot QName(PackageNamespace("", "#0"), "bootstrapped") type QName(PackageNamespace("", "#0"), "Boolean") end
+ trait slot QName(PackageNamespace("", "#0"), "frameCount") type QName(PackageNamespace("", "#0"), "int") end
+ trait method QName(PackageNamespace("", "#0"), "bootstrap") flag FINAL
+  method
+   refid "FugasAimMod/class/bootstrap"
+   returns QName(PackageNamespace("", "#0"), "void")
+   body
+    maxstack 6
+    localcount 1
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     getlex              QName(PackageNamespace("", "#0"), "FugasAimMod")
+     getproperty         QName(PackageNamespace("", "#0"), "bootstrapped")
+     iftrue              L28
+
+     getlex              QName(PackageNamespace("", "#0"), "FugasAimMod")
+     pushtrue
+     setproperty         QName(PackageNamespace("", "#0"), "bootstrapped")
+
+     findpropstrict      QName(PackageNamespace("flash.net"), "Socket")
+     pushstring          "127.0.0.1"
+     pushshort           51337
+     constructprop       QName(PackageNamespace("flash.net"), "Socket"), 2
+     getlex              QName(PackageNamespace("", "#0"), "FugasAimMod")
+     swap
+     setproperty         QName(PackageNamespace("", "#0"), "bridgeSocket")
+
+     findpropstrict      QName(PackageNamespace("", "#0"), "trace")
+     pushstring          "FugasAimMod: bootstrap - socket to 127.0.0.1:51337"
+     callpropvoid        QName(PackageNamespace("", "#0"), "trace"), 1
+
+     getlex              QName(PackageNamespace("ru.pragmatix.wormix.controller"), "Singletons")
+     callproperty        QName(PackageNamespace("", "#0"), "getFlashStage"), 0
+     getlex              QName(PackageNamespace("flash.events"), "Event")
+     getproperty         QName(PackageNamespace("", "#0"), "ENTER_FRAME")
+     getlex              QName(PackageNamespace("", "#0"), "FugasAimMod")
+     getproperty         QName(PackageNamespace("", "#0"), "onEnterFrame")
+     callpropvoid        QName(PackageNamespace("", "#0"), "addEventListener"), 2
+
+     findpropstrict      QName(PackageNamespace("", "#0"), "trace")
+     pushstring          "FugasAimMod: ENTER_FRAME listener registered"
+     callpropvoid        QName(PackageNamespace("", "#0"), "trace"), 1
+
+L28:
+     returnvoid
+    end ; code
+   end ; body
+  end ; method
+ end ; trait
+ trait method QName(PackageNamespace("", "#0"), "onEnterFrame") flag FINAL
+  method
+   refid "FugasAimMod/class/onEnterFrame"
+   param QName(PackageNamespace("flash.events"), "Event")
+   returns QName(PackageNamespace("", "#0"), "void")
+   body
+    maxstack 10
+    localcount 11
+    initscopedepth 3
+    maxscopedepth 4
+    code
+     getlocal0
+     pushscope
+
+     ; --- Throttle: only proceed every 120 frames ---
+     getlex              QName(PackageNamespace("", "#0"), "FugasAimMod")
+     getproperty         QName(PackageNamespace("", "#0"), "frameCount")
+     increment_i
+     dup
+     getlex              QName(PackageNamespace("", "#0"), "FugasAimMod")
+     swap
+     setproperty         QName(PackageNamespace("", "#0"), "frameCount")
+
+     pushbyte            120
+     ifne                L_END
+
+     getlex              QName(PackageNamespace("", "#0"), "FugasAimMod")
+     pushbyte            0
+     setproperty         QName(PackageNamespace("", "#0"), "frameCount")
+
+     ; --- Walk the access chain, with null checks jumping to L_IDLE ---
+     ; local2 = Singletons._-t as BattleSceneController
+     getlex              QName(PackageNamespace("ru.pragmatix.wormix.controller"), "Singletons")
+     getproperty         QName(PackageNamespace("", "#0"), "_-t")
+     coerce              QName(PackageNamespace("ru.pragmatix.wormix.controller"), "BattleSceneController")
+     dup
+     setlocal2
+     iffalse             L_IDLE
+
+     ; local3 = controller.gameMaster
+     getlocal2
+     getproperty         QName(PackageNamespace("", "#0"), "gameMaster")
+     dup
+     setlocal3
+     iffalse             L_IDLE
+
+     ; local4 = gameMaster.activeUnit
+     getlocal3
+     getproperty         QName(PackageNamespace("", "#0"), "activeUnit")
+     dup
+     setlocal 4
+     iffalse             L_IDLE
+
+     ; local5 = activeUnit.weapon.getCurrentCrosshair()
+     getlocal 4
+     getproperty         QName(PackageNamespace("", "#0"), "weapon")
+     dup
+     iffalse             L_IDLE
+     callproperty        QName(PackageNamespace("", "#0"), "getCurrentCrosshair"), 0
+     dup
+     setlocal 5
+     iffalse             L_IDLE
+
+     ; --- TRY block: socket I/O + setAngle ---
+L_TRY:
+     ; local6 = FugasAimMod.bridgeSocket
+     getlex              QName(PackageNamespace("", "#0"), "FugasAimMod")
+     getproperty         QName(PackageNamespace("", "#0"), "bridgeSocket")
+     dup
+     setlocal 6
+     iffalse             L_NOT_CONNECTED
+
+     ; if (!sock.connected) goto L_NOT_CONNECTED
+     getlocal 6
+     getproperty         QName(PackageNamespace("", "#0"), "connected")
+     iffalse             L_NOT_CONNECTED
+
+     ; --- Apply any pending reply from previous frame ---
+     ; if (sock.bytesAvailable < 4) goto L_SEND
+     getlocal 6
+     getproperty         QName(PackageNamespace("", "#0"), "bytesAvailable")
+     pushuint            4
+     iflt                L_SEND
+
+     ; local7 = sock.readInt()
+     getlocal 6
+     callproperty        QName(PackageNamespace("", "#0"), "readInt"), 0
+     convert_i
+     setlocal 7
+
+     ; if (replyLen <= 0) goto L_SEND
+     getlocal 7
+     pushbyte            0
+     ifle                L_SEND
+
+     ; if (replyLen >= 4096) goto L_SEND
+     getlocal 7
+     pushshort           4096
+     ifge                L_SEND
+
+     ; if (sock.bytesAvailable < replyLen) goto L_SEND
+     getlocal 6
+     getproperty         QName(PackageNamespace("", "#0"), "bytesAvailable")
+     getlocal 7
+     iflt                L_SEND
+
+     ; local8 = sock.readUTFBytes(replyLen)
+     getlocal 6
+     getlocal 7
+     callproperty        QName(PackageNamespace("", "#0"), "readUTFBytes"), 1
+     setlocal 8
+
+     ; local9 = parseFloat(replyStr)
+     findpropstrict      QName(PackageNamespace("", "#0"), "parseFloat")
+     getlocal 8
+     callproperty        QName(PackageNamespace("", "#0"), "parseFloat"), 1
+     convert_d
+     setlocal 9
+
+     ; if (isNaN(newAngle)) goto L_SEND
+     getlocal 9
+     pushnan
+     equals
+     iftrue              L_SEND
+
+     ; crosshair.setAngle(newAngle)
+     getlocal 5
+     getlocal 9
+     callpropvoid        QName(PackageNamespace("", "#0"), "setAngle"), 1
+
+     ; trace("FugasAimMod: applied angle " + newAngle)
+     findpropstrict      QName(PackageNamespace("", "#0"), "trace")
+     pushstring          "FugasAimMod: applied angle "
+     getlocal 9
+     convert_s
+     add
+     callpropvoid        QName(PackageNamespace("", "#0"), "trace"), 1
+
+L_SEND:
+     ; --- Build & send snapshot ---
+     ; Build JSON on the data stack: '{"ax":' + x + ',"ay":' + y + ',"wind":' + w + ',"angle":' + angle + '}'
+     ; Pattern: pushstring + add (concat prefix to accumulator), then pushvalue + add (concat value).
+     pushstring          "{\"ax\":"
+     getlocal 4
+     getproperty         QName(PackageNamespace("", "#0"), "x")
+     convert_s
+     add
+
+     pushstring          ",\"ay\":"
+     add
+     getlocal 4
+     getproperty         QName(PackageNamespace("", "#0"), "y")
+     convert_s
+     add
+
+     pushstring          ",\"wind\":"
+     add
+     getlex              QName(PackageNamespace("ru.pragmatix.wormix.physics"), "Force")
+     callproperty        QName(PackageNamespace("", "#0"), "getWindPower"), 0
+     convert_s
+     add
+
+     pushstring          ",\"angle\":"
+     add
+     getlocal 5
+     callproperty        QName(PackageNamespace("", "#0"), "getAngle"), 0
+     convert_s
+     add
+
+     pushstring          "}"
+     add
+
+     ; stack: [json]
+     setlocal 10
+
+     ; trace("FugasAimMod: sending " + json)
+     findpropstrict      QName(PackageNamespace("", "#0"), "trace")
+     pushstring          "FugasAimMod: sending "
+     getlocal 10
+     add
+     callpropvoid        QName(PackageNamespace("", "#0"), "trace"), 1
+
+     ; sock.writeInt(json.length)
+     getlocal 6
+     getlocal 10
+     getproperty         QName(PackageNamespace("", "#0"), "length")
+     convert_i
+     callpropvoid        QName(PackageNamespace("", "#0"), "writeInt"), 1
+
+     ; sock.writeUTFBytes(json)
+     getlocal 6
+     getlocal 10
+     callpropvoid        QName(PackageNamespace("", "#0"), "writeUTFBytes"), 1
+
+     ; sock.flush()
+     getlocal 6
+     callpropvoid        QName(PackageNamespace("", "#0"), "flush"), 0
+
+     jump                L_TRY_END
+
+L_NOT_CONNECTED:
+     findpropstrict      QName(PackageNamespace("", "#0"), "trace")
+     pushstring          "FugasAimMod: socket not connected (start bridge.py on 127.0.0.1:51337)"
+     callpropvoid        QName(PackageNamespace("", "#0"), "trace"), 1
+
+L_TRY_END:
+     jump                L_END
+
+     ; --- CATCH handler ---
+     ; At entry: operand stack has the exception pushed by the AVM2.
+L_CATCH:
+     getlocal0
+     pushscope
+
+     getlocal1
+     pushscope
+
+     newcatch            0
+     dup
+     setlocal 10
+
+     dup
+     pushscope
+
+     swap
+     setslot             1
+
+     findpropstrict      QName(PackageNamespace("", "#0"), "trace")
+     pushstring          "FugasAimMod: error "
+     getscopeobject      2
+     getslot             1
+     callproperty        QName(PackageNamespace("", "#0"), "toString"), 0
+     add
+     callpropvoid        QName(PackageNamespace("", "#0"), "trace"), 1
+
+     popscope
+     kill                10
+
+     jump                L_END
+
+L_IDLE:
+     findpropstrict      QName(PackageNamespace("", "#0"), "trace")
+     pushstring          "FugasAimMod: idle (not in battle)"
+     callpropvoid        QName(PackageNamespace("", "#0"), "trace"), 1
+
+L_END:
+     returnvoid
+    end ; code
+    try from L_TRY to L_TRY_END target L_CATCH type QName(PackageNamespace("", "#0"), "Error") name QName(PackageNamespace("", "#0"), "err") end
+   end ; body
+  end ; method
+ end ; trait
+end ; class

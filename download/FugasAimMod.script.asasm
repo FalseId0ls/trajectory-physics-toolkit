@@ -1,0 +1,29 @@
+script
+ sinit
+  refid "FugasAimMod/init"
+  body
+   maxstack 2
+   localcount 1
+   initscopedepth 1
+   maxscopedepth 3
+   code
+    getlocal0
+    pushscope
+
+    findpropstrict      Multiname("FugasAimMod", [PackageNamespace("", "#0")])
+    getlex              QName(PackageNamespace("", "#0"), "Object")
+    pushscope
+
+    getlex              QName(PackageNamespace("", "#0"), "Object")
+    newclass            "FugasAimMod"
+    popscope
+    initproperty        QName(PackageNamespace("", "#0"), "FugasAimMod")
+
+    returnvoid
+   end ; code
+  end ; body
+ end ; method
+ trait class QName(PackageNamespace("", "#0"), "FugasAimMod")
+  #include "FugasAimMod.class.asasm"
+ end ; trait
+end ; script

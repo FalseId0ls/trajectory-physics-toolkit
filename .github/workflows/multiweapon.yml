@@ -1,9 +1,6 @@
 name: Validate multiweapon and build SWF
 
 on:
-  push:
-    branches:
-      - feat/targeted-multiweapon-analysis
   pull_request:
     branches:
       - fix/target-roi-shard-diagnostics
@@ -56,9 +53,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          FLEX_COMPILER="$(find "$RUNNER_TEMP/flex" -type f -path '*/bin/compc' -print -quit)"
+          if [[ -z "$FLEX_COMPILER" ]]; then
+            echo "Could not locate Flex compc in extracted archive"
+            exit 1
+          fi
+          FLEX_ROOT="$(dirname "$(dirname "$FLEX_COMPILER")")"
+          echo "Using Flex SDK in $FLEX_ROOT"
           python scripts/build_v5.py \
             --rabcdasm "$RUNNER_TEMP/rabcdasm" \
-            --flex "$RUNNER_TEMP/flex" \
+            --flex "$FLEX_ROOT" \
             --playerglobal "$RUNNER_TEMP/playerglobal.swc"
 
       - uses: actions/upload-artifact@v4

@@ -48,6 +48,16 @@ class ClientContractTests(unittest.TestCase):
         self.assertIn("item.mouseChildren = false", UI)
         self.assertIn("MouseEvent.MOUSE_DOWN, blockTargetPanelInput", UI)
 
+    def test_unsafe_and_low_confidence_shots_retain_aim_in_ui(self):
+        self.assertIn('result.status == "unsafe"', MOD)
+        self.assertIn('result.status == "low_confidence"', MOD)
+        self.assertIn('shotSummary(state, result, firstTaps)', MOD)
+        self.assertIn('result.hasOwnProperty("estimated_damage")', MOD)
+        self.assertIn('Math.ceil(Number(result.estimated_damage))', MOD)
+        self.assertIn('result.hasOwnProperty("analysis_ms")', MOD)
+        self.assertIn('previous aim is STALE', MOD)
+        self.assertNotIn('shown = null; FugasDiagnostics.clearPaths();', MOD)
+
     def test_power_profiles(self):
         self.assertIn('weapon["_-U1W"](0)', MOD)
         self.assertIn('weapon["_-U1W"](20)', MOD)

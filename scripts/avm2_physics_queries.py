@@ -321,3 +321,23 @@ def teleport_unit(unit, x: int, y: int,
     unit.set_clip_pos()
     unit.dispatch_event(make_event(old_point, new_point))
     unit.stable = False
+
+
+def process_each_unit_colliding_units(model, handler, units) -> None:
+    """Physics.processEachUnitCollidingUnits from original AVM2.
+
+    Enumerates Scene.cache.getUnits in vector order, skipping the
+    self model, disposed units and unstable unit physics. Only units
+    within abs(xdiff)<16 and abs(ydiff)<UNIT_HEIGHT=36 qualify.
+    processUnit(unit) returning true stops enumeration immediately.
+    Model, handler, and unit cache are explicit original-world adapters.
+    """
+    for unit in units:
+        other_model = unit.get_physic_model()
+        if (other_model is not model
+                and not unit.disposed
+                and other_model.stable
+                and abs(other_model.x - model.x) < 16
+                and abs(other_model.y - model.y) < 36):
+            if handler.process_unit(unit):
+                break

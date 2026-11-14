@@ -15,6 +15,7 @@ on:
       - fix/seed-conditioned-fugas-preview
       - fix/fugas-shot-validation-trace
       - feat/full-physics-oracle-traces
+      - feat/physics-pcode-port
   workflow_dispatch:
 
 jobs:

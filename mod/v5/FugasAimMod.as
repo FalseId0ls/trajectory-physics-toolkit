@@ -32,6 +32,8 @@ package {
         private static var selectedTarget:String = "";
         private static var rngAtRequest:Object;
         private static var traceSocket:Socket;
+        private static var tracePendingBytes:ByteArray;
+        private static var traceReplyLength:int = -1;
 
         public static function bootstrap():void {
             if (initialized) return;
@@ -611,38 +613,77 @@ package {
                     FugasDiagnostics.mark("Shot trace too large to send.");
                     return;
                 }
-                if (traceSocket) {
-                    try { traceSocket.close(); } catch (ignoredSocket:Error) { }
-                }
+                closeTraceSocket();
+                tracePendingBytes = frame;
+                traceReplyLength = -1;
                 traceSocket = new Socket();
                 traceSocket.endian = Endian.BIG_ENDIAN;
-                traceSocket.addEventListener(Event.CONNECT, function(event:Event):void {
-                    try {
-                        traceSocket.writeUnsignedInt(frame.length);
-                        traceSocket.writeBytes(frame);
-                        traceSocket.flush();
-                    } catch (sendError:Error) {
-                        FugasDiagnostics.mark("Shot trace send failed: " + sendError);
-                    }
-                });
-                traceSocket.addEventListener(ProgressEvent.SOCKET_DATA,
-                    function(event:ProgressEvent):void {
-                        try { traceSocket.close(); } catch (ignoredReply:Error) { }
-                        traceSocket = null;
-                        FugasDiagnostics.mark("Shot trace saved by bridge.");
-                    });
-                traceSocket.addEventListener(IOErrorEvent.IO_ERROR,
-                    function(event:IOErrorEvent):void {
-                        FugasDiagnostics.mark("Shot trace socket error: " + event.text);
-                    });
-                traceSocket.addEventListener(SecurityErrorEvent.SECURITY_ERROR,
-                    function(event:SecurityErrorEvent):void {
-                        FugasDiagnostics.mark("Shot trace permission error: " + event.text);
-                    });
+                // Named handlers avoid anonymous AVM2 methods that this
+                // RABCDAsm insertion pipeline cannot reassemble.
+                traceSocket.addEventListener(Event.CONNECT, onTraceConnected);
+                traceSocket.addEventListener(ProgressEvent.SOCKET_DATA, onTraceData);
+                traceSocket.addEventListener(IOErrorEvent.IO_ERROR, onTraceIoError);
+                traceSocket.addEventListener(SecurityErrorEvent.SECURITY_ERROR, onTraceSecurityError);
                 traceSocket.connect("127.0.0.1", 51337);
             } catch (traceError:Error) {
                 FugasDiagnostics.mark("Shot trace unavailable: " + traceError);
             }
+        }
+
+        private static function closeTraceSocket():void {
+            if (!traceSocket) return;
+            traceSocket.removeEventListener(Event.CONNECT, onTraceConnected);
+            traceSocket.removeEventListener(ProgressEvent.SOCKET_DATA, onTraceData);
+            traceSocket.removeEventListener(IOErrorEvent.IO_ERROR, onTraceIoError);
+            traceSocket.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, onTraceSecurityError);
+            try { traceSocket.close(); } catch (ignoredClose:Error) { }
+            traceSocket = null;
+            tracePendingBytes = null;
+            traceReplyLength = -1;
+        }
+
+        private static function onTraceConnected(event:Event):void {
+            if (!traceSocket || !tracePendingBytes) return;
+            try {
+                traceSocket.writeUnsignedInt(tracePendingBytes.length);
+                traceSocket.writeBytes(tracePendingBytes, 0, tracePendingBytes.length);
+                traceSocket.flush();
+            } catch (error:Error) {
+                FugasDiagnostics.mark("Shot trace send failed: " + error);
+                closeTraceSocket();
+            }
+        }
+
+        private static function onTraceData(event:ProgressEvent):void {
+            if (!traceSocket) return;
+            try {
+                if (traceReplyLength < 0) {
+                    if (traceSocket.bytesAvailable < 4) return;
+                    traceReplyLength = traceSocket.readUnsignedInt();
+                    if (traceReplyLength <= 0 || traceReplyLength > 1024)
+                        throw new Error("invalid trace acknowledgment");
+                }
+                if (traceSocket.bytesAvailable < traceReplyLength) return;
+                var result:Object = JSON.parse(traceSocket.readUTFBytes(traceReplyLength));
+                if (result.status == "trace_saved")
+                    FugasDiagnostics.mark("Shot trace saved by bridge.");
+                else
+                    FugasDiagnostics.mark("Shot trace acknowledgment: " + result.status);
+                closeTraceSocket();
+            } catch (error:Error) {
+                FugasDiagnostics.mark("Shot trace acknowledgment failed: " + error);
+                closeTraceSocket();
+            }
+        }
+
+        private static function onTraceIoError(event:IOErrorEvent):void {
+            FugasDiagnostics.mark("Shot trace socket error: " + event.text);
+            closeTraceSocket();
+        }
+
+        private static function onTraceSecurityError(event:SecurityErrorEvent):void {
+            FugasDiagnostics.mark("Shot trace permission error: " + event.text);
+            closeTraceSocket();
         }
 
         private static function onFrame(event:Event):void {

@@ -49,6 +49,8 @@ class ReplayPlan:
     profiles: tuple[tuple[int, float], ...]
     launch_origins: dict
     snapshot_id: object
+    unit_motion_state_captured: bool
+    scene_frame: int | None
 
     @classmethod
     def from_snapshot(cls, snapshot: dict) -> "ReplayPlan":
@@ -86,11 +88,28 @@ class ReplayPlan:
             None)
         if target is None:
             raise ValueError("target_id must select a living enemy")
+        unit_state_complete = True
         for w in snapshot["worms"]:
             if (abs(number(w["speed_x"], "speed_x", -1000, 1000)) > EPSILON
                     or abs(number(w["speed_y"], "speed_y", -1000, 1000)) > EPSILON):
                 raise ValueError(
                     "moving worms: a complete dynamic state capture is needed")
+            if "physics_state_valid" not in w:
+                # Legacy SWF: never treat absent rolling/crawling state
+                # as evidence that a unit was stationary.
+                unit_state_complete = False
+                continue
+            if w["physics_state_valid"] is not True:
+                raise ValueError(
+                    "incomplete AIR UnitPhysicModel state: cannot replay")
+            for key in ("rolling", "crawling"):
+                value = integer(w[key], key, -(1 << 31), (1 << 31) - 1)
+                if value != 0:
+                    raise ValueError(
+                        "moving worms: original physics has nonzero " + key)
+            if w.get("physics_stable") is not True or w.get("stable") is not True:
+                raise ValueError(
+                    "unstable worm cannot be replayed from a stationary snapshot")
 
         direction = integer(snapshot["direction"], "direction", -1, 1)
         if not direction:
@@ -139,7 +158,10 @@ class ReplayPlan:
         return cls(terrain, permanent, worms, shooter, target, current,
                    direction, step, gravity, wind_ax, damage, damage_radius,
                    max(0, math.floor(radius) - 1), rng.seed, rng.counter,
-                   tuple(profiles), origins, snapshot.get("id"))
+                   tuple(profiles), origins, snapshot.get("id"),
+                   unit_state_complete,
+                   integer(snapshot["scene_frame"], "scene_frame", 0, 1e12)
+                   if "scene_frame" in snapshot else None)
 
     def candidate_inputs(self):
         angles = aim_candidates(self.current, self.direction, self.step)
@@ -183,6 +205,8 @@ class ReplayPlan:
             "fire_time_rng_verified": False,
             "shard_count": SHARDS_COUNT,
             "rng_replay": "snapshot_conditioned",
+            "unit_motion_state_captured": self.unit_motion_state_captured,
+            "scene_frame_at_snapshot": self.scene_frame,
         }
         if impact is None:
             result.update({
@@ -303,6 +327,14 @@ def search_snapshot(snapshot: dict, workers: int = 1,
                 "fidelity and atomic fire-time RNG are still missing." %
                 (" and allied drowning" if selected in unsafe else "")),
         }
+    if not plan.unit_motion_state_captured:
+        # Old SWF snapshots cannot prove a 0-speed unit was actually
+        # motionless; do not recommend a shot based on assumed state.
+        result["status"] = "incomplete"
+        result["message"] = (
+            "Legacy snapshot lacks original UnitPhysicModel rolling/"
+            "crawling state. Replay is deterministic as Python code "
+            "but not safe to recommend as a game shot.")
     result.update({
         "angles_checked": len(candidates),
         "candidate_count_full": total,
@@ -311,6 +343,7 @@ def search_snapshot(snapshot: dict, workers: int = 1,
         "physics_verified": False,
         "fire_time_rng_verified": False,
         "simulation_mode": "deterministic_python_full_shard_model",
+        "unit_motion_state_captured": plan.unit_motion_state_captured,
         "seeded_safe_shots": len(safe),
         "seeded_unsafe_shots": len(unsafe),
     })

@@ -609,7 +609,11 @@ class SourceCatContactAndCrawlTests(unittest.TestCase):
                             SceneState(500,400))
 
     def test_next_crawl_step_ground_moves_1_when_footing_continues(self):
-        cat=self._cat(lambda x,y:y>=112)
+        # Circle radius is 12. A floor at y=112 touches the
+        # center's forward probe and correctly triggers wall-following,
+        # moving the unit to y=99. Floor at y=113 supports the feet at
+        # (x, y+1) WITHOUT obstructing the horizontal center probe.
+        cat=self._cat(lambda x,y:y>=113)
         cat.x,cat.y=100,100
         self.assertTrue(cat.next_crawl_step(1))
         self.assertEqual((cat.x,cat.y,cat.attach),(101,100,0))

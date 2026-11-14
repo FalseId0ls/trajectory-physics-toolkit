@@ -204,7 +204,10 @@ class WormState:
 
     @property
     def resolved(self) -> bool:
-        return self.state != "standing" and self.state != "falling"
+        # After the LAST shard explodes there are no future impulse
+        # sources. Standing units are fully resolved, not an excuse
+        # to run all 250 frame slots. A falling unit must continue.
+        return self.state != "falling"
 
 
 @dataclass

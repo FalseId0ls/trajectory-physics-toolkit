@@ -88,7 +88,7 @@ class BatchTests(unittest.TestCase):
         with patch.dict(os.environ, {"WORMIX_WORKERS": "3",
                                       "WORMIX_SHARD_SAMPLES": "16",
                                       "WORMIX_SHARD_IMPACTS": "0"}), \
-             patch("drown_solver.ProcessPoolExecutor", InlinePool) as pool, \
+             patch("drown_solver.ProcessPoolExecutor", side_effect=lambda max_workers: InlinePool(max_workers)) as pool, \
              patch("shards.sample_impact", return_value=(.75, .0, 16, [[210,190],[210,230]])) as samples:
             result = shard_assisted_result({}, surface, surface, [shooter, enemy], 1,
                                           50, 90, 70, 0, 1, math.pi / 72, 45,

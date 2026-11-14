@@ -252,12 +252,31 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
             ranked.append((distance, entry))
     ranked.sort(key=lambda item: item[0])
     best = None
+    strongest_rejection = None
     for distance, (impact, angle, trajectory, target) in ranked[:shards.MAX_CANDIDATES]:
         probability, ally_probability, n, fall = shards.sample_impact(
             terrain, permanent, impact, target, worms, gravity,
             max(0, math.floor(radius) - 1), damage, damage_radius,
             shards.MAX_SAMPLES, (snapshot.get("id"), target.id))
         if probability < shards.REPORT_THRESHOLD or ally_probability > shards.ALLY_DROWN_LIMIT:
+            if probability > 0:
+                taps = int(round((angle - current) / (direction * step)))
+                status = ("unsafe" if probability >= shards.REPORT_THRESHOLD and
+                          ally_probability > shards.ALLY_DROWN_LIMIT else "low_confidence")
+                rank_rejected = (probability, -ally_probability, -abs(taps))
+                if strongest_rejection is None or rank_rejected > strongest_rejection[0]:
+                    strongest_rejection = (rank_rejected, {
+                        "version": 2, "id": snapshot.get("id"), "status": status,
+                        "target": target.id,
+                        "message": ("Enemy %s: shard drown chance %.0f%% over %d trials; "
+                                    "ally drown chance %.0f%%. %s" %
+                                    (target.id, probability * 100, n,
+                                     ally_probability * 100,
+                                     "Unsafe for your team." if status == "unsafe"
+                                     else "Below the 50% reporting threshold.")),
+                        "drown_probability": probability,
+                        "ally_drown_probability": ally_probability,
+                        "shard_samples": n})
             continue
         taps = int(round((angle - current) / (direction * step)))
         rank = (probability, -abs(taps))
@@ -274,7 +293,8 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
                            "ally_drown_probability": ally_probability,
                            "shard_samples": n, "shard_count": shards.SHARDS_COUNT,
                            "limitations": "Shard outcomes are Monte Carlo (battle RNG); retrying the shot can change the result. No rolling, buffs or armor/dodge effects modeled; falls use the game's 9-point feet footprint, bounce off walls, and ignore other worms."})
-    return None if best is None else best[1]
+    return best[1] if best is not None else (
+        strongest_rejection[1] if strongest_rejection is not None else None)
 
 
 def analyze_drown(snapshot: dict) -> dict:
@@ -317,6 +337,7 @@ def analyze_drown(snapshot: dict) -> dict:
     best_rank = None
     candidates = []
     seen_impacts = set()
+    unsafe_main = None
 
     def add_candidate(impact, angle, trajectory, target):
         # The deterministic fall failed (or the blast never reached the
@@ -359,6 +380,10 @@ def analyze_drown(snapshot: dict) -> dict:
                    and clear_fall(crater, w, worms, gravity,
                                   *knockback(impact, w, damage, damage_radius)) is not None
                    for w in worms):
+                add_candidate(impact, angle, trajectory, target)
+                unsafe_main = {"version": 2, "id": snapshot.get("id"),
+                               "status": "unsafe", "target": target.id,
+                               "message": "Main blast can drown an enemy, but it also drowns an ally. No safe shot."}
                 continue
             taps = int(round((angle - current) / (direction * step)))
             rank = (-abs(taps), target.hp, -abs(angle))
@@ -377,5 +402,7 @@ def analyze_drown(snapshot: dict) -> dict:
             snapshot, terrain, permanent, worms, gravity, damage, damage_radius,
             radius, current, direction, step, power, candidates)
         if shard_result is not None:
+            if unsafe_main is not None and shard_result["status"] == "low_confidence":
+                return unsafe_main
             return shard_result
-    return result
+    return unsafe_main if unsafe_main is not None else result

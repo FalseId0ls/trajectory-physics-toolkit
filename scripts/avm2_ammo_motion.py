@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Iterable
 
 from physics_engine_core import as3_int
+from avm2_physics_queries import get_game_objects_in_zone
 
 
 UNIT_HALF_WIDTH = 17
@@ -60,11 +61,13 @@ class AmmoUnitTracker:
         self.ignored_ids.intersection_update(
             str(w.id) for w in units if w.contains(x, y))
         left, top, right, bottom = ammo_swept_unit_zone(x, y, dx, dy)
-        self.candidates = [
-            w for w in units
-            if not getattr(w, "disposed", False)
-            and left <= w.x <= right and top <= w.y <= bottom
-        ]
+        # Physics.getGameObjectsInZone expands query bounds by each
+        # object's own int(width/2), int(height/2) with STRICT edges.
+        # The previous approximation checked only its center against
+        # inclusive bounds, silently losing near-edge unit candidates.
+        self.candidates = get_game_objects_in_zone(
+            left, top, right, bottom,
+            (w for w in units if not getattr(w, "disposed", False)))
 
     def get_hits(self, x: int, y: int) -> list[object]:
         """AmmoPhysicModel.checkHitObject applied to preselected units."""

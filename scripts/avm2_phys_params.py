@@ -10,6 +10,7 @@ Source: ru/pragmatix/wormix/physics/model/PhysParams.pcode
 from __future__ import annotations
 import math
 from avm2_forces import Force
+from avm2_number_string import as3_string
 from physics_engine_core import as3_int, to_phys_precision
 
 COLLIDES_WITH_NOTHING = 16
@@ -170,17 +171,9 @@ class PhysParams:
         self._py = to_phys_precision(float(value))
 
     def to_string(self) -> str:
-        def as_str(value):
-            if isinstance(value, bool):
-                return "true" if value else "false"
-            if isinstance(value, float):
-                if math.isnan(value):
-                    return "NaN"
-                if value.is_integer():
-                    return str(int(value))
-            return str(value)
-        return ("PhysParams{_stable=" + as_str(self.stable) +
-                ",stopped=" + as_str(self.stopped) +
-                ",_x=" + as_str(self._x) + ",_y=" + as_str(self._y) +
-                ",px=" + as_str(self._px) + ",py=" + as_str(self._py) +
-                ",dx=" + as_str(self._dx) + ",dy=" + as_str(self._dy) + "}")
+        # Exact AVM2 String(value) decimal cutovers for public fields.
+        return ("PhysParams{_stable=" + as3_string(self.stable) +
+                ",stopped=" + as3_string(self.stopped) +
+                ",_x=" + as3_string(self._x) + ",_y=" + as3_string(self._y) +
+                ",px=" + as3_string(self._px) + ",py=" + as3_string(self._py) +
+                ",dx=" + as3_string(self._dx) + ",dy=" + as3_string(self._dy) + "}")

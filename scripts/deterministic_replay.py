@@ -209,11 +209,13 @@ class ReplayPlan:
             last_worms = detail.get("final_worms", [])
             target_state = next((w for w in last_worms
                                  if w["id"] == self.target.id), None)
-            outcome = ("modeled_drowned" if drowned else
-                       "unknown_incomplete_state" if
-                       target_state is not None
-                       and target_state["state"] in ("lost", "falling")
-                       else "modeled_survived")
+            unresolved = (
+                detail.get("incomplete_roi", False)
+                or target_state is None
+                or target_state["state"] in ("lost", "falling"))
+            outcome = (
+                "unknown_incomplete_state" if unresolved else
+                "modeled_drowned" if drowned else "modeled_survived")
             result.update({
                 "model_outcome": outcome,
                 "seeded_enemy_drowned": bool(drowned),
@@ -226,6 +228,7 @@ class ReplayPlan:
                 "final_worms": last_worms,
                 "explosion_count": detail.get("explosion_count"),
                 "simulation_frames": detail.get("simulation_frames"),
+                "incomplete_roi": bool(detail.get("incomplete_roi", False)),
                 "shard_spawns": detail.get("shard_spawns", []),
             })
             if include_frames:

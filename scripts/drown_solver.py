@@ -246,14 +246,14 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
 
     ranked = []
     for entry in candidates:
-        impact, angle, trajectory, target = entry
+        impact, angle, trajectory, target, charge, launch_power = entry
         distance = math.hypot(target.x - impact.x, target.y - impact.y)
         if distance <= shards.SHARD_REACH:
             ranked.append((distance, entry))
     ranked.sort(key=lambda item: item[0])
     best = None
     strongest_rejection = None
-    for distance, (impact, angle, trajectory, target) in ranked[:shards.MAX_CANDIDATES]:
+    for distance, (impact, angle, trajectory, target, charge, launch_power) in ranked[:shards.MAX_CANDIDATES]:
         probability, ally_probability, n, fall = shards.sample_impact(
             terrain, permanent, impact, target, worms, gravity,
             max(0, math.floor(radius) - 1), damage, damage_radius,
@@ -263,11 +263,11 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
                 taps = int(round((angle - current) / (direction * step)))
                 status = ("unsafe" if probability >= shards.REPORT_THRESHOLD and
                           ally_probability > shards.ALLY_DROWN_LIMIT else "low_confidence")
-                rank_rejected = (probability, -ally_probability, -abs(taps))
+                rank_rejected = (probability, -ally_probability, -abs(taps), -charge)
                 if strongest_rejection is None or rank_rejected > strongest_rejection[0]:
                     strongest_rejection = (rank_rejected, {
                         "version": 2, "id": snapshot.get("id"), "status": status,
-                        "target": target.id,
+                        "target": target.id, "charge": charge, "power": launch_power,
                         "message": ("Enemy %s: shard drown chance %.0f%% over %d trials; "
                                     "ally drown chance %.0f%%. %s" %
                                     (target.id, probability * 100, n,
@@ -279,13 +279,13 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
                         "shard_samples": n})
             continue
         taps = int(round((angle - current) / (direction * step)))
-        rank = (probability, -abs(taps))
+        rank = (probability, -abs(taps), -charge)
         if best is None or rank > best[0]:
             best = (rank, {"version": 2, "id": snapshot.get("id"), "status": "predicted",
                            "message": ("Shard-assisted drowning shot: drowns in {:.0%} of {} "
-                                       "simulated shard outcomes; full power.").format(probability, n),
+                                       "simulated shard outcomes; charge {}.").format(probability, n, charge),
                            "angle": angle, "angle_degrees": math.degrees(angle),
-                           "power": power, "charge": 20, "target": target.id,
+                           "power": launch_power, "charge": charge, "target": target.id,
                            "taps_up": max(0, -taps), "taps_down": max(0, taps),
                            "impact": [impact.x, impact.y], "explosion_radius": radius,
                            "trajectory": trajectory, "fall_path": fall,
@@ -299,8 +299,9 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
 
 def analyze_drown(snapshot: dict) -> dict:
     result = {"version": 2, "id": snapshot.get("id"), "status": "none",
-              "message": "No clear-fall drowning shot found at full power."}
-    if snapshot.get("weapon") != "GroundBreaker" or snapshot.get("mode") != "drown":
+              "message": "No modeled drowning shot found at the available launch powers."}
+    weapon = snapshot.get("weapon")
+    if weapon not in ("GroundBreaker", "WatermelonBomb") or snapshot.get("mode") != "drown":
         raise ValueError("unsupported analysis mode/weapon")
     terrain_data = snapshot["terrain"]
     terrain = Terrain.from_snapshot(terrain_data)
@@ -325,9 +326,27 @@ def analyze_drown(snapshot: dict) -> dict:
     if abs(current if direction == 1 else math.pi - current) > math.pi / 2 + EPSILON:
         raise ValueError("current angle/facing mismatch")
     step = number(snapshot["angle_step"], "angle_step", math.pi / 180, math.pi / 4)
-    power = number(snapshot["power"], "power", 15, 45)
-    if integer(snapshot["charge"], "charge", 0, 20) != 20 or power != 45:
-        raise ValueError("full power required")
+    # Old v5 snapshots have only charge 20 / power 45. New snapshots
+    # explicitly list both one-tap and charged profiles where applicable.
+    raw_profiles = snapshot.get("shot_profiles")
+    if raw_profiles is None:
+        raw_profiles = [{"charge": snapshot["charge"], "power": snapshot["power"]}]
+    if not isinstance(raw_profiles, list) or not 1 <= len(raw_profiles) <= 2:
+        raise ValueError("invalid shot profile list")
+    profiles = []
+    seen_charges = set()
+    for profile in raw_profiles:
+        charge = integer(profile["charge"], "charge", 0, 20)
+        power = number(profile["power"], "power", 1, 45)
+        expected = ((15 + 30 * charge / 20) if weapon == "GroundBreaker"
+                    else (5 + 30 * charge / 20))
+        # Weapon._-U1W returns a uint (truncation of fractional power).
+        if power != math.floor(expected) or charge in seen_charges:
+            raise ValueError("shot profile does not match equipped weapon")
+        seen_charges.add(charge)
+        profiles.append((charge, power))
+    if weapon == "WatermelonBomb" and any(charge != 0 for charge, _ in profiles):
+        raise ValueError("Hellmelon is analyzed at one-tap power only")
     gravity = number(snapshot["gravity"], "gravity", EPSILON, 10)
     wind = integer(snapshot["wind_power"], "wind_power", -100000, 100000)
     wind_ax = number(snapshot["wind_ax"], "wind_ax", -100, 100)
@@ -344,65 +363,76 @@ def analyze_drown(snapshot: dict) -> dict:
     seen_impacts = set()
     unsafe_main = None
 
-    def add_candidate(impact, angle, trajectory, target):
+    def add_candidate(impact, angle, trajectory, target, charge, launch_power):
         # The deterministic fall failed (or the blast never reached the
         # target), but the shard burst covers far more ground than the
         # main crater: shards land up to ~250 px back from the impact.
         import shards
-        key = (impact.x, impact.y, target.id)
+        key = (impact.x, impact.y, target.id, charge)
         if key not in seen_impacts and math.hypot(target.x - impact.x, target.y - impact.y) <= shards.SHARD_REACH:
             seen_impacts.add(key)
-            candidates.append((impact, angle, trajectory, target))
+            candidates.append((impact, angle, trajectory, target, charge, launch_power))
 
-    for angle in aim_candidates(current, direction, step):
+    for charge, power in profiles:
+      for angle in aim_candidates(current, direction, step):
         trajectory = []
-        impact = simulate(terrain, shooter, worms, angle, power, gravity, wind_ax, trajectory)
-        if impact is None:
-            continue
-        # Leave the outermost pixel ring solid rather than assume antialiased
-        # crater edges are fully erased. Permanent terrain is never erased.
-        crater = Crater(terrain, permanent, impact.x, impact.y, max(0, math.floor(radius) - 1))
-        for target in worms:
-            if (not target.enemy or not terrain.covered(math.floor(target.x),
-                    math.floor(target.y), margin=18) or
-                    target.y >= terrain.water_y or
-                    target.hp <= math.ceil(expected_damage(impact, target, damage, damage_radius))):
-                continue
-            if math.hypot(target.x - impact.x, target.y - impact.y) > radius + 18:
-                # Beyond the blast damage band only the shards can reach.
-                add_candidate(impact, angle, trajectory, target)
-                continue
-            fall = clear_fall(crater, target, worms, gravity,
-                              *knockback(impact, target, damage, damage_radius))
-            if fall is None:
-                # The blast reaches the target but the main crater alone
-                # cannot finish the fall: keep it for the shard tier.
-                add_candidate(impact, angle, trajectory, target)
-                continue
-            # Do not suggest a shot that opens the same drowning fall for an
-            # ally; a blast-killed ally cannot fall at all.
-            if any(not w.enemy and w.hp > math.ceil(expected_damage(impact, w, damage, damage_radius))
-                   and clear_fall(crater, w, worms, gravity,
-                                  *knockback(impact, w, damage, damage_radius)) is not None
-                   for w in worms):
-                add_candidate(impact, angle, trajectory, target)
-                unsafe_main = {"version": 2, "id": snapshot.get("id"),
-                               "status": "unsafe", "target": target.id,
-                               "message": "Main blast can drown an enemy, but it also drowns an ally. No safe shot."}
-                continue
-            taps = int(round((angle - current) / (direction * step)))
-            rank = (-abs(taps), target.hp, -abs(angle))
-            if best_rank is None or rank > best_rank:
-                best_rank = rank
-                result = {"version": 2, "id": snapshot.get("id"), "status": "predicted",
-                          "message": "Predicted clear-fall drowning shot; full power.",
-                          "angle": angle, "angle_degrees": math.degrees(angle),
-                          "power": power, "charge": 20, "target": target.id,
-                          "taps_up": max(0, -taps), "taps_down": max(0, taps),
-                          "impact": [impact.x, impact.y], "explosion_radius": radius,
-                          "trajectory": trajectory, "fall_path": fall,
-                          "limitations": "No rolling, buffs, armor/dodge effects or non-worm dynamic collisions modeled; falls use the game's 9-point feet footprint, bounce off walls and ledges, and ignore other worms."}
-    if best_rank is None:
+        taps = int(round((angle - current) / (direction * step)))
+        origin = snapshot.get("launch_origins", {}).get(str(taps))
+        start = tuple(origin) if origin is not None else None
+        if weapon == "WatermelonBomb":
+            from weapon_analysis import hellmelon_impact
+            impact = hellmelon_impact(terrain, shooter, angle, power, gravity,
+                                     trajectory, start=start)
+        else:
+            impact = simulate(terrain, shooter, worms, angle, power, gravity,
+                              wind_ax, trajectory, start=start)
+          if impact is None:
+              continue
+          # Leave the outermost pixel ring solid rather than assume antialiased
+          # crater edges are fully erased. Permanent terrain is never erased.
+          crater = Crater(terrain, permanent, impact.x, impact.y, max(0, math.floor(radius) - 1))
+          for target in worms:
+              if (not target.enemy or not terrain.covered(math.floor(target.x),
+                      math.floor(target.y), margin=18) or
+                      target.y >= terrain.water_y or
+                      target.hp <= math.ceil(expected_damage(impact, target, damage, damage_radius))):
+                  continue
+              if math.hypot(target.x - impact.x, target.y - impact.y) > radius + 18:
+                  # Beyond the blast damage band only the shards can reach.
+                  add_candidate(impact, angle, trajectory, target, charge, power)
+                  continue
+              fall = clear_fall(crater, target, worms, gravity,
+                                *knockback(impact, target, damage, damage_radius))
+              if fall is None:
+                  # The blast reaches the target but the main crater alone
+                  # cannot finish the fall: keep it for the shard tier.
+                  add_candidate(impact, angle, trajectory, target, charge, power)
+                  continue
+              # Do not suggest a shot that opens the same drowning fall for an
+              # ally; a blast-killed ally cannot fall at all.
+              if any(not w.enemy and w.hp > math.ceil(expected_damage(impact, w, damage, damage_radius))
+                     and clear_fall(crater, w, worms, gravity,
+                                    *knockback(impact, w, damage, damage_radius)) is not None
+                     for w in worms):
+                  add_candidate(impact, angle, trajectory, target, charge, power)
+                  unsafe_main = {"version": 2, "id": snapshot.get("id"),
+                                 "status": "unsafe", "target": target.id,
+                                 "message": "Main blast can drown an enemy, but it also drowns an ally. No safe shot."}
+                  continue
+              rank = (-abs(taps), -charge, target.hp, -abs(angle))
+              if best_rank is None or rank > best_rank:
+                  best_rank = rank
+                  result = {"version": 2, "id": snapshot.get("id"), "status": "predicted",
+                            "message": "Predicted clear-fall drowning shot; full power.",
+                            "angle": angle, "angle_degrees": math.degrees(angle),
+                            "power": power, "charge": 20, "target": target.id,
+                            "taps_up": max(0, -taps), "taps_down": max(0, taps),
+                            "impact": [impact.x, impact.y], "explosion_radius": radius,
+                            "trajectory": trajectory, "fall_path": fall,
+                            "limitations": ("Watermelon fragments and poison are not modeled; primary grenade explosion only. "
+                                           if weapon == "WatermelonBomb" else "") +
+                                          "No rolling, buffs, armor/dodge effects or non-worm dynamic collisions modeled."}
+    if best_rank is None and weapon == "GroundBreaker":
         shard_result = shard_assisted_result(
             snapshot, terrain, permanent, worms, gravity, damage, damage_radius,
             radius, current, direction, step, power, candidates)

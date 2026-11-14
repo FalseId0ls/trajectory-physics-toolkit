@@ -20,6 +20,34 @@ class ClientContractTests(unittest.TestCase):
         self.assertIn("snapshot.target_id = selectedTarget", MOD)
         self.assertIn("selectedTarget = id", MOD)
 
+    def test_target_click_retains_callback_before_hiding_panel(self):
+        # Regression: hideTargets() clears targetCallback. The previous
+        # implementation checked targetCallback after hiding and silently
+        # ignored every tapped enemy.
+        self.assertIn("var callback:Function = targetCallback;", UI)
+        handler = UI.split("private static function onTargetClick", 1)[1]
+        self.assertLess(handler.index("var callback:Function = targetCallback;"),
+                        handler.index("hideTargets();"))
+        self.assertLess(handler.index("hideTargets();"),
+                        handler.index("callback(selected);"))
+        self.assertIn("item.addEventListener(MouseEvent.CLICK, onTargetClick)", UI)
+        self.assertNotIn("item.addEventListener(MouseEvent.MOUSE_DOWN, onTargetClick)", UI)
+
+    def test_one_living_enemy_bypasses_second_menu(self):
+        request = MOD.split("public static function requestAnalysis()", 1)[1].split(
+            "private static function onTargetSelected", 1)[0]
+        self.assertIn("livingEnemies.length == 1", request)
+        self.assertIn("onTargetSelected(String(onlyEnemy.id));", request)
+        self.assertLess(request.index("livingEnemies.length == 1"),
+                        request.index("FugasDiagnostics.showTargets"))
+        self.assertIn("livingEnemies.length == 0", request)
+
+    def test_target_panel_stays_on_top_and_absorbs_game_taps(self):
+        self.assertIn("layer.setChildIndex(targetPanel, layer.numChildren - 1)", UI)
+        self.assertIn("targetPanel.mouseChildren = true", UI)
+        self.assertIn("item.mouseChildren = false", UI)
+        self.assertIn("MouseEvent.MOUSE_DOWN, blockTargetPanelInput", UI)
+
     def test_power_profiles(self):
         self.assertIn('weapon["_-U1W"](0)', MOD)
         self.assertIn('weapon["_-U1W"](20)', MOD)

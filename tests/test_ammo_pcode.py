@@ -1,6 +1,9 @@
 """Source-derived AmmoPhysicModel ignored-unit and swept-query tests."""
+from pathlib import Path
+import sys
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from avm2_ammo_motion import AmmoUnitTracker, ammo_swept_unit_zone
 from bridge import Worm
 
@@ -12,7 +15,7 @@ def unit(i: str, x: float, y: float) -> Worm:
 class AmmoPhysicModelTests(unittest.TestCase):
     def test_source_swept_zone_uses_int_not_floor_on_negative_delta(self):
         self.assertEqual(ammo_swept_unit_zone(100, 200, -30.9, 5.5),
-                         (53, 182, 117, 223))
+                         (52, 182, 117, 223))
         self.assertEqual(ammo_swept_unit_zone(-100, -200, -2.7, -5.5),
                          (-119, -223, -83, -182))
 

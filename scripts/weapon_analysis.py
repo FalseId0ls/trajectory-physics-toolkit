@@ -80,6 +80,7 @@ def mortar_aim(snapshot: dict) -> dict:
         return {"version": 2, "id": snapshot.get("id"), "status": "unsupported",
                 "message": "Mortar requires per-angle barrel origins from the updated game client."}
     best = None
+    unknown_due_to_roi = False
     for angle in aim_candidates(current, direction, step):
         taps = int(round((angle - current) / (direction * step)))
         origin = origins.get(str(taps))
@@ -88,9 +89,13 @@ def mortar_aim(snapshot: dict) -> dict:
         ox = number(origin[0], "barrel.x", -terrain.width, 2 * terrain.width)
         oy = number(origin[1], "barrel.y", -1.2 * terrain.height, terrain.height)
         trajectory = []
-        impact = simulate(terrain, shooter, worms, angle, 30, gravity, wind_ax,
+        # MortarMissile inherits §_-SU§'s gravity-only PhysParams. Unlike
+        # GroundBreakerMissile it never adds Force.WIND.
+        impact = simulate(terrain, shooter, worms, angle, 30, gravity, 0.0,
                           trajectory, start=(ox, oy))
         if impact is None:
+            if terrain.roi is not None:
+                unknown_due_to_roi = True
             continue
         hit = expected_damage(impact, target, damage, damage_radius)
         if hit <= EPSILON:
@@ -112,9 +117,12 @@ def mortar_aim(snapshot: dict) -> dict:
             })
     if best is not None:
         return best[1]
-    return {"version": 2, "id": snapshot.get("id"), "status": "unreachable",
+    return {"version": 2, "id": snapshot.get("id"),
+            "status": "unsupported" if unknown_due_to_roi else "unreachable",
             "target": target.id,
-            "message": "Siege Destroyer: no modeled angle reaches or damages the selected enemy."}
+            "message": ("Siege Destroyer: no impact near target inside the captured "
+                        "region; a longer shot may leave the 420px scan." if unknown_due_to_roi
+                        else "Siege Destroyer: no available angle reaches or damages the selected enemy.")}
 
 
 

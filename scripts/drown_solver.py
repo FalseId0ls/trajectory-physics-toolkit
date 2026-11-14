@@ -278,8 +278,11 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
     for entry in candidates:
         impact, angle, trajectory, target, charge, launch_power = entry
         distance = math.hypot(target.x - impact.x, target.y - impact.y)
-        if distance <= shards.SHARD_REACH:
-            ranked.append((distance, entry))
+        # All distinct impact angles reaching known terrain are eligible.
+        # The old 420px shard reach was an unverified heuristic that silently
+        # hid far-away fragment outcomes. Physical reach is tested in the
+        # actual trial simulation instead.
+        ranked.append((distance, entry))
     ranked.sort(key=lambda item: item[0])
 
     requested_cap = int(os.environ.get("WORMIX_SHARD_IMPACTS", "0"))
@@ -460,7 +463,7 @@ def analyze_drown(snapshot: dict) -> dict:
         # main crater: shards land up to ~250 px back from the impact.
         import shards
         key = (impact.x, impact.y, target.id, charge, round(impact.vx, 1), round(impact.vy, 1))
-        if key not in seen_impacts and math.hypot(target.x - impact.x, target.y - impact.y) <= shards.SHARD_REACH:
+        if key not in seen_impacts:
             seen_impacts.add(key)
             candidates.append((impact, angle, trajectory, target, charge, launch_power))
 

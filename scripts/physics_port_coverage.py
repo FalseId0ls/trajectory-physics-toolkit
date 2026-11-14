@@ -46,6 +46,20 @@ SOURCE_PORTED = {
         "method:isGameObjectInZone method:isGameObjectInRectZone "
         "method:getGameObjectsInZone method:isGobjInRadius "
         "method:isGobjInRadiusFast method:isPointInCircle method:distance"),
+    "model/GenericPhysicModel.pcode": keys(
+        "method:setSpeedVector method:addSpeedVector "
+        "method:setSpeedXY method:addSpeedXY method:clear method:stop "
+        "getter:lastTravelledDistance getter:isStoped getter:speed "
+        "getter:speedX getter:speedY getter:angle "
+        "getter:x setter:x getter:y setter:y "
+        "getter:keepUnstable setter:keepUnstable getter:stable setter:stable"),
+    "model/AmmoPhysicModel.pcode": keys(
+        "constructor:AmmoPhysicModel setter:stopOnCollision "
+        "method:checkEnemiesOnStart method:addToIgnored "
+        "method:checkAndAddToIgnored method:isObjectIgnored "
+        "method:clear method:setDefault"),
+    "model/NotStuckingPhysicModel.pcode": keys(
+        "getter:radius setter:radius getter:moveLimit setter:moveLimit"),
 }
 
 # Do not count control-flow or reconstructed-callback work as fully ported.
@@ -54,8 +68,7 @@ PARTIAL = {
     "model/PhysParams.pcode": keys("method:toString"),
     "model/GenericPhysicModel.pcode": keys(
         "constructor:GenericPhysicModel method:nextState "
-        "method:setSpeedVector method:addSpeedVector method:checkBounds "
-        "method:hitTestGround method:processCollision"),
+        "method:checkBounds method:hitTestGround method:processCollision"),
     "model/AmmoPhysicModel.pcode": keys(
         "method:nextState method:getHitObjects method:hitTestGround "
         "method:processCollision"),

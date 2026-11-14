@@ -18,12 +18,11 @@ ported from the decompiled game:
   suggests. The initial speed is getIntInRange(9, 20) (integers 9..20) at
   angle ``-PI/2 + shardAngle * (i even ? 1 : -1)`` and the fuse is
   ``40 + 6*i`` scene frames.
-- The warhead's inflictDamage then runs with the shards already on the
-  object list, so the main blast (50 damage, falloff radius 90) also POPS
-  every shard: GameObject.defaultOnDamaged pushes each victim away from
-  the blast with power max(2, damage/6) and BouncingShard.defaultOnDamaged
-  lifts it to speedY = -3. The shards therefore burst radially outward
-  from the impact in addition to their launch vectors.
+- The warhead's inflictDamage runs after shard creation. However the
+  original GameObject.canBeDamaged defaults FALSE and BouncingShard does
+  not enable it: its initial velocities remain their RNG launch values,
+  not an additional fictitious radial blast. Damageable shard-like
+  objects would use BouncingShard.powerReduceFactor=4.
 - Shard physics are GrenadePhysicModel(bounceCoeff = 0.5, lifeTime = 0):
   5x5 px ground box test per substep, bounce with speed halved and
   reflected away from the hit side, rest when |dx| < 0.2, speed < 3 and
@@ -50,8 +49,9 @@ The shard launch angles and speeds are battle RNG, so a shard-assisted
 drowning shot cannot be predicted deterministically. This module simulates
 the full post-blast world with seeded RNG samples and reports the drowning
 probability; the caller only surfaces results that drown in at least half of
-the samples. Rolling, armor/buff damage modification and the unstick
-self-carve stay unmodeled (same limitations as the deterministic tier).
+the samples. Captured level/attack/penetration/armor are now applied to
+physical damage when available. Rolling, some dynamic buffs and the
+unstick self-carve remain unmodeled (same limitations as deterministic).
 """
 from __future__ import annotations
 
@@ -223,6 +223,9 @@ class ShardState:
     dy: float
     fuse: int
     live: bool = True
+    # GameObject.canBeDamaged defaults false. BouncingShard's constructor
+    # does NOT enable damageability; radial blasts cannot push it.
+    can_be_damaged: bool = False
 
 
 def knockback_pop(worm: WormState, bx: int, by: int, power: float) -> None:
@@ -297,13 +300,16 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
                 continue
             knockback_pop(worm, bx, by, dmg.power)
     for shard in shards:
-        if not shard.live:
+        if not shard.live or not shard.can_be_damaged:
             continue
         power = damage * falloff(bx, by, shard.x, shard.y, damage_radius, False)
         if power > EPSILON:
             # GameObject.defaultOnDamaged + BouncingShard.defaultOnDamaged.
             angle = -math.pi / 2 if shard.x == bx else math.atan2(shard.y - by, shard.x - bx)
-            push = max(2.0, power / 6.0)
+            # BouncingShard.powerReduceFactor is 4, not the GameObject
+            # default 6. Ordinarily unreachable: BouncingShard has
+            # canBeDamaged=false unless another game mechanic changes it.
+            push = max(2.0, power / 4.0)
             angle = to_phys_precision(angle)
             shard.dx += math.cos(angle) * push
             shard.dy += math.sin(angle) * push

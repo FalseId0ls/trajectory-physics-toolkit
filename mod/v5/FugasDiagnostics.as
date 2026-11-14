@@ -48,6 +48,7 @@ package {
             layer.addChild(boot);
             button = new Sprite();
             button.buttonMode = true;
+            button.mouseChildren = false;
             button.graphics.beginFill(0x1565C0, .95);
             button.graphics.drawRoundRect(0, 0, 180, 48, 12);
             button.graphics.endFill();
@@ -61,12 +62,17 @@ package {
             layer.addChild(button);
             targetPanel = new Sprite();
             targetPanel.visible = false;
+            targetPanel.mouseEnabled = false;
+            targetPanel.mouseChildren = true;
             layer.addChild(targetPanel);
             status = field(17, 0xFFFFFF);
             status.background = true;
             status.backgroundColor = 0x20242A;
             status.height = 68;
             layer.addChild(status);
+            // Put the target menu above the status, button and game overlay
+            // so its options receive touch/mouse input.
+            layer.setChildIndex(targetPanel, layer.numChildren - 1);
             nativeStage.addChild(layer);
             root.loaderInfo.uncaughtErrorEvents.addEventListener(
                 UncaughtErrorEvent.UNCAUGHT_ERROR, onError, true, 2147483647);
@@ -98,6 +104,12 @@ package {
         }
 
         private static function onClick(event:MouseEvent):void {
+            event.stopPropagation();
+            if (targetPanel && targetPanel.visible) {
+                hideTargets();
+                setStatus("Target selection closed. Tap Aim menu to choose again.");
+                return;
+            }
             if (action != null) {
                 try { action(); } catch (error:Error) { report(error); }
             } else setStatus("Game not ready. Last startup step: " + lastCheckpoint);
@@ -124,6 +136,9 @@ package {
                 var item:Sprite = new Sprite();
                 item.name = String(enemy.id);
                 item.buttonMode = true;
+                // The label is presentation only. The whole filled row is
+                // one large hit target, including taps on its text.
+                item.mouseChildren = false;
                 item.graphics.beginFill(0x29648B, .98);
                 item.graphics.drawRoundRect(4, 34 + i * 42, 284, 38, 8);
                 item.graphics.endFill();
@@ -132,6 +147,7 @@ package {
                 titleText.x = 13; titleText.y = 39 + i * 42;
                 titleText.width = 268; titleText.height = 30;
                 item.addChild(titleText);
+                item.addEventListener(MouseEvent.MOUSE_DOWN, onTargetClick);
                 item.addEventListener(MouseEvent.CLICK, onTargetClick);
                 targetPanel.addChild(item);
                 i++;
@@ -142,14 +158,23 @@ package {
             targetPanel.graphics.drawRoundRect(0, 0, 296, 42 + i * 42, 8);
             targetPanel.graphics.endFill();
             targetPanel.visible = true;
+            layer.setChildIndex(targetPanel, layer.numChildren - 1);
             layout();
+            mark("target menu opened: " + i + " available enemy choices");
         }
 
         private static function onTargetClick(event:MouseEvent):void {
+            event.stopImmediatePropagation();
             var selected:String = Sprite(event.currentTarget).name;
+            // hideTargets intentionally clears targetCallback. Keep the
+            // callback BEFORE hiding, otherwise every selection is dropped.
+            var callback:Function = targetCallback;
             hideTargets();
-            if (targetCallback != null) {
-                try { targetCallback(selected); } catch (error:Error) { report(error); }
+            mark("target selected: ID " + selected);
+            if (callback != null) {
+                try { callback(selected); } catch (error:Error) { report(error); }
+            } else {
+                setStatus("Target selection expired. Open Aim menu again.");
             }
         }
 

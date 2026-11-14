@@ -203,6 +203,16 @@ def analyze_weapon(snapshot: dict) -> dict:
         raise ValueError("unsupported snapshot version")
     if snapshot.get("weapon") == "Mortar":
         result = mortar_aim(snapshot)
+    elif snapshot.get("weapon") == "GroundBreaker" and isinstance(
+            snapshot.get("rng_state"), dict):
+        # End-to-end deterministic MODEL: flight -> main blast ->
+        # all ten shards -> all modeled worm/terrain updates.
+        # Independent angles get private copied RNG and terrain state.
+        # This is conditional on snapshot-time RNG, NOT proven fire time.
+        import os
+        from deterministic_replay import search_snapshot
+        workers = int(os.environ.get("WORMIX_DETERMINISTIC_WORKERS", "1"))
+        result = search_snapshot(snapshot, workers=workers)
     elif snapshot.get("weapon") in ("GroundBreaker", "WatermelonBomb"):
         from drown_solver import analyze_drown
         result = analyze_drown(snapshot)
@@ -210,7 +220,10 @@ def analyze_weapon(snapshot: dict) -> dict:
         result = {"version": 2, "id": snapshot.get("id"),
                   "status": "unsupported",
                   "message": "Equipped weapon has no supported analysis model."}
-    result["analysis_ms"] = round(1000 * (time.perf_counter() - started))
+    # Do not include machine timing in a deterministic answer payload:
+    # identical snapshots should produce identical replay JSON.
+    if result.get("simulation_mode") != "deterministic_python_full_shard_model":
+        result["analysis_ms"] = round(1000 * (time.perf_counter() - started))
     # We have not validated deterministic impact and physics parity against
     # the original running AIR engine for any weapon. This explicitly keeps
     # an observation-seeded replay distinct from verified ground truth.

@@ -201,7 +201,13 @@ def analyze_weapon(snapshot: dict) -> dict:
     started = time.perf_counter()
     if snapshot.get("version") != 2:
         raise ValueError("unsupported snapshot version")
-    if snapshot.get("weapon") == "Mortar":
+    if snapshot.get("weapon") == "Mortar" and "mortar_upgrade" in snapshot:
+        from siege_destroyer import maximize_mortar_damage
+        result = maximize_mortar_damage(snapshot)
+    elif snapshot.get("weapon") == "Mortar":
+        # Old SWF: upgraded shard/extra-missile values were not recorded.
+        # Keep explicitly labeled main-shell fallback, never silently
+        # pretend it optimizes total upgraded weapon HP damage.
         result = mortar_aim(snapshot)
     elif snapshot.get("weapon") == "GroundBreaker" and isinstance(
             snapshot.get("rng_state"), dict):

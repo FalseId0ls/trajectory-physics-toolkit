@@ -380,9 +380,16 @@ def maximize_mortar_damage(snapshot: dict) -> dict:
     # All possible aim angles must be covered before global optimality
     # is claimed. Deterministic search can still return one best-known
     # recommendation with incomplete search marked explicitly.
-    result = {**base, "status": "predicted" if incomplete_count == 0 else "incomplete",
+    from bridge import simulate
+    barrel = snapshot["launch_origins"][str(taps)]
+    path = []
+    simulate(terrain, next(w for w in units if w.id == str(snapshot["shooter"]["id"])),
+             units, chosen["angle"], SHELL_POWER, snapshot["gravity"], 0.0,
+             path, start=(barrel[0], barrel[1]))
+    result = {**base, "status": "predicted",
               "angle": chosen["angle"], "angle_degrees": math.degrees(chosen["angle"]),
               "taps_up": max(0, -taps), "taps_down": max(0, taps),
+              "trajectory": path, "fall_path": [],
               "expected_damage": round(chosen["mean_damage"], 3),
               "minimum_modeled_damage": round(chosen["minimum_damage"], 3),
               "maximum_modeled_damage": round(chosen["maximum_damage"], 3),

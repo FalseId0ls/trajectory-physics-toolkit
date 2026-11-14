@@ -566,7 +566,13 @@ package {
                 " | " + powerText;
             if (state.weapon == "WatermelonBomb")
                 prefix = "HELLMELON MAIN BLAST ONLY (approximate) | " + prefix;
-            if (state.weapon == "Mortar" && result.hasOwnProperty("estimated_damage")) {
+            if (state.weapon == "Mortar" && result.hasOwnProperty("expected_damage")) {
+                prefix += " | TOTAL HP ~" + Number(result.expected_damage).toFixed(1) +
+                    " (modeled average, not guaranteed)";
+                if (result.complete_angle_search === false)
+                    prefix = "PARTIAL ANGLE COVERAGE | " + prefix;
+            } else if (state.weapon == "Mortar" &&
+                       result.hasOwnProperty("estimated_damage")) {
                 prefix += " | main shell ~" + Math.ceil(Number(result.estimated_damage)) +
                     " HP before armor";
             }

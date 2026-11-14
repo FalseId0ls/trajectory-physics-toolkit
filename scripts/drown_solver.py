@@ -73,6 +73,11 @@ class Crater:
     radius: int
 
     def row_clear(self, y: int, left: int, right: int) -> bool:
+        # The cropped client leaves zero bits outside this rectangle.
+        # Never interpret those unknown bits as cleared terrain.
+        if (not self.terrain.covered(left, y) or
+                not self.terrain.covered(right, y)):
+            return False
         if row_solid(self.permanent, y, left, right):
             return False
         remaining = self.radius * self.radius - (y - self.y) ** 2
@@ -176,6 +181,8 @@ def clear_fall(crater: Crater, target: Worm, worms: list[Worm], gravity: float,
     px, py = target.x, target.y
     x, y = math.floor(px), math.floor(py)
     dx, dy = float(vx), float(vy)
+    if not crater.terrain.covered(x, y, margin=18):
+        return None
     path = [[x, y]]
     for _tick in range(1200):
         longest = max(abs(dx), abs(dy))
@@ -185,6 +192,8 @@ def clear_fall(crater: Crater, target: Worm, worms: list[Worm], gravity: float,
                 old_x, old_y = x, y
                 px, py = px + sx, py + sy
                 x, y = math.floor(px), math.floor(py)
+                if not crater.terrain.covered(x, y, margin=18):
+                    return None  # outside captured area, not a proven drown
                 if y > crater.terrain.water_y:
                     path.append([x, y])
                     return path
@@ -328,7 +337,10 @@ def analyze_drown(snapshot: dict) -> dict:
         # crater edges are fully erased. Permanent terrain is never erased.
         crater = Crater(terrain, permanent, impact.x, impact.y, max(0, math.floor(radius) - 1))
         for target in worms:
-            if not target.enemy or target.y >= terrain.water_y or target.hp <= math.ceil(expected_damage(impact, target, damage, damage_radius)):
+            if (not target.enemy or not terrain.covered(math.floor(target.x),
+                    math.floor(target.y), margin=18) or
+                    target.y >= terrain.water_y or
+                    target.hp <= math.ceil(expected_damage(impact, target, damage, damage_radius))):
                 continue
             if math.hypot(target.x - impact.x, target.y - impact.y) > radius + 18:
                 # Beyond the blast damage band only the shards can reach.

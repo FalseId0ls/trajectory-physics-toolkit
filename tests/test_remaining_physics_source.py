@@ -211,5 +211,62 @@ class SourcePhysicsTeleportTests(unittest.TestCase):
             teleport_unit(Obj(x=1,y=2), 5, 6)
 
 
+class SourceUnitRollPositionTests(unittest.TestCase):
+    def _make(self, solid):
+        from avm2_unit_engine import UnitEngineAPI
+        from avm2_hit_test_api import HitTestAPI
+        from avm2_generic_collisions import SceneState
+        hit = HitTestAPI(solid, solid)
+        unit = UnitEngineAPI(PhysParams(0), hit, SceneState(500, 400))
+        unit.x, unit.y = 100, 100
+        return unit
+
+    def test_contact_with_other_unit_blocks_roll_before_terrain(self):
+        unit = self._make(lambda *_: False)
+        unit.rolling = 10
+        def contact(model):
+            model.has_unit_collision = True
+        self.assertFalse(unit.next_roll_pos(
+            101, contact, lambda *_: self.fail("unexpected climb")))
+        self.assertEqual(unit.rolling, 10)
+        self.assertEqual(unit.x, 100)
+
+    def test_wall_contact_first_uphill_attempt_decelerates_nine_tenths(self):
+        unit = self._make(lambda x, y: x >= 105)
+        unit.rolling = 9
+        calls = []
+        def climb(x,y,up,left):
+            calls.append((up,left))
+            return not up
+        self.assertTrue(unit.next_roll_pos(101, lambda _: None, climb))
+        self.assertEqual(unit.rolling, 8)
+        self.assertEqual(calls, [(False,False)])
+
+    def test_wall_failed_both_climbs_halves_roll(self):
+        unit = self._make(lambda x,y: x>=105)
+        unit.rolling = 11
+        calls = []
+        self.assertFalse(unit.next_roll_pos(
+            101, lambda _: None,
+            lambda x,y,up,left: calls.append(up) or False))
+        self.assertEqual(unit.rolling, 5)
+        self.assertEqual(calls, [False,True])
+
+    def test_empty_ground_transfers_half_roll_to_velocity_and_moves_x(self):
+        unit = self._make(lambda *_: False)
+        unit.rolling = -11
+        self.assertFalse(unit.next_roll_pos(
+            99, lambda _: None, lambda *_: False))
+        self.assertEqual(unit.rolling, 0)
+        self.assertEqual(unit.phys_params.dx, -5.5)
+        self.assertEqual(unit.x, 99)
+        self.assertFalse(unit.stable)
+
+    def test_callbacks_are_required_until_original_world_is_cloned(self):
+        unit = self._make(lambda *_: False)
+        with self.assertRaisesRegex(RuntimeError, "callbacks"):
+            unit.next_roll_pos(101, None, None)
+
+
 if __name__ == "__main__":
     unittest.main()

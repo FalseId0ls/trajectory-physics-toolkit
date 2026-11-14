@@ -374,10 +374,11 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
             "rng_verified_at_fire": False,
             "rng_shard_counter_delta": counter_delta,
             "message": (
-                ("CAPTURED-SEED MODEL: target drowns%s in this one replay "
-                 "(%d impacts checked; NO RNG fire-time lock). "
-                 "Actual result may differ if the game advances RNG or physics differs." %
-                 ("; an ally also drowns" if ally_probability else "",
+                ("EXPERIMENTAL SNAPSHOT-SEED MODEL predicts target drowning%s "
+                 "(%d modeled impacts checked). NOT VERIFIED: "
+                 "a fixed RNG does not fix incomplete collision or explosion physics, "
+                 "and firing may advance RNG before shards spawn." %
+                 (" plus allied drowning" if ally_probability else "",
                   len(ranked)))
                 if seed_state is not None else
                 ("Shard Monte Carlo: enemy drown chance %.0f%%, ally drown chance %.0f%% "

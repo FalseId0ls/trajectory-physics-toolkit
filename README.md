@@ -3,7 +3,15 @@
 The latest work is the **[v5 diagnostic/button candidate](download/v5/README.md)**:
 [download bundle](download/wormix-fugas-patch-v5.zip).
 It adds visible startup/error reporting and a button that requests a predicted
-clear-fall drowning trajectory. Android startup is **not yet verified**; the
+clear-fall drowning trajectory. The drowning solver was corrected twice from the
+decompiled game: **v5.1** fixed the fall model (9-px feet footprint, no unit-unit
+collision, deterministic knockback) and **v5.2** fixed underwater ammo flight
+(the missile is not sinkable and explodes on the underwater slope), added the
+ten-BouncingShard Monte Carlo tier, and made fall bounces game-faithful —
+see [`download/FINDINGS_false_negatives.md`](download/FINDINGS_false_negatives.md).
+Shard-assisted shots are reported as `status: "predicted"` with a
+`drown_probability` (schema-compatible; no APK/SWF rebuild needed).
+Android startup is **not yet verified**; the
 original and failing APKs are needed to finish diagnosing the reported hang.
 Existing v2, v3, and the independently created v4/v4b branches are preserved.
 

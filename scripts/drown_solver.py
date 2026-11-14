@@ -9,10 +9,13 @@ post-explosion worm fall:
   is set to speed (+0.2, -2): speedY is forced to -2 and speedX becomes
   Math2.sign(speedX)*0.2, and Math2.sign returns 1 for 0 (it is
   `value < 0 ? -1 : 1`), so a stationary worm always pops up and drifts
-  RIGHT. A worm that only loses ground is merely destabilized
-  (§_-b1k§.defaultOnGroundDamaged) and falls from rest. The snapshot
-  validation guarantees every worm is stationary, so both cases are
-  deterministic; no nudge fan-out is needed.
+  RIGHT. A worm that only loses ground is merely destabilized and falls
+  from rest. The snapshot validation guarantees every worm is stationary,
+  so both cases are deterministic; no nudge fan-out is needed. (In practice
+  the from-rest case barely exists for the GroundBreaker: the damage radius
+  (90) exceeds the crater radius (70), so any worm that loses its footing
+  to the crater is always inside the damage circle and takes the knockback
+  instead.)
 - Per-substep ground tests (AnimalPhysicModel.hitTestGround ->
   physics/HitTest.pcode, GOBJ_HALF_WIDTH = 4, halfHeight =
   Physics.UNIT_HALF_HEIGHT = 18):
@@ -23,7 +26,14 @@ post-explosion worm fall:
       x+/-4 from row y-14 to y+18 plus the top diagonal;
     * a step that changes both runs both sample sets.
   The 34x36 body box is never sampled while falling, so demanding a clear
-  box (the previous model) rejects most real drowning shots.
+  box (the pre-v5.1 model) rejects most real drowning shots.
+- A fall contact is NOT fatal (UnitPhysicModel.processCollision): the worm
+  only stops when it lands with solid ground inside the +/-4 px diamond
+  below it (HitTest.unit -> pop up by at most 9 px and stand). Every other
+  contact - a wall beside the drop, a ledge the 9-px leading edge clips, a
+  ceiling hit during the -2 pop - bounces it (dx *= -0.3, dy *= -0.5, back
+  to the previous pixel, drop one more row if free) and the fall continues.
+  The pre-v5.2 solver rejected all of these.
 - Falling units never collide with other units (§_-219§.initPhysicModel
   sets collidesWith = COLLIDES_WITH_GROUND; the per-substep unit check is
   gated by collidesWithUnit, which is false for units), so the fall ignores
@@ -31,7 +41,10 @@ post-explosion worm fall:
 - A unit drowns once its center passes the water line
   (GenericPhysicModel.checkBounds -> getSinkLevel, equal to
   Scene.getWaterLevel) and only leaves the world past x < -width,
-  x > 2*width or y < -1.2*height.
+  x > 2*width or y < -1.2*height. Ammo is different: PhysParams._sinkable
+  defaults to false and no GroundBreaker/BouncingShard code sets it, so the
+  missile and its shards fly through water (see bridge.simulate) and only
+  dispose past the scene bottom.
 """
 from __future__ import annotations
 
@@ -72,6 +85,9 @@ class Crater:
         left, top, right, bottom = box
         return all(self.row_clear(y, left, right) for y in range(top, bottom + 1))
 
+    def point_solid(self, x: int, y: int) -> bool:
+        return not self.row_clear(y, x, x)
+
 
 def foot_points(x: int, y: int, up: bool) -> list[tuple[int, int]]:
     """HitTest.gobjUpDown sample set: 9 points in a V under the feet."""
@@ -96,6 +112,59 @@ def side_points(x: int, y: int, left: bool) -> list[tuple[int, int]]:
     return points
 
 
+def diamond_solid(solid, x: int, y: int) -> bool:
+    """HitTest.unit / HitTest.gameObject(x, y, 18): the +/-4 px diamond."""
+    for dx in range(-4, 5):
+        span = abs(dx)
+        for row in range(y - 18 + span, y + 19 - span):
+            if solid(x + dx, row):
+                return True
+    return False
+
+
+def worm_collide(solid, old_x: int, old_y: int, x: int, y: int,
+                 dx: float, dy: float):
+    """UnitPhysicModel.processCollision for a ground hit (param1 == null).
+
+    Returns (x, y, dx, dy, stopped): ``stopped`` means the worm landed and
+    stands (stopUnit). For a knockback fall (|dx| = 0.2) the landing branch's
+    inner condition ``|dx/dy| < 0.1 || speed < 4`` always holds, and the roll
+    branch (rollable && speed > 1) also ends the fall - rolling is not
+    modeled - so both are treated as a landing. The unstick self-carve is
+    not modeled either (it needs the previous pixel inside terrain).
+    """
+    if abs(dx) < 0.001:
+        dx = 0.0
+    if abs(dy) < 0.001:
+        dy = 0.0
+    if dy > 0 and diamond_solid(solid, x, y + 1):
+        pop = 0
+        for i in range(1, 11):
+            if not diamond_solid(solid, x, y - i):
+                pop = i
+                break
+        if pop and pop < 10:
+            # Landing: stand at the first free diamond row (<= 9 px up).
+            return (x, y - pop, 0.0, 0.0, True)
+    else:
+        dy *= -0.5
+    # Bounce tail: restore x, settle one row lower if the feet are free,
+    # otherwise stand still; bounce dx away from the wall.
+    x = old_x
+    if not any(solid(col, row) for col, row in foot_points(old_x, old_y + 1, False)):
+        y = old_y + 1
+        stopped = False
+    else:
+        y = old_y
+        stopped = True
+    dx *= -0.3
+    if abs(dx) < 0.001:
+        dx = 0.0
+    if abs(dy) < 0.001:
+        dy = 0.0
+    return (x, y, dx, dy, stopped)
+
+
 def clear_fall(crater: Crater, target: Worm, worms: list[Worm], gravity: float,
                vx=0.2, vy=-2.0) -> list[list[int]] | None:
     """Simulate the post-crater fall with the game's own footprint.
@@ -103,13 +172,15 @@ def clear_fall(crater: Crater, target: Worm, worms: list[Worm], gravity: float,
     ``worms`` is accepted for call compatibility but unused: falling units
     never collide with other units in the game.
     """
+    solid = crater.point_solid
     px, py = target.x, target.y
     x, y = math.floor(px), math.floor(py)
+    dx, dy = float(vx), float(vy)
     path = [[x, y]]
     for _tick in range(1200):
-        longest = max(abs(vx), abs(vy))
+        longest = max(abs(dx), abs(dy))
         if longest:
-            sx, sy = vx / longest, vy / longest
+            sx, sy = dx / longest, dy / longest
             for _substep in range(int(longest)):
                 old_x, old_y = x, y
                 px, py = px + sx, py + sy
@@ -119,16 +190,21 @@ def clear_fall(crater: Crater, target: Worm, worms: list[Worm], gravity: float,
                     return path
                 if y < -1.2 * crater.terrain.height or x < -crater.terrain.width or x > 2 * crater.terrain.width:
                     return None
-                dx, dy = x - old_x, y - old_y
-                if dy and any(not crater.row_clear(row, col, col)
-                              for col, row in foot_points(x, y, dy < 0)):
-                    return None
-                if dx and any(not crater.row_clear(row, col, col)
-                              for col, row in side_points(x, y, dx < 0)):
-                    return None
+                dx_step, dy_step = x - old_x, y - old_y
+                hit = False
+                if dy_step:
+                    hit = any(solid(col, row) for col, row in foot_points(x, y, dy_step < 0))
+                if dx_step and not hit:
+                    hit = any(solid(col, row) for col, row in side_points(x, y, dx_step < 0))
+                if hit:
+                    x, y, dx, dy, stopped = worm_collide(solid, old_x, old_y, x, y, dx, dy)
+                    px, py = float(x), float(y)
+                    if stopped:
+                        return None
+                    break  # physParams.stopped ends this tick's substeps
                 if path[-1] != [x, y]:
                     path.append([x, y])
-        vy += gravity
+        dy += gravity
     return None
 
 
@@ -137,6 +213,46 @@ def knockback(impact, worm: Worm, damage: float, damage_radius: float) -> tuple[
     if expected_damage(impact, worm, damage, damage_radius) > EPSILON:
         return (0.2, -2.0)
     return (0.0, 0.0)
+
+
+def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
+                          damage_radius, radius, current, direction, step, power,
+                          candidates) -> dict | None:
+    """Second tier: Monte Carlo the game's 10 BouncingShards for impacts whose
+    deterministic fall failed but whose blast still reaches an enemy."""
+    import shards
+
+    ranked = []
+    for entry in candidates:
+        impact, angle, trajectory, target = entry
+        distance = math.hypot(target.x - impact.x, target.y - impact.y)
+        if distance <= shards.SHARD_REACH:
+            ranked.append((distance, entry))
+    ranked.sort(key=lambda item: item[0])
+    best = None
+    for distance, (impact, angle, trajectory, target) in ranked[:shards.MAX_CANDIDATES]:
+        probability, ally_probability, n, fall = shards.sample_impact(
+            terrain, permanent, impact, target, worms, gravity,
+            max(0, math.floor(radius) - 1), damage, damage_radius,
+            shards.MAX_SAMPLES, (snapshot.get("id"), target.id))
+        if probability < shards.REPORT_THRESHOLD or ally_probability > shards.ALLY_DROWN_LIMIT:
+            continue
+        taps = int(round((angle - current) / (direction * step)))
+        rank = (probability, -abs(taps))
+        if best is None or rank > best[0]:
+            best = (rank, {"version": 2, "id": snapshot.get("id"), "status": "predicted",
+                           "message": ("Shard-assisted drowning shot: drowns in {:.0%} of {} "
+                                       "simulated shard outcomes; full power.").format(probability, n),
+                           "angle": angle, "angle_degrees": math.degrees(angle),
+                           "power": power, "charge": 20, "target": target.id,
+                           "taps_up": max(0, -taps), "taps_down": max(0, taps),
+                           "impact": [impact.x, impact.y], "explosion_radius": radius,
+                           "trajectory": trajectory, "fall_path": fall,
+                           "shard_assisted": True, "drown_probability": probability,
+                           "ally_drown_probability": ally_probability,
+                           "shard_samples": n, "shard_count": shards.SHARDS_COUNT,
+                           "limitations": "Shard outcomes are Monte Carlo (battle RNG); retrying the shot can change the result. No rolling, buffs or armor/dodge effects modeled; falls use the game's 9-point feet footprint, bounce off walls, and ignore other worms."})
+    return None if best is None else best[1]
 
 
 def analyze_drown(snapshot: dict) -> dict:
@@ -177,6 +293,19 @@ def analyze_drown(snapshot: dict) -> dict:
         if abs(number(data["speed_x"], "speed_x", -1000, 1000)) > EPSILON or abs(number(data["speed_y"], "speed_y", -1000, 1000)) > EPSILON:
             return {**result, "status": "unsupported", "message": "Wait until all worms stop moving."}
     best_rank = None
+    candidates = []
+    seen_impacts = set()
+
+    def add_candidate(impact, angle, trajectory, target):
+        # The deterministic fall failed (or the blast never reached the
+        # target), but the shard burst covers far more ground than the
+        # main crater: shards land up to ~250 px back from the impact.
+        import shards
+        key = (impact.x, impact.y, target.id)
+        if key not in seen_impacts and math.hypot(target.x - impact.x, target.y - impact.y) <= shards.SHARD_REACH:
+            seen_impacts.add(key)
+            candidates.append((impact, angle, trajectory, target))
+
     for angle in aim_candidates(current, direction, step):
         trajectory = []
         impact = simulate(terrain, shooter, worms, angle, power, gravity, wind_ax, trajectory)
@@ -189,10 +318,15 @@ def analyze_drown(snapshot: dict) -> dict:
             if not target.enemy or target.y >= terrain.water_y or target.hp <= math.ceil(expected_damage(impact, target, damage, damage_radius)):
                 continue
             if math.hypot(target.x - impact.x, target.y - impact.y) > radius + 18:
+                # Beyond the blast damage band only the shards can reach.
+                add_candidate(impact, angle, trajectory, target)
                 continue
             fall = clear_fall(crater, target, worms, gravity,
                               *knockback(impact, target, damage, damage_radius))
             if fall is None:
+                # The blast reaches the target but the main crater alone
+                # cannot finish the fall: keep it for the shard tier.
+                add_candidate(impact, angle, trajectory, target)
                 continue
             # Do not suggest a shot that opens the same drowning fall for an
             # ally; a blast-killed ally cannot fall at all.
@@ -212,5 +346,11 @@ def analyze_drown(snapshot: dict) -> dict:
                           "taps_up": max(0, -taps), "taps_down": max(0, taps),
                           "impact": [impact.x, impact.y], "explosion_radius": radius,
                           "trajectory": trajectory, "fall_path": fall,
-                          "limitations": "No rolling, shards, buffs, armor/dodge effects or non-worm dynamic collisions modeled; falls use the game's 9-point feet footprint and ignore other worms."}
+                          "limitations": "No rolling, buffs, armor/dodge effects or non-worm dynamic collisions modeled; falls use the game's 9-point feet footprint, bounce off walls and ledges, and ignore other worms."}
+    if best_rank is None:
+        shard_result = shard_assisted_result(
+            snapshot, terrain, permanent, worms, gravity, damage, damage_radius,
+            radius, current, direction, step, power, candidates)
+        if shard_result is not None:
+            return shard_result
     return result

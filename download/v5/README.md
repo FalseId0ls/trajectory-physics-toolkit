@@ -1,6 +1,20 @@
 # FugasAimMod v5 — diagnostic/button candidate
 
-> **v5.1 correction (this branch):** the drowning-shot search on the original v5 reported
+> **v5.2 correction (this branch):** the v5.1 fix still reported false negatives for
+> enemies at the very brink of water. Three further findings and the Python-side fix are
+> in [`download/FINDINGS_false_negatives.md`](../FINDINGS_false_negatives.md), Part 2:
+> (1) ammo is **not sinkable** — the missile flies through water and explodes on the
+> underwater slope, so every "shoot the water at their feet" shot was invisible to the
+> solver; (2) the warhead's **ten BouncingShards were not modeled** — they burst back
+> over the terrain 100–250 px behind every impact, carve 55 px craters on RNG fuses
+> (40+6i frames), fly underwater, and repeatedly pop the enemy while shredding its
+> footing; (3) wall/ceiling contacts wrongly ended falls — the game bounces
+> (`dx *= −0.3`, `dy *= −0.5`) and keeps falling. The fixed solver adds an honest
+> shard Monte Carlo tier (schema-compatible, no APK/SWF rebuild needed); shard-assisted
+> shots reply `status: "predicted"` with a `drown_probability` field. `wormix-fugas-patch-v5.zip`
+> on this branch is regenerated with the fix and 13 new regression tests.
+
+> **v5.1 correction (earlier on this branch):** the drowning-shot search on the original v5 reported
 > false negatives on most real terrain. The root cause and the Python-side fix are in
 > [`download/FINDINGS_false_negatives.md`](../FINDINGS_false_negatives.md): the fall model
 > demanded a clear 34x36 body box and worm-free path, while the game samples only a 9-px

@@ -28,6 +28,48 @@ class CatEngineAPI(UnitEngineAPI):
         super().stop_unit()
         self.attach = 0
 
+    def next_crawl_pos(self, desired_x: int, next_step=None,
+                       get_normal=None) -> bool:
+        """Original CatPhysicModel.nextCrawlPos source call order.
+
+        It passes sign(desiredX - x) to the still-unported recursive
+        nextCrawlStep, then rotates slopeAngle by at most PI/16 toward
+        Physics.getNormal(desiredX,y,20,slopeAngle). To avoid silently
+        inventing terrain behavior, both external operations must be
+        supplied unless the actual Physics.getNormal is available.
+        """
+        if next_step is None:
+            raise RuntimeError("original Cat.nextCrawlStep callback required")
+        from avm2_physics_queries import get_normal as physics_normal
+        if get_normal is None:
+            get_normal = lambda x, y, radius, default: physics_normal(
+                x, y, self.hit._point, radius=radius, default_angle=default)
+        direction = 1 if desired_x > self.x else (-1 if desired_x < self.x else 0)
+        moved = bool(next_step(direction))
+        desired_normal = float(get_normal(
+            desired_x, self.y, 20, self.slope_angle))
+        # Math2._-Lw(a,b,maxstep) compares direct vs wrapped angular
+        # distances, and returns b if within step; otherwise approaches
+        # b by maxstep along the shorter path.
+        direct = abs(self.slope_angle - desired_normal)
+        wrapped = 2 * math.pi - direct
+        max_step = math.pi / 16
+        if direct <= wrapped:
+            if direct < max_step:
+                self.slope_angle = desired_normal
+            else:
+                self.slope_angle += (
+                    max_step if desired_normal > self.slope_angle
+                    else -max_step)
+        else:
+            if wrapped < max_step:
+                self.slope_angle = desired_normal
+            else:
+                self.slope_angle += (
+                    -max_step if desired_normal > self.slope_angle
+                    else max_step)
+        return moved
+
     def hit_test_ground(self, previous_x: int, previous_y: int) -> bool:
         dx = self.x - previous_x
         dy = self.y - previous_y

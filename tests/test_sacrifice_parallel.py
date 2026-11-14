@@ -122,7 +122,7 @@ class CapturedSeedTests(unittest.TestCase):
         self.assertNotIn("drown_probability", result)
         self.assertEqual(result["shard_samples"], 1)
         self.assertEqual(result["rng_shard_counter_delta"], 40)
-        self.assertIn("NO RNG fire-time lock", result["message"])
+        self.assertIn("NOT VERIFIED", result["message"])
         self.assertIn("angle", result)
         self.assertIn("taps_up", result)
 

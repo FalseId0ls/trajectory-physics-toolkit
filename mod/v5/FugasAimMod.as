@@ -364,6 +364,8 @@ package {
                 prefix += " | main shell ~" + Math.ceil(Number(result.estimated_damage)) +
                     " HP before armor";
             }
+            if (result.hasOwnProperty("analysis_ms"))
+                prefix += " | " + int(result.analysis_ms) + "ms";
             if (result.status == "unsafe") prefix = "ALLY DROWNING RISK! " + prefix;
             else if (result.status == "low_confidence")
                 prefix = "LOW-CONFIDENCE SHARD SHOT! " + prefix;

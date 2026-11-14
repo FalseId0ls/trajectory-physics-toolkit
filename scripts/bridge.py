@@ -98,6 +98,10 @@ class Impact:
     x: int
     y: int
     victim: str | None = None
+    # Velocity (px/tick) at the moment of impact; GroundBreakerMissile's
+    # shard spray fans around atan2(vy, vx) of the arriving missile.
+    vx: float = 0.0
+    vy: float = 0.0
 
 
 def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
@@ -131,13 +135,13 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
                     # at self.x/y before processCollision can restore old x/y.
                     if path is not None:
                         path.append([x, y])
-                    return Impact(x, y)
+                    return Impact(x, y, None, dx, dy)
                 if substep % 4 == 0:
                     for worm in worms:
                         if worm.id not in ignored and worm.contains(x, y):
                             if path is not None:
                                 path.append([x, y])
-                            return Impact(x, y, worm.id)
+                            return Impact(x, y, worm.id, dx, dy)
         if path is not None and path[-1] != [x, y]:
             path.append([x, y])
         if abs(wind_ax) > EPSILON:

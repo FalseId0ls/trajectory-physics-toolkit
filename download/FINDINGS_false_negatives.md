@@ -176,3 +176,124 @@ on this branch was regenerated with the fixed files.
   module docstring.
 * The before/after scenario table in §3 was produced with the solver code itself
   (pre-fix checkout vs this branch) using `tests/test_bridge.py` helpers.
+
+
+## 7. Second investigation round (v5.2): the remaining false negatives
+
+The v5.1 fall model was verified against the class-level p-code, but three
+game behaviours live in places the p-code dump does not show (anonymous
+closures) or that the first pass misread. All three were recovered by parsing
+the patched SWF's ABC directly (the explosion closure is method 25777 in the
+patched ABC, hoisted from `newfunction` in GroundBreakerMissile's constructor)
+and re-reading the unit classes.
+
+### 7.1 The GroundBreaker fires a 10-shard cluster that the solver ignored
+
+`GroundBreakerMissile`'s collision closure (recovered in full):
+
+```actionscript
+for (i = 0; i < SHARDS_COUNT.value; i++) {          // 10
+    theta = PI + seed.getNumInRange(angle - PI/4, angle + PI/4);   // missile arrival angle
+    new BouncingShard(owner, x + cos(theta)*10, y + sin(theta)*10,
+                      -PI/2 + theta * (i%2==0 ? 1 : -1),
+                      seed.getIntInRange(9, 20),      // speed
+                      40 + 6*i);                      // fuse frames
+}
+inflictDamage(other, damage, damageRadius, explosionRadius);   // the main blast
+```
+
+`BouncingShard` (damage **10**, damageRadius **75**, crater **55**,
+bounceCoeff 0.5) flies with gravity, bounces off terrain, ignores worms
+(GrenadePhysicModel.processCollision does nothing for non-null others), and
+explodes where its fuse runs out with the same knockback rules as the main
+blast. So every Fugas shot is a cluster of 11 explosions - and the v5.1
+solver modelled exactly one of them. Any drown that only a bomblet achieves
+(enemy behind cover, out of main-blast reach, low-HP enemy the 50-damage main
+blast would kill but the 10-damage shard does not) was reported as `none`.
+
+v5.2 adds a fallback shard pass: when no deterministic shot exists, the
+solver samples the shard fan (3 theta x 2 speed extremes per shard, 10
+shards) per angle, simulates the bouncing flights over the carved terrain,
+and reports shots where a bomblet can blast the target into the water - with
+an explicit RNG warning in the message. The pass is time-boxed to 9 s so the
+bridge always answers inside the mod's 15 s timeout (measured worst case
+9.8 s, mean 1.5 s over random island maps).
+
+### 7.2 Frozen enemies never receive the knockback
+
+`IMMOBILITY` (`objects/buffs/debuff/_-W19`) registers a damage listener at
+priority -10 - after the unit's own `defaultOnDamaged` - and calls
+`unit.setSpeedXY(0, 0)` unless 200 damage has accumulated, the source is a
+Drill, or it is FIRE damage. GroundBreaker (50) and its shards (10) never
+thaw a frozen worm, so a frozen enemy gets **no** (+0.2, -2) knockback: it
+falls from rest, and only when the crater actually removes its footing.
+The v5.1 solver assumed the knockback for every survivor, which mispredicts
+both ways for frozen targets. The snapshot schema now accepts an optional
+per-worm `frozen` flag (the AS3 one-liner is in section 9); with it the
+solver uses the rest fall for that worm.
+
+### 7.3 The fall's landing branches were missing
+
+`UnitPhysicModel.processCollision` does not simply stop at the first ground
+contact:
+
+* a blocked landing diamond carves a **radius-19 hole**
+  (`_-Z1C.customDamage(null, x, y, ..., UNIT_HALF_HEIGHT+1, false)`) and the
+  fall continues through it - falls the v5.1 solver called blocked often dig
+  through;
+* a rising contact (the -2 pop-up under a ceiling) **bounces**
+  (`dy *= -0.5`) and the fall continues;
+* the stopped branch restores the pre-collision x, damps `dx *= -0.3`, and
+  continues one pixel lower when nothing supports the restored position;
+* a genuine landing pops the worm up to crawlHeight (10) until the
+  `HitTest.gameObject` diamond (columns x-4..x+4, rows y-18+|i|..y+18-|i|)
+  is free - that is a stand, not a drown.
+
+Rolling, conversely, is unreachable for this weapon: a roll start needs
+landing speed >= 4 **and** |dx/dy| >= 0.1, and the (+0.2, -2) knockback and
+all rest falls fail at least one of the two at every fall duration.
+
+v5.2 ports the full landing state machine into `clear_fall`.
+
+### 7.4 The target-reach gate used the wrong radius
+
+v5.1 skipped targets farther than `explosionRadius + 18` = 88 px from the
+impact even though damage reaches `damageRadius` (+18 vertical band) = 108
+px and destabilization reaches `explosionRadius + clip.width` ~ 110 px. The
+gate is gone: reach is now decided by the damage falloff itself
+(`post_blast_state`), with a generous destabilization reach whose only
+effect is *attempting* a rest fall that immediately re-stands on intact
+ground.
+
+### 7.5 Result
+
+On 60 random island maps the v5.1 solver predicts 7 drowning shots; v5.2
+predicts 25 - every previously-found shot plus the shard/frozen/landing
+cases. All 42 repository tests pass, including new regressions for the
+frozen rest fall, the unstick carve, the ceiling bounce, the crawl-up stand,
+and the shard spray.
+
+## 8. How the target is chosen (and frozen behaviour in the UI)
+
+The AS3 mod snapshots **every** unit of `master.getAllUnits()` (enemy =
+membership in `master.getEnemies(activeUnit)`) and the solver evaluates each
+enemy worm per candidate angle - stationary, above water, surviving the
+blast, with a drowning fall - preferring fewest taps, then lowest HP, then
+lower angle. A frozen *shooter* never gets that far: `readState` requires an
+active crosshair, and frozen worms cannot open the weapon UI, so no snapshot
+is sent. Frozen *enemies* are analysed but need the `frozen` flag (9) to be
+modelled correctly.
+
+## 9. Optional AS3 addition to report frozen enemies (v5 mod)
+
+```actionscript
+// mod/v5/FugasAimMod.as, inside describeUnit():
+return {id:String(unit.getId()), x:Number(unit.x), y:Number(unit.y),
+    width:Number(unit.width), height:Number(unit.height), hp:Number(unit.hp),
+    speed_x:Number(unit.speedX), speed_y:Number(unit.speedY), enemy:enemy,
+    frozen: Boolean(unit.buffs) && unit.buffs.hasBuff("IMMOBILITY")};
+```
+
+The bridge passes unknown worm fields through, and the solver reads `frozen`
+when present. Without the flag nothing breaks - the worm is simply treated
+as unfrozen.

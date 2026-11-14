@@ -164,6 +164,57 @@ package {
             fail("Bridge unavailable. Run bridge.py and adb reverse, then tap again. " + event);
         }
 
+        /** Source RPG attributes used by §_-Z1C§.adjustDamage. */
+        private static function describeDamageStats(unit:Object):Object {
+            var s:Object = {valid:false, offensive_buff_capture_valid:false,
+                            hp_dodge_capture_valid:false,
+                            physical_block_capture_valid:false};
+            try {
+                s.level = int(unit.record.getLevel());
+                s.attack = int(unit.attributes.attack.value);
+                s.armor = int(unit.attributes.armor.value);
+                var levels:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.settings::_-AO");
+                s.max_level = int(levels.getMaxLevel());
+                var types:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.model.bonus::_-ot");
+                s.penetration_percent = int(
+                    unit.bonuses.getStatValue(types.PENETRATION, 100));
+                s.valid = s.level > 0 && s.max_level > 0;
+            } catch (e:Error) { s.error = String(e); }
+            // §_-O1Z§ may modify the blast power BEFORE attack and armor.
+            try {
+                var offenseType:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.objects.buffs.buff::_-O1Z");
+                var offense:Object = unit.buffs.getBuff(offenseType.NAME);
+                s.offensive_buff_active = offense != null && Boolean(offense["_-hO"]);
+                if (s.offensive_buff_active) {
+                    s.offensive_buff_mode = "percentage";
+                    s.offensive_buff_value = Number(offense.getValue());
+                }
+                s.offensive_buff_capture_valid = true;
+            } catch (e1:Error) { s.offensive_buff_error = String(e1); }
+            try {
+                s.hp_dodge_mode = Boolean(unit.attributes.hp.dodgeMode);
+                if (s.hp_dodge_mode) {
+                    var dodgeType:Object = getDefinitionByName(
+                        "ru.pragmatix.wormix.objects.buffs.buff::_-814");
+                    s.hp_dodge_multiplier = Number(dodgeType["_-N1M"]);
+                }
+                s.hp_dodge_capture_valid = true;
+            } catch (e2:Error) { s.hp_dodge_error = String(e2); }
+            try {
+                var shieldType:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.model.bonus.buff::_-81Q");
+                var shield:Object = unit.buffs.getBuff(shieldType.NAME);
+                s.physical_block_buff_active = shield != null;
+                if (shield != null)
+                    s.physical_block_value = Number(shield.getValue());
+                s.physical_block_capture_valid = true;
+            } catch (e3:Error) { s.physical_block_error = String(e3); }
+            return s;
+        }
+
         private static function describeUnit(unit:Object, enemy:Boolean):Object {
             var result:Object = {
                 id:String(unit.getId()), x:Number(unit.x), y:Number(unit.y),
@@ -171,6 +222,7 @@ package {
                 hp:Number(unit.hp), speed_x:Number(unit.speedX),
                 speed_y:Number(unit.speedY), enemy:enemy,
                 stable:Boolean(unit.stable),
+                damage_stats:describeDamageStats(unit),
                 physics_state_valid:false
             };
             // The actual UnitPhysicModel publicly exposes rolling,

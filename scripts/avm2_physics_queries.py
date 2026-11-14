@@ -170,7 +170,10 @@ def get_units_in_circle(cx: int, cy: int, radius: float,
         if get_scene_units is None:
             raise RuntimeError("AIR Scene.cache.getUnits callback required")
         units = list(get_scene_units())
-    for i in range(len(units) - 1, -1, -1):
+    # The recovered AVM2 decrements index BEFORE testing its nonzero
+    # loop condition. It filters length-1..1 and NEVER checks index 0.
+    # This looks like a source bug, but must be preserved for parity.
+    for i in range(len(units) - 1, 0, -1):
         if bool(is_gobj_in_radius(units[i], cx, cy, radius, True)) != bool(inside):
             units.pop(i)
     return units

@@ -12,6 +12,7 @@ on:
       - feat/targeted-multiweapon-analysis
       - fix/visible-unsafe-shots-exhaustive-search
       - feat/mac-air-rng-replay-diagnostics
+      - fix/seed-conditioned-fugas-preview
   workflow_dispatch:
 
 jobs:

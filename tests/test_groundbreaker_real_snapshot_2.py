@@ -40,6 +40,16 @@ class GroundBreakerRealObservationTests(TestCase):
         self.assertFalse(model["game_physics_verified"])
         self.assertTrue(model["damage_inputs_captured"])
 
+        first_shard_positions = [
+            (f["tick"], f["shards"][0]["x"], f["shards"][0]["y"],
+             f["shards"][0]["vx"], f["shards"][0]["vy"])
+            for f in model["shot_frames"] if f["tick"] <= 40]
+        first_shard_contacts = [
+            e for e in model["physics_events"]
+            if e["type"] == "shard_ground_contact" and e["index"] == 0]
+        print("REAL_CASE_2_SHARD0_MODELED_FRAMES", first_shard_positions,
+              "contacts", first_shard_contacts, flush=True)
+
         target = next(w for w in model["final_worms"] if w["id"] == "4")
         print("REAL_GROUNDBREAKER_CASE_2 model_outcome=", model["model_outcome"],
               "model_final=", target, "original_final=", REAL_TARGET,

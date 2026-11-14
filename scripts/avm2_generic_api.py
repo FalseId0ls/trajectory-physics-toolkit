@@ -37,6 +37,32 @@ class GenericPhysicModelAPI:
         for listener in tuple(self._listeners):
             listener(kind, self)
 
+    def get_sink_level(self, scene_height: int,
+                       water_height: int) -> int:
+        # GenericPhysicModel.WATER_LEVEL_OFFSET == 0 in pcode.
+        return as3_int(scene_height - water_height) if self.phys_params.sinkable \
+            else as3_int(scene_height)
+
+    def hit_test_object(self, obj) -> bool:
+        # Original checks disposed first and compares INT-displaced
+        # centers against HALF FULL OBJECT width/height with strict <.
+        if obj.disposed:
+            return False
+        delta_x = abs(as3_int(self.x - obj.x))
+        delta_y = abs(as3_int(self.y - obj.y))
+        return delta_x < obj.width / 2 and delta_y < obj.height / 2
+
+    def get_hit_objects(self, hit_list: list,
+                        units: list) -> None:
+        # The game reads cache.getUnits() only when collidesWithUnit.
+        # It skips the unit whose physicModel IS this model.
+        if not self.phys_params.collides_with_unit:
+            return
+        for unit in units:
+            if getattr(unit, "physic_model", None) is not self \
+                    and self.hit_test_object(unit):
+                hit_list.append(unit)
+
     def set_speed_vector(self, angle: float, power: float) -> None:
         if power != 0:
             self.stable = False

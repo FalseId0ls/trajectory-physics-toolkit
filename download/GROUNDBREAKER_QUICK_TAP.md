@@ -1,27 +1,29 @@
-# GroundBreaker two-profile quick-tap calibration
+# GroundBreaker: only one tap or full charge
 
-The original `ChargingCrosshair.charge` initializes the charging value to
-**1**, not 0. A `FrameTimer` increments it while the button is down;
-therefore a physical click does not always produce exactly one fixed
-charge.
+The original game uses the shared `Weapon._-U1W` formula with the
+GroundBreaker weapon's minimum power 15, maximum power 45, and 20
+charge steps:
 
-Two actual user-shot traces independently show effective **charge 2,
-power 18** for quick clicks (calculated from measured missile velocity).
-The original `Weapon._-U1W` formula gives `uint(15+30*charge/20)`.
+`power(charge) = uint(15 + (45 - 15) * charge / 20)`.
 
-The GroundBreaker solver keeps exactly two options:
+`ChargingCrosshair.charge` initializes internal charge to **1** on
+button-down. An immediate release therefore gives **charge 1 / power
+16**. At maximum charge **20**, the power is **45**.
 
-* **ONE-TAP (CALIBRATED)** — charge 2, power 18.
-* **FULL CHARGE** — charge 20, power 45.
+This patch keeps exactly two GroundBreaker profiles:
 
-The updated SWF emits those two profiles and displays the calibrated
-power explicitly. Both Python solvers also translate legacy SWF snapshots
-with charge 0/power 15 to the measured power 18. To preserve the old
-SWF's ONE-TAP label, only the reply's UI charge alias remains 0 in that
-legacy case; modeled charge=2 and power=18 are included in the reply.
+- **ONE-TAP**: charge 1, power 16.
+- **FULL CHARGE**: charge 20, power 45.
 
-**Limitation:** this changes the input calibration, NOT the still
-unverified physics model. If an actual click fires at charge 1 or 3, the
-calculation cannot exactly match that shot. An exact predictor will
-need to capture or control the real fire-time charge. The UI never
-promises a guaranteed power for an uncontrolled quick click.
+The model **still recommends only one best shot**, labeled with which
+of the two input profiles it used. No additional choices are added.
+
+An older SWF may send one-tap profile (0,15) or (2,18).
+Both Python solvers normalize these legacy one-tap inputs to (1,16).
+The reply uses `charge:0` solely as an old-SWF display alias when
+necessary, while exposing `modeled_charge:1` and `power:16`.
+
+A physical click that lasts through another charge-timer event may
+actually reach charge 2/power 18. The power formula is source-based;
+the real button duration is not controlled or atomically measured.
+This patch changes input power assumptions, not incomplete physics.

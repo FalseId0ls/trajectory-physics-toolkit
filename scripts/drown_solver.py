@@ -488,13 +488,13 @@ def analyze_drown(snapshot: dict) -> dict:
         charge = integer(profile["charge"], "charge", 0, 20)
         power = number(profile["power"], "power", 1, 45)
         if weapon == "GroundBreaker":
-            # Empirical quick click from two AIR shots, NOT the theoretical
-            # zero-charge power. Accept older SWFs' legacy (0,15) alias.
-            if (charge, power) == (0, 15):
-                charge, power = 2, 18
-            if (charge, power) not in ((2, 18), (20, 45)):
-                raise ValueError("GroundBreaker supports only calibrated "
-                                 "one-tap (2,18) or full charge (20,45)")
+            # ChargingCrosshair starts at charge 1. Interpret previous
+            # SWF one-tap profiles (0,15) and (2,18) as (1,16).
+            if (charge, power) in ((0, 15), (2, 18)):
+                charge, power = 1, 16
+            if (charge, power) not in ((1, 16), (20, 45)):
+                raise ValueError("GroundBreaker supports only one-tap "
+                                 "(1,16) or full charge (20,45)")
         else:
             expected = 5 + 30 * charge / 20
             # Weapon._-U1W returns uint (truncates fractional power).

@@ -19,8 +19,9 @@ package {
         // Hard-coded 15% radius of the 2800-pixel map.
         private static const TERRAIN_RADIUS:int = 420;
         private static const TIMEOUT:int = 15000;
-        // Empirical two-shot quick-click calibration, not a fixed hardware guarantee.
-        private static const GROUNDBREAKER_QUICK_TAP_CHARGE:int = 2;
+        // ChargingCrosshair initializes at charge 1; GroundBreaker power is
+        // uint(15 + 30 * charge / 20): one-tap=16, full charge=45.
+        private static const GROUNDBREAKER_QUICK_TAP_CHARGE:int = 1;
         private static var initialized:Boolean;
         private static var singletons:Object;
         private static var force:Object;
@@ -431,7 +432,7 @@ package {
             var powerText:String = state.weapon == "Mortar" ? "FIXED POWER 30" :
                 (state.weapon == "GroundBreaker" ?
                  (int(result.charge) == 20 ? "FULL CHARGE" :
-                  "ONE-TAP (CALIBRATED POWER " + int(result.power) + ")") :
+                  "ONE-TAP (POWER " + int(result.power) + ")") :
                  (int(result.charge) == 0 ? "ONE-TAP" : "FULL CHARGE"));
             var prefix:String = String(state.weapon_display) + " | UP " +
                 Math.max(0, -taps) + " / DOWN " + Math.max(0, taps) +

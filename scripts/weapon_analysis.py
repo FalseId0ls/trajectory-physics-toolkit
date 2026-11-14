@@ -229,22 +229,23 @@ def analyze_weapon(snapshot: dict) -> dict:
     # an observation-seeded replay distinct from verified ground truth.
     result["physics_verified"] = False
     result["fire_time_rng_verified"] = False
-    # Legacy SWF uses charge=0 as an on-screen ONE-TAP label. The actual
-    # model now runs charge=2 / power=18; preserve its old display protocol.
+    # Older SWFs use charge=0 for their ONE-TAP display label.
+    # Both old one-tap profiles are now modeled as charge 1/power 16.
     if snapshot.get("weapon") == "GroundBreaker":
         profiles = snapshot.get("shot_profiles")
         if profiles is None:
             profiles = [{"charge": snapshot.get("charge"),
                          "power": snapshot.get("power")}]
         legacy = isinstance(profiles, list) and any(
-            isinstance(p, dict) and (p.get("charge"), p.get("power")) == (0, 15)
+            isinstance(p, dict)
+            and (p.get("charge"), p.get("power")) in ((0, 15), (2, 18))
             for p in profiles)
-        if legacy and result.get("charge") == 2:
-            result["modeled_charge"] = 2
-            result["charge"] = 0  # display-only alias for older SWFs
+        if legacy and result.get("charge") == 1:
+            result["modeled_charge"] = 1
+            result["charge"] = 0  # old SWF expects 0 to display ONE-TAP
             result["quick_tap_calibration"] = (
-                "Modeled at empirical quick-tap charge 2/power 18; "
-                "actual click charge may vary.")
+                "Modeled from the GroundBreaker formula at charge 1/power 16; "
+                "actual tap charge may vary.")
     # Audit the game RNG without consuming any real or simulated random
     # draws. At analysis time we do NOT know which later random calls the
     # game will make, so this cannot turn approximated physics into a

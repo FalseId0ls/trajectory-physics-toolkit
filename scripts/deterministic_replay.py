@@ -141,14 +141,14 @@ class ReplayPlan:
         for item in raw:
             charge = integer(item["charge"], "charge", 0, 20)
             power = number(item["power"], "power", 1, 45)
-            # Old SWF reports charge 0 / power 15 as "one tap", but the
-            # original crosshair starts at charge 1. Two actual quick-tap
-            # shots measured charge 2 / power 18. Keep exactly two options.
-            if (charge, power) == (0, 15):
-                charge, power = 2, 18
-            if (charge, power) not in ((2, 18), (20, 45)):
-                raise ValueError("GroundBreaker supports only calibrated one-tap "
-                                 "charge 2/power 18 and full charge 20/power 45")
+            # The crosshair starts at charge 1 and the GroundBreaker
+            # power formula is uint(15 + 30 * charge / 20). Older SWFs
+            # called charge 0 or 2 "one tap"; interpret either as charge 1.
+            if (charge, power) in ((0, 15), (2, 18)):
+                charge, power = 1, 16
+            if (charge, power) not in ((1, 16), (20, 45)):
+                raise ValueError("GroundBreaker supports only one-tap "
+                                 "charge 1/power 16 and full charge 20/power 45")
             if charge in seen:
                 raise ValueError("duplicate GroundBreaker profile")
             seen.add(charge)

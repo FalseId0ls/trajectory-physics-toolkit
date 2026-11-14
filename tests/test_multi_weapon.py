@@ -11,7 +11,7 @@ from weapon_analysis import analyze_weapon, mortar_aim, hellmelon_impact
 
 
 class MultiWeaponTests(TestCase):
-    def test_legacy_groundbreaker_quick_tap_replays_at_eighteen_power(self):
+    def test_legacy_groundbreaker_quick_tap_replays_at_sixteen_power(self):
         s = drowning_snapshot()
         s["target_id"] = "target"
         s["shot_profiles"] = [{"charge": 0, "power": 15}]
@@ -23,20 +23,20 @@ class MultiWeaponTests(TestCase):
         self.assertEqual(r["status"], "predicted")
         self.assertEqual(r["target"], "target")
         self.assertEqual(r["charge"], 0)  # legacy display alias
-        self.assertEqual(r["modeled_charge"], 2)
-        self.assertEqual(r["power"], 18)
+        self.assertEqual(r["modeled_charge"], 1)
+        self.assertEqual(r["power"], 16)
 
     def test_new_groundbreaker_quick_tap_and_full_charge_only(self):
         s = drowning_snapshot()
         s["target_id"] = "target"
-        s["shot_profiles"] = [{"charge": 2, "power": 18},
+        s["shot_profiles"] = [{"charge": 1, "power": 16},
                               {"charge": 20, "power": 45}]
         with patch("drown_solver.simulate", return_value=Impact(400, 190)), \
                 patch("drown_solver.clear_fall",
                       side_effect=lambda crater, target, worms, gravity, *velocity:
                       [[400, 180], [400, 231]] if target.enemy else None):
             r = analyze_weapon(s)
-        self.assertEqual((r["charge"], r["power"]), (2, 18))
+        self.assertEqual((r["charge"], r["power"]), (1, 16))
         self.assertNotIn("modeled_charge", r)
 
     def test_target_id_filters_out_other_enemies(self):

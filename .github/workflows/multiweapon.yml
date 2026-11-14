@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - feat/targeted-multiweapon-analysis
+  pull_request:
+    branches:
+      - fix/target-roi-shard-diagnostics
   workflow_dispatch:
 
 jobs:

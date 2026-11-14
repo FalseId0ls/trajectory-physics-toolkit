@@ -43,10 +43,14 @@ SOURCE_PORTED = {
         "getter:disposed setter:disposed getter:dx setter:dx "
         "getter:dy setter:dy getter:px setter:px getter:py setter:py"),
     "Physics.pcode": keys(
+        "constructor:Physics "
+        "method:nearestObject method:nearestObjectToPoint "
+        "method:getGameObjectsInCircle method:isGameObjectsInCircle "
         "method:isGameObjectInZone method:isGameObjectInRectZone "
         "method:getGameObjectsInZone method:isGobjInRadius "
         "method:isGobjInRadiusFast method:isPointInCircle method:distance"),
     "model/GenericPhysicModel.pcode": keys(
+        "method:getSinkLevel method:hitTestObject method:getHitObjects "
         "method:setSpeedVector method:addSpeedVector "
         "method:setSpeedXY method:addSpeedXY method:clear method:stop "
         "getter:lastTravelledDistance getter:isStoped getter:speed "
@@ -55,11 +59,25 @@ SOURCE_PORTED = {
         "getter:keepUnstable setter:keepUnstable getter:stable setter:stable"),
     "model/AmmoPhysicModel.pcode": keys(
         "constructor:AmmoPhysicModel setter:stopOnCollision "
+        "method:checkHitObject method:initIgnored "
         "method:checkEnemiesOnStart method:addToIgnored "
         "method:checkAndAddToIgnored method:isObjectIgnored "
         "method:clear method:setDefault"),
     "model/NotStuckingPhysicModel.pcode": keys(
         "getter:radius setter:radius getter:moveLimit setter:moveLimit"),
+    "CollideType.pcode": keys("constructor:CollideType"),
+    "Joint.pcode": keys("constructor:Joint"),
+    "GameObjectUtils.pcode": keys(
+        "constructor:GameObjectUtils "
+        "method:spliceDisposedObjects method:spliceDisposedUnits"),
+    "HitTest.pcode": keys(
+        "constructor:HitTest method:unit method:point "
+        "method:castRayVec method:castRay"),
+    "model/RopePhysicModel.pcode": keys(
+        "method:normalizeAngle method:clear method:setLength "
+        "method:reset method:totalLength getter:angle method:getJoints"),
+    "model/GrenadePhysicModel.pcode": keys(
+        "method:stabilityCheck method:stabilize method:lifeTimeExpired"),
 }
 
 # Do not count control-flow or reconstructed-callback work as fully ported.

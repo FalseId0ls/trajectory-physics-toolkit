@@ -402,9 +402,11 @@ package {
             if (result.hasOwnProperty("analysis_ms"))
                 prefix += " | " + int(result.analysis_ms) + "ms";
             if (result.status == "unsafe") prefix = "ALLY DROWNING RISK! " + prefix;
+            if (result.status == "conditional")
+                prefix = "CAPTURED-SEED MODEL (NOT FIRE-VERIFIED) | " + prefix;
             else if (result.status == "low_confidence")
                 prefix = "LOW-CONFIDENCE SHARD SHOT! " + prefix;
-            return prefix + "\\n" + String(result.message);
+            return prefix + "\n" + String(result.message);
         }
 
         private static function onData(event:ProgressEvent):void {
@@ -422,11 +424,12 @@ package {
                 if (!state || state.scene !== pending.state.scene || state.unit !== pending.state.unit || state.key != pending.state.key) {
                     FugasDiagnostics.setStatus("Battle changed. Tap again for a fresh trajectory.");
                 } else if ((result.status == "predicted" || result.status == "unsafe" ||
-                            result.status == "low_confidence") &&
+                            result.status == "low_confidence" || result.status == "conditional") &&
                            isFinite(Number(result.angle)) &&
                            result.trajectory is Array && result.fall_path is Array) {
-                    // Unsafe and low-confidence results are still useful:
-                    // show the exact modeled angle/charge and the risk.
+                    // Unsafe, low-confidence and conditional outcomes still
+                    // provide modeled aiming instructions. Never present
+                    // captured-send-time RNG as verified fire-time RNG.
                     shown = {state:state, result:result};
                     FugasDiagnostics.mark(result.status + " " + pending.state.weapon +
                         " shot: target " + result.target);
@@ -483,17 +486,21 @@ package {
                 var state:Object = readState();
                 if (shown) {
                     if (!state || state.scene !== shown.state.scene || state.key != shown.state.key) {
-                        // Do not overwrite the calculated UP/DOWN instructions
-                        // the instant physics becomes temporarily unstable.
-                        // Hide stale paths and label the previous result as
-                        // stale; a new menu action replaces it.
-                        FugasDiagnostics.clearPaths();
-                        var oldTaps:int = int(Math.round(
-                            (Number(shown.result.angle) - shown.state.current_angle) /
-                            (shown.state.direction * shown.state.angle_step)));
-                        FugasDiagnostics.setStatus("Battle changed; previous aim is STALE.\n" +
-                            shotSummary(shown.state, shown.result, oldTaps));
+                        // The AIR scene can report an unstable physics frame
+                        // while nothing visible changed. Do not immediately
+                        // invalidate aim for a one-frame animation transition.
+                        shown.mismatchFrames = int(shown.mismatchFrames) + 1;
+                        if (shown.mismatchFrames >= 15) {
+                            FugasDiagnostics.clearPaths();
+                            var oldTaps:int = int(Math.round(
+                                (Number(shown.result.angle) - shown.state.current_angle) /
+                                (shown.state.direction * shown.state.angle_step)));
+                            FugasDiagnostics.setStatus(
+                                "Battle state changed / unstable for 15 frames; previous aim may be STALE.\n" +
+                                shotSummary(shown.state, shown.result, oldTaps));
+                        }
                     } else {
+                        shown.mismatchFrames = 0;
                         shown.state.current_angle = state.current_angle;
                         var taps:int = int(Math.round((Number(shown.result.angle) - state.current_angle) /
                             (state.direction * state.angle_step)));

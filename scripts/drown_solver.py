@@ -49,8 +49,11 @@ post-explosion worm fall:
 """
 from __future__ import annotations
 
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+import logging
 import math
+import os
 
 from bridge import EPSILON, Terrain, Worm, aim_candidates, expected_damage, integer, number, simulate
 
@@ -237,11 +240,38 @@ def knockback(impact, worm: Worm, damage: float, damage_radius: float) -> tuple[
     return (vx, vy)
 
 
+
+def _run_shard_batch(job):
+    """One worker handles a batch of distinct aim-angle impacts.
+
+    Batching sends the terrain only once per worker rather than 48 times
+    per impact, and is picklable with Python 3.14's macOS spawn mode.
+    """
+    import shards
+    (indexed, terrain, permanent, worms, gravity,
+     main_crater, damage, damage_radius, samples, snapshot_id) = job
+    output = []
+    for index, item in indexed:
+        _distance, (impact, _angle, _trajectory, target, _charge, _power) = item
+        probability, ally_probability, n, fall = shards.sample_impact(
+            terrain, permanent, impact, target, worms, gravity,
+            main_crater, damage, damage_radius, samples,
+            (snapshot_id, target.id))
+        output.append((index, probability, ally_probability, n, fall))
+    return output
+
+
 def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
                           damage_radius, radius, current, direction, step, power,
                           candidates) -> dict | None:
-    """Second tier: Monte Carlo the game's 10 BouncingShards for impacts whose
-    deterministic fall failed but whose blast still reaches an enemy."""
+    """Evaluate every reachable modeled shard impact using fixed Monte Carlo.
+
+    All launch angles have already been searched for main-explosion
+    drowning. Each candidate gets the same number of RNG samples; the work
+    is distributed in batches across processes (not GIL-bound threads).
+    Random shard outcomes, ROI exclusions and unmodeled engine behavior
+    still prevent mathematically certain real-game predictions.
+    """
     import shards
 
     ranked = []
@@ -251,50 +281,103 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
         if distance <= shards.SHARD_REACH:
             ranked.append((distance, entry))
     ranked.sort(key=lambda item: item[0])
-    best = None
-    strongest_rejection = None
-    for distance, (impact, angle, trajectory, target, charge, launch_power) in ranked[:shards.MAX_CANDIDATES]:
-        probability, ally_probability, n, fall = shards.sample_impact(
-            terrain, permanent, impact, target, worms, gravity,
-            max(0, math.floor(radius) - 1), damage, damage_radius,
-            shards.MAX_SAMPLES, (snapshot.get("id"), target.id))
-        if probability < shards.REPORT_THRESHOLD or ally_probability > shards.ALLY_DROWN_LIMIT:
-            if probability > 0:
-                taps = int(round((angle - current) / (direction * step)))
-                status = ("unsafe" if probability >= shards.REPORT_THRESHOLD and
-                          ally_probability > shards.ALLY_DROWN_LIMIT else "low_confidence")
-                rank_rejected = (probability, -ally_probability, -abs(taps), -charge)
-                if strongest_rejection is None or rank_rejected > strongest_rejection[0]:
-                    strongest_rejection = (rank_rejected, {
-                        "version": 2, "id": snapshot.get("id"), "status": status,
-                        "target": target.id, "charge": charge, "power": launch_power,
-                        "message": ("Enemy %s: shard drown chance %.0f%% over %d trials; "
-                                    "ally drown chance %.0f%%. %s" %
-                                    (target.id, probability * 100, n,
-                                     ally_probability * 100,
-                                     "Unsafe for your team." if status == "unsafe"
-                                     else "Below the 50% reporting threshold.")),
-                        "drown_probability": probability,
-                        "ally_drown_probability": ally_probability,
-                        "shard_samples": n})
+
+    requested_cap = int(os.environ.get("WORMIX_SHARD_IMPACTS", "0"))
+    if requested_cap > 0:
+        ranked = ranked[:requested_cap]
+    if not ranked:
+        return None
+
+    samples = min(1024, max(1, int(os.environ.get(
+        "WORMIX_SHARD_SAMPLES", str(shards.MAX_SAMPLES)))))
+    cpu_count = os.cpu_count() or 1
+    default_workers = min(8, max(1, cpu_count - 2))
+    workers = max(1, min(16, int(os.environ.get(
+        "WORMIX_WORKERS", str(default_workers))), len(ranked)))
+    # Tiny jobs are faster without process creation, and tests that patch
+    # the simulator should not require mocked functions in other processes.
+    if len(ranked) < 5:
+        workers = 1
+
+    indexed = list(enumerate(ranked))
+    batch_groups = [indexed[i::workers] for i in range(workers)]
+    jobs = [
+        (batch, terrain, permanent, worms, gravity,
+         max(0, math.floor(radius) - 1), damage, damage_radius,
+         samples, snapshot.get("id"))
+        for batch in batch_groups if batch
+    ]
+    if workers == 1:
+        batch_results = [_run_shard_batch(jobs[0])]
+    else:
+        # ProcessPoolExecutor releases the GIL; output is indexed so
+        # results and ranking stay stable regardless of completion order.
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                batch_results = list(pool.map(_run_shard_batch, jobs))
+        except (OSError, RuntimeError, BrokenPipeError) as exc:
+            logging.getLogger(__name__).warning(
+                "Shard process pool failed (%s); falling back to one core", exc)
+            batch_results = [_run_shard_batch(job) for job in jobs]
+
+    outcomes = {}
+    for batch in batch_results:
+        for index, probability, ally_probability, n, fall in batch:
+            outcomes[index] = (probability, ally_probability, n, fall)
+
+    best_safe = best_unsafe = best_low = None
+    for index, (distance, entry) in enumerate(ranked):
+        impact, angle, trajectory, target, charge, launch_power = entry
+        probability, ally_probability, n, fall = outcomes[index]
+        if probability <= 0:
             continue
         taps = int(round((angle - current) / (direction * step)))
-        rank = (probability, -abs(taps), -charge)
-        if best is None or rank > best[0]:
-            best = (rank, {"version": 2, "id": snapshot.get("id"), "status": "predicted",
-                           "message": ("Shard-assisted drowning shot: drowns in {:.0%} of {} "
-                                       "simulated shard outcomes; charge {}.").format(probability, n, charge),
-                           "angle": angle, "angle_degrees": math.degrees(angle),
-                           "power": launch_power, "charge": charge, "target": target.id,
-                           "taps_up": max(0, -taps), "taps_down": max(0, taps),
-                           "impact": [impact.x, impact.y], "explosion_radius": radius,
-                           "trajectory": trajectory, "fall_path": fall,
-                           "shard_assisted": True, "drown_probability": probability,
-                           "ally_drown_probability": ally_probability,
-                           "shard_samples": n, "shard_count": shards.SHARDS_COUNT,
-                           "limitations": "Shard outcomes are Monte Carlo (battle RNG); retrying the shot can change the result. No rolling, buffs or armor/dodge effects modeled; falls use the game's 9-point feet footprint, bounce off walls, and ignore other worms."})
-    return best[1] if best is not None else (
-        strongest_rejection[1] if strongest_rejection is not None else None)
+        if probability >= shards.REPORT_THRESHOLD and ally_probability <= shards.ALLY_DROWN_LIMIT:
+            status = "predicted"
+        elif ally_probability > shards.ALLY_DROWN_LIMIT:
+            status = "unsafe"
+        else:
+            status = "low_confidence"
+        details = {
+            "version": 2, "id": snapshot.get("id"), "status": status,
+            "target": target.id, "charge": charge, "power": launch_power,
+            "angle": angle, "angle_degrees": math.degrees(angle),
+            "taps_up": max(0, -taps), "taps_down": max(0, taps),
+            "impact": [impact.x, impact.y], "explosion_radius": radius,
+            "trajectory": trajectory, "fall_path": fall or [],
+            "shard_assisted": True, "drown_probability": probability,
+            "ally_drown_probability": ally_probability,
+            "shard_samples": n, "shard_count": shards.SHARDS_COUNT,
+            "shard_impacts_checked": len(ranked),
+            "message": (
+                "Shard simulation: enemy drown %.0f%%, ally drown %.0f%% "
+                "over %d outcomes per impact (%d impacts checked). %s" %
+                (probability * 100, ally_probability * 100, n,
+                 len(ranked),
+                 "ALLY RISK: shot may sacrifice a teammate."
+                 if status == "unsafe" else
+                 "Below confidence threshold." if status == "low_confidence"
+                 else "Modeled shot meets the probability threshold.")
+            ),
+            "limitations": (
+                "Shards use seeded Monte Carlo; no finite set of trials can "
+                "guarantee the real RNG outcome. Some game collision, armor, "
+                "rolling and terrain-unstick behavior is unmodeled."
+            ),
+        }
+        rank = (probability, -abs(taps), -charge, -ally_probability)
+        item = (rank, details)
+        if status == "predicted":
+            if best_safe is None or rank > best_safe[0]:
+                best_safe = item
+        elif status == "unsafe":
+            if best_unsafe is None or rank > best_unsafe[0]:
+                best_unsafe = item
+        else:
+            if best_low is None or rank > best_low[0]:
+                best_low = item
+    result = best_safe or best_unsafe or best_low
+    return result[1] if result is not None else None
 
 
 def analyze_drown(snapshot: dict) -> dict:

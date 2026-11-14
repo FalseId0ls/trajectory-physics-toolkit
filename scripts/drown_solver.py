@@ -313,6 +313,11 @@ def analyze_drown(snapshot: dict) -> dict:
     shooter = Worm.from_snapshot(snapshot["shooter"], terrain)
     if shooter.enemy or shooter not in worms:
         raise ValueError("invalid shooter")
+    if terrain.roi is not None:
+        result["message"] = "No modeled drowning shot inside the captured 420px target region."
+        if not terrain.covered(math.floor(shooter.x), math.floor(shooter.y)):
+            return {**result, "status": "unsupported",
+                    "message": "Shooter is outside the 420px captured target region; projectile path cannot be checked."}
     direction = integer(snapshot["direction"], "direction", -1, 1)
     if direction == 0:
         raise ValueError("invalid direction")

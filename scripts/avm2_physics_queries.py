@@ -259,3 +259,38 @@ def get_normal(x: int, y: int, hit_test_point,
             sy += dy
             count += 1
     return math.atan2(sy, sx) if count else default_angle
+
+
+def nearest_free_point(x: int, y: int, occupied,
+                       max_search: int = 100, point=None) -> bool:
+    """Physics.nearestFreePoint: exact square-perimeter spiral order.
+
+    The third argument is the original arbitrary hitTest callback;
+    FALSE means free. The fifth argument receives the first free pixel.
+    This preserves the pcode return-Boolean plus mutated Point contract.
+    """
+    if point is None:
+        from avm2_hit_test_api import Point
+        point = Point(0, 0)
+    if not occupied(x, y):
+        point.x, point.y = x, y
+        return True
+    max_search = max(1, int(max_search))
+    for d in range(1, max_search + 1):
+        for px in range(x - d, x + d):
+            if not occupied(px, y - d):
+                point.x, point.y = px, y - d
+                return True
+        for py in range(y - d, y + d):
+            if not occupied(x + d, py):
+                point.x, point.y = x + d, py
+                return True
+        for px in range(x + d, x - d, -1):
+            if not occupied(px, y + d):
+                point.x, point.y = px, y + d
+                return True
+        for py in range(y + d, y - d, -1):
+            if not occupied(x - d, py):
+                point.x, point.y = x - d, py
+                return True
+    return False

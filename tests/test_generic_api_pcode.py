@@ -48,8 +48,14 @@ class DecompiledGenericAPI(unittest.TestCase):
         self.phys.set_speed_xy(1.2345678, 2.0)
         self.events.clear()
         self.phys.add_speed_vector(math.pi / 2, 3)
-        self.assertEqual(self.phys.speed_x, 1.2345678)
-        self.assertEqual(self.phys.speed_y, 5.0)
+        # Source rounds PI/2 to 1e-7 BEFORE cos(), leaving a tiny
+        # nonzero cos component; adding 3*cos(rounded angle) rounds the
+        # original x velocity up by one 1e-7 unit.
+        a = to_phys_precision(math.pi / 2)
+        self.assertEqual(self.phys.speed_x,
+                         to_phys_precision(1.2345678 + math.cos(a) * 3))
+        self.assertEqual(self.phys.speed_y,
+                         to_phys_precision(2.0 + math.sin(a) * 3))
         self.assertEqual(self.events, ["unstable"])
 
     def test_zero_power_add_vector_does_not_emit_unstable(self):

@@ -398,6 +398,13 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
                 + " Armor, rolling and terrain-unstick effects remain approximate."
             ),
         }
+        if seed_state is not None:
+            # A single replay produces a yes/no result, not a statistical
+            # estimate. Do not put 100% into probability-like JSON fields.
+            details.pop("drown_probability", None)
+            details.pop("ally_drown_probability", None)
+            details["seeded_enemy_drowned"] = True
+            details["seeded_ally_drowned"] = bool(ally_probability)
         rank = (probability, -abs(taps), -charge, -ally_probability)
         item = (rank, details)
         if status in ("predicted", "conditional"):

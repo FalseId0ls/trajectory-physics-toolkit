@@ -21,7 +21,7 @@ ported from the decompiled game:
 - The warhead's inflictDamage then runs with the shards already on the
   object list, so the main blast (50 damage, falloff radius 90) also POPS
   every shard: GameObject.defaultOnDamaged pushes each victim away from
-  the blast with power max(2, damage/4) and BouncingShard.defaultOnDamaged
+  the blast with power max(2, damage/6) and BouncingShard.defaultOnDamaged
   lifts it to speedY = -3. The shards therefore burst radially outward
   from the impact in addition to their launch vectors.
 - Shard physics are GrenadePhysicModel(bounceCoeff = 0.5, lifeTime = 0):
@@ -36,8 +36,8 @@ ported from the decompiled game:
   wherever they are - including underwater beside the shore.
 - A shard explosion is inflictDamage(null, 10, 75, 55): a crater of radius
   55 and 10 damage with falloff inside 75 px (§_-Z1C§/drawGroundDamage).
-  Every damaged unit takes the §_-219§ knockback pop (speedY -> -2,
-  speedX -> Math2.sign(speedX) * 0.2), which re-launches standing worms
+  Each damaged unit receives a radial impulse first, then §_-219§ enforces
+  speedY <= -2 and |speedX| >= 0.2; standing worms are re-launched
   whose footing the blast carved (the damage radius always exceeds the
   crater radius, so ground loss implies a damage event), and every damaged
   shard is popped away again (chain reaction).
@@ -192,8 +192,14 @@ class ShardState:
     live: bool = True
 
 
-def knockback_pop(worm: WormState) -> None:
-    """§_-219§.defaultOnDamaged: pop up and drift, then fall (stable=false)."""
+def knockback_pop(worm: WormState, bx: int, by: int, power: float) -> None:
+    """Base radial impulse, then §_-219§'s minimum speed clamps."""
+    ix, iy = int(worm.x - bx), int(worm.y - by)
+    angle = math.atan2(iy, ix) if ix else -math.pi / 2
+    angle = to_phys_precision(angle)
+    push = max(2.0, power / 6.0)  # GameObject.DEFAULT_POWER_REDUCE_FACTOR
+    worm.dx += math.cos(angle) * push
+    worm.dy += math.sin(angle) * push
     if worm.dy > -2.0 + EPSILON:
         worm.dy = -2.0
     if abs(worm.dx) < 0.2 + EPSILON:
@@ -233,11 +239,12 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
         else:
             power = damage * falloff(bx, by, worm.x, worm.y, damage_radius, True)
         if power > EPSILON:
-            worm.hp -= power
+            # AttributeHitPoint.onDamaged applies Math.ceil to HP loss.
+            worm.hp -= math.ceil(power)
             if worm.hp <= 0:
                 worm.state = "dead"
                 continue
-            knockback_pop(worm)
+            knockback_pop(worm, bx, by, power)
     for shard in shards:
         if not shard.live:
             continue
@@ -245,7 +252,8 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
         if power > EPSILON:
             # GameObject.defaultOnDamaged + BouncingShard.defaultOnDamaged.
             angle = -math.pi / 2 if shard.x == bx else math.atan2(shard.y - by, shard.x - bx)
-            push = max(2.0, power / 4.0)
+            push = max(2.0, power / 6.0)
+            angle = to_phys_precision(angle)
             shard.dx += math.cos(angle) * push
             shard.dy += math.sin(angle) * push
             if shard.dy > -3.0:

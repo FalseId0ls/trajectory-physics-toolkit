@@ -451,6 +451,8 @@ def analyze_drown(snapshot: dict) -> dict:
     candidates = []
     seen_impacts = set()
     unsafe_main = None
+    unsafe_rank = None
+    angles_checked = len(aim_candidates(current, direction, step)) * len(profiles)
 
     def add_candidate(impact, angle, trajectory, target, charge, launch_power):
         # The deterministic fall failed (or the blast never reached the
@@ -505,18 +507,42 @@ def analyze_drown(snapshot: dict) -> dict:
                     if weapon == "GroundBreaker":
                         add_candidate(impact, angle, trajectory, target, charge, power)
                     continue
-                if any(not w.enemy and
-                       w.hp > math.ceil(expected_damage(impact, w, damage, damage_radius)) and
-                       clear_fall(crater, w, worms, gravity,
-                                  *knockback(impact, w, damage, damage_radius)) is not None
-                       for w in worms):
+                falling_allies = [
+                    w.id for w in worms
+                    if not w.enemy and
+                    w.hp > math.ceil(expected_damage(
+                        impact, w, damage, damage_radius)) and
+                    clear_fall(crater, w, worms, gravity,
+                               *knockback(impact, w, damage, damage_radius)) is not None
+                ]
+                if falling_allies:
                     if weapon == "GroundBreaker":
                         add_candidate(impact, angle, trajectory, target, charge, power)
-                    unsafe_main = {
-                        "version": 2, "id": snapshot.get("id"), "status": "unsafe",
-                        "target": target.id, "charge": charge, "power": power,
-                        "message": "A modeled blast can drown the target, but it also drowns an ally."
-                    }
+                    candidate_rank = (-abs(taps), -charge, target.hp, -abs(angle))
+                    if unsafe_rank is None or candidate_rank > unsafe_rank:
+                        unsafe_rank = candidate_rank
+                        unsafe_main = {
+                            "version": 2, "id": snapshot.get("id"),
+                            "status": "unsafe", "target": target.id,
+                            "charge": charge, "power": power,
+                            "angle": angle,
+                            "angle_degrees": math.degrees(angle),
+                            "taps_up": max(0, -taps),
+                            "taps_down": max(0, taps),
+                            "impact": [impact.x, impact.y],
+                            "explosion_radius": radius,
+                            "trajectory": trajectory, "fall_path": fall,
+                            "ally_drown_ids": falling_allies,
+                            "ally_drown_probability": 1.0,
+                            "angles_checked": angles_checked,
+                            "message": (
+                                "Main blast drowns target %s AND teammate(s) %s "
+                                "in this model. Sacrifice shot; angle and "
+                                "charge are shown (not guaranteed in game)." %
+                                (target.id, ", ".join(falling_allies))
+                            ),
+                            "limitations": "Main-blast fall is deterministic only in the approximate model."
+                        }
                     continue
                 rank = (-abs(taps), -charge, target.hp, -abs(angle))
                 if best_rank is None or rank > best_rank:
@@ -531,17 +557,21 @@ def analyze_drown(snapshot: dict) -> dict:
                         "impact": [impact.x, impact.y],
                         "explosion_radius": radius, "trajectory": trajectory,
                         "fall_path": fall,
+                        "angles_checked": angles_checked,
                         "limitations": ("Only initial Hellmelon explosion modeled; subsequent "
                                         "fragments and their damage are not simulated. " if
                                         weapon == "WatermelonBomb" else "") +
                                        "Rolling, buffs, armor/dodge and non-worm dynamic collisions omitted."
                     }
-    if best_rank is None and weapon == "GroundBreaker":
+    if best_rank is not None:
+        return result  # Always favor a modeled ally-safe direct shot.
+    if weapon == "GroundBreaker":
         shard_result = shard_assisted_result(
             snapshot, terrain, permanent, worms, gravity, damage, damage_radius,
             radius, current, direction, step, profiles[0][1], candidates)
         if shard_result is not None:
-            if unsafe_main is not None and shard_result["status"] == "low_confidence":
+            if unsafe_main is not None and shard_result["status"] != "predicted":
                 return unsafe_main
+            shard_result["angles_checked"] = angles_checked
             return shard_result
     return unsafe_main if unsafe_main is not None else result

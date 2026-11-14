@@ -83,9 +83,9 @@ class PhysicsTests(unittest.TestCase):
         impact = bridge.simulate(t, shooter, [], 0, 7.5, 1, 0)
         # ceil(7.5) substeps would instead hit (25, 10).
         self.assertEqual((impact.x, impact.y, impact.victim), (25, 11, None))
-        # The impact velocity feeds the shard-spray fan direction.
+        # The shard spread uses the missile's flight direction at the hit.
         self.assertAlmostEqual(impact.vx, 7.5)
-        self.assertGreaterEqual(impact.vy, 0)
+        self.assertAlmostEqual(impact.vy, 2.0)
 
     def test_gravity_after_position_and_wind(self):
         t = bridge.Terrain.from_snapshot(terrain(200, 100, lambda x, y: y >= 50))

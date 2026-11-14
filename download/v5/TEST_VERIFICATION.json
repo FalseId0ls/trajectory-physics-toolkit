@@ -1,10 +1,10 @@
 {
  "python_tests": {
-  "run": 34,
+  "run": 47,
   "failures": 0,
   "errors": 0,
   "passed": true,
-  "note": "v5.1: 30 original tests plus 4 false-negative regressions for the game-faithful fall model (see download/FINDINGS_false_negatives.md)"
+  "note": "v5.2: 30 original tests, 4 v5.1 fall-model regressions, 13 v5.2 regressions for underwater ammo flight, wall/ceiling fall bounces and the BouncingShard Monte Carlo tier (see download/FINDINGS_false_negatives.md)"
  },
  "as3_smoke_harness": {
   "compilation": "passed",
@@ -15,5 +15,6 @@
  "required_inputs": [
   "original unmodified APK",
   "failing installed/repacked APK"
- ]
+ ],
+ "shard_tier_latency": "deterministic tier ~0.1 s; shard tier <= 5 s worst case, inside the 15 s bridge timeout"
 }

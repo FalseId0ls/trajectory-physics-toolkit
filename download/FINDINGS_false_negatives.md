@@ -1,4 +1,4 @@
-# Drown-shot false negatives — root-cause investigation (v5)
+# Drown-shot false negatives — root-cause investigation (v5 → v5.2)
 
 **Branch:** `wormix-fugas-patch-v5.1` (investigation + fix; `wormix-fugas-patch-v5` left intact
 as the rollback point)
@@ -177,17 +177,202 @@ on this branch was regenerated with the fixed files.
 * The before/after scenario table in §3 was produced with the solver code itself
   (pre-fix checkout vs this branch) using `tests/test_bridge.py` helpers.
 
+<<<<<<< HEAD
 
-## 7. Second investigation round (v5.2): the remaining false negatives
+# Part 2 — the "enemy at the very brink of water" false negatives (v5.2)
 
-The v5.1 fall model was verified against the class-level p-code, but three
+**Report:** after the v5.1 fix the button still answers *no shot* for enemies standing
+right at the water's edge, and the shots clearly work in the game. Question raised:
+*did the script consider the shards that appear after the explosion of the GroundBreaker
+("fugas") main warhead?*
+
+**Answer to the shard question: no.** v5.1 modeled only the main warhead; its reply even
+said so (`limitations: "...No rolling, shards..."`). The decompiled game spawns **ten
+`BouncingShard`s on every GroundBreaker explosion**, and this investigation found two
+further outright bugs on top. All three findings below suppress drowning shots; the first
+one alone explains the reported brink-of-water cases.
+
+## 7. New findings vs the decompiled game (p-code evidence)
+
+All references: `download/scripts.zip` plus the FFDec ActionScript export referenced from
+the v1 branch commit (`upload/extracted_newest/Newest/scripts`).
+
+### 7.1 BUG — the missile does not sink at the water line; it explodes underwater
+
+`bridge.simulate` killed the trajectory the moment `y > water_y` ("ammo falls into water →
+dud"). The game does not:
+
+* `physics/model/PhysParams.pcode` — `_sinkable:Boolean = false` is the **default**.
+* `objects/§_-219§.pcode` (the worm) — `initPhysicModel` sets `physParams.sinkable = true`
+  explicitly, and **nothing** in `§_-SU§` (ammo base), `GroundBreakerMissile.pcode` or
+  `weapons/ammo/BouncingShard.pcode` ever sets it. Zero `sinkable` hits in those files.
+* `physics/model/GenericPhysicModel.pcode` — `getSinkLevel()` returns
+  `sinkable ? sceneH - getWaterHeight() : scene.sceneH`, and `checkBounds()` disposes an
+  object only past that level. For ammo the sink level is therefore the **scene bottom**,
+  not the water line. Water has no drag and no collision surface.
+
+So a GroundBreaker missile aimed at the water beside a shore enemy **flies through the
+water and explodes on the underwater slope** (islands extend below the water line in the
+destructible layer). That is the most natural "enemy at the very brink" shot — shoot the
+water at their feet — and v5.1 never even considered it, because the trajectory was
+discarded at the splash. The underwater crater carves the shore from below and the blast
+pops the enemy in; `getDamagePowerOnObject` has no water attenuation.
+
+### 7.2 MISSING FEATURE — the ten shards (the reported suspicion, confirmed)
+
+`GroundBreakerMissile.pcode` static `SHARDS_COUNT = 10`; the explosion listener (decompiled
+AS export, `weapons/ammo/GroundBreakerMissile.as`) spawns the shards **before** the warhead's
+own `inflictDamage`, then explodes:
+
+```
+shardAngle = PI + getNumInRange(angle - PI/4, angle + PI/4)      // angle = current flight direction
+spawn      = impact + 10 px along shardAngle                     // AS3 int() truncation
+velocity   = -PI/2 + shardAngle * (i even ? +1 : -1)
+speed      = getIntInRange(9, 20)                                // integers 9..20
+fuse       = 40 + 6*i  scene frames                              // 40, 46, ..., 94
+```
+
+Two non-obvious details, both replicated in `scripts/shards.py`:
+
+* `flox/utils/_-W1P§.pcode getNumInRange(lo, hi)` is `lo + (hi - lo + 1) * random()` — the
+  `+1` span quirk makes the real spread **π/2 + 1 radians (≈147.3°)**, not the ±45° the call
+  suggests.
+* The shards are already on the object list when the warhead's `inflictDamage` runs, so the
+  main blast **pops every shard radially away from the impact** with
+  `max(2, damage/4) ≈ 12.35` px/tick (`GameObject.defaultOnDamaged` +
+  `BouncingShard.defaultOnDamaged`, which also lifts them to speedY = −3). The shards
+  therefore burst backwards over the terrain the shot came from — most land **100–250 px
+  behind the impact point**, far outside the main crater.
+
+Each shard then flies with `GrenadePhysicModel(bounceCoeff = 0.5, lifeTime = 0)`: a 5×5 px
+ground box per substep, bounce with speed halved and reflected away from the hit side, rest
+when `|dx| < 0.2, speed < 3` and hitting the ground below, gravity only (no wind), **no unit
+collision**. Like the missile, shards are **not sinkable**: they keep moving underwater and
+explode at their fuse frame wherever they are — including underwater beside the shore. The
+explosion is `inflictDamage(null, 10, 75, 55)`: a **55 px crater** plus 10 damage inside a
+**75 px falloff radius**. Every damaged unit takes the §_-219§ knockback pop
+(`speedY → −2`, `speedX → Math2.sign(speedX)·0.2`), which re-launches standing worms whose
+footing the blast carved; every damaged shard is popped away again (chain reaction).
+
+Effect: around every real GroundBreaker impact the game destroys a *much* wider area than
+the main 70 px crater — ten 55 px craters scattered over the surrounding terrain — and
+keeps popping the enemy while the ground under them is progressively shredded. Near water
+this routinely converts "enemy lands on the crater floor" into "enemy drops through into
+the water". v5.1 modeled none of it.
+
+### 7.3 BUG — wall and ledge contacts do not end a fall
+
+`drown_solver.clear_fall` v5.1 returned *not drowning* as soon as the 9-px feet triangle
+or the 9-px leading edge touched anything. The game
+(`physics/model/UnitPhysicModel.pcode processCollision`, param1 == null) is different:
+
+* Ground below inside the ±4 px diamond (`HitTest.unit`) → the worm lands: it pops up to
+  9 px (`crawlHeight = 10`, success only when the free spot is found below 10) and
+  `stopUnit()`. **Only this ends the fall.**
+* Anything else — a wall beside the drop, a ledge the leading edge clips, a ceiling hit
+  during the −2 pop → the worm **bounces**: `dy *= −0.5`, position restored, `dx *= −0.3`,
+  drop one more row when the feet below are free, and the fall **continues**. (v5.1's
+  own §5 even mentions the ceiling case as unmodeled; it was in fact the generic rule.)
+
+Enemies sliding down a cliff face or under an overhang into water were falsely rejected.
+
+### 7.4 Correction to the v5.1 write-up
+
+The v5.1 docstring cited `§_-b1k§.defaultOnGroundDamaged` for the "worm only loses ground →
+falls from rest" rule. `§_-b1k§` is the **grave** class (`objects/§_-b1k§.pcode` —
+"graves", zombie slot); the destabilization listener registered there belongs to grave
+objects, not worms. The real mechanism is simpler and is now documented: the damage radius
+is always larger than the crater radius (90 > 70 for the warhead, 75 > 55 for shards), so
+**any worm whose footing a crater removes is inside the damage circle** and takes the
+knockback pop instead of a from-rest fall. The (0, 0) from-rest branch in
+`knockback()` stays (it is conservative), but the docstring no longer misattributes it.
+
+## 8. The fix (v5.2, Python side only — same deploy model as v5.1)
+
+* `scripts/bridge.py`
+  * `simulate` no longer disposes the ammo at the water line; it disposes only past the
+    scene bottom / side bounds, exactly like `checkBounds` for non-sinkable objects. An
+    underwater impact now produces a normal `Impact` (the game-faithful underwater
+    explosion).
+  * `Impact` carries `vx/vy` (the current tick velocity at the hit) because the shard
+    spread uses the missile's flight direction at the explosion.
+* `scripts/drown_solver.py`
+  * `clear_fall` now runs the real `UnitPhysicModel.processCollision` per contact
+    (`worm_collide`): landing with ground inside the diamond below pops up ≤ 9 px and ends
+    the fall; every other contact bounces (`dy *= −0.5`, `dx *= −0.3`, keep falling).
+    `HitTest.unit`/`gameObject` (the ±4 px diamond) is ported in `diamond_solid`.
+  * `analyze_drown` keeps the deterministic v5.1 tier unchanged (now with the two fixes),
+    and adds a **second tier**: impacts whose blast a valid enemy target can reach
+    (failed deterministic fall, or within shard reach but beyond the damage band) are
+    handed to the shard Monte Carlo.
+* `scripts/shards.py` (new) — the shard tier, a full port of the post-explosion world:
+  * exact listener port: 10 shards, spawn offsets via AS3 `int()` truncation, the
+    `getNumInRange` span quirk, `getIntInRange(9, 20)` speeds, fuses 40+6i;
+  * the warhead's `inflictDamage` pops the fresh shards radially (they burst backwards);
+  * `GrenadePhysicModel` flight: substep movement, 5×5 ground box, 0.5 bounces, rest
+    condition, gravity, underwater flight, disposal at the scene edges (dud);
+  * shard explosions carve `floor(55)−1` and damage 10/75 with the unit y-band falloff;
+    damaged worms get the §_-219§ pop; damaged shards get the radial push + `speedY = −3`
+    chain pop; `MathUtil.toPhysPrecision` (7 decimals) is replicated;
+  * frame order per `GameObjectProcessor.onEnterFrame`: all physics first (worms before
+    ammo, as registered), then the scene `FRAME` event decrements fuses — explosions
+    affect the next frame;
+  * the worm side uses the same `foot_points`/`side_points`/`worm_collide` as the
+    deterministic tier, so both tiers cannot drift apart;
+  * shards are RNG, so results are honest **probabilities**: seeded sequential Monte Carlo
+    (min 16, max 48 samples, early accept/reject), reported only when the enemy drowns in
+    ≥ 50% of samples and allies drown in ≤ 25%. Deterministic shots are still reported
+    exactly as before.
+* **Reply schema is unchanged** for the AS3 client: shard-assisted shots use the same
+  `status: "predicted"` (the mod renders them like any prediction) and add the optional
+  fields `shard_assisted`, `drown_probability`, `ally_drown_probability`, `shard_samples`,
+  `shard_count`. A shard-assisted shot is a probability, not a guarantee — retrying the
+  same shot can change the outcome; the message and `limitations` fields say so.
+* Timing: the deterministic tier stays at ~0.1 s; the shard tier runs only when no
+  deterministic shot exists and takes ≲ 5 s worst case (4 candidate impacts × ≤ 48
+  samples with early exits) — well inside the mod's 15 s bridge timeout.
+
+## 9. Evidence in this repository (v5.2)
+
+`tests/test_shards.py` — 13 new tests; 47 in total, all passing:
+
+    python3 -m unittest discover -s tests
+
+| Test | Locks down |
+|---|---|
+| `test_simulate_continues_below_the_water_line` | underwater flight (pre-fix: `None`) |
+| `test_brink_enemy_drowns_from_an_underwater_impact` | the reported case: an enemy at the brink drowned by an underwater impact; v5.1 answered `none` for every angle |
+| `test_landing_with_ground_below_stops_the_fall` / `test_side_contact_bounces_and_keeps_falling` | `processCollision` port (worm_collide) |
+| `test_fall_bounces_off_a_ledge_and_drowns` | the ledge false negative (pre-fix: `none`) |
+| `test_worm_lands_on_a_dry_crater_floor` / `test_falls_through_when_the_carve_reaches_water` | landing vs breakthrough semantics |
+| `test_shard_keeps_flying_underwater`, `test_shard_bounces_on_ground`, `test_spawn_matches_the_game_listener` | shard physics ports |
+| `test_shard_assisted_shot_is_reported_with_probability` | the second tier fires where v5.1 said `none` and reports `shard_assisted` + probability |
+| `test_shard_shot_that_risks_an_ally_is_rejected` | ally gate under Monte Carlo |
+| `test_no_shard_suggestion_when_the_floor_is_permanent` | no false positives on uncarvable ground |
+
+## 10. Remaining known limitations (unchanged unless noted)
+
+* Rolling after a non-clear landing and the unstick self-carve remain unmodeled (both end
+  the fall conservatively); armor/buffs/dodge still shift real damage; the destabilize
+  band beyond the damage circle still only settles, as in the game.
+* Shard-assisted results are probabilities from the game's own shard code; the exact RNG
+  of a battle round is unknown to the bridge, so the same shot can fail on an unlucky
+  draw — the reply states the estimated drown rate.
+* The second tier samples the best ≤ 4 candidate impacts ranked by distance to the
+  target; impacts farther than 250 px from every enemy cannot be shard-assisted in
+  practice (the back-spray lands within ~100–250 px of the impact).
+>>>>>>> origin/wormix-fugas-patch-v5.1
+
+## 11. Third investigation round (v5.3): frozen targets, the unstick carve and the exact explosion closure
+
+The v5.2 fall model was verified against the class-level p-code, but three
 game behaviours live in places the p-code dump does not show (anonymous
 closures) or that the first pass misread. All three were recovered by parsing
 the patched SWF's ABC directly (the explosion closure is method 25777 in the
 patched ABC, hoisted from `newfunction` in GroundBreakerMissile's constructor)
 and re-reading the unit classes.
 
-### 7.1 The GroundBreaker fires a 10-shard cluster that the solver ignored
+### 11.1 The GroundBreaker fires a 10-shard cluster that the solver ignored
 
 `GroundBreakerMissile`'s collision closure (recovered in full):
 
@@ -211,7 +396,7 @@ solver modelled exactly one of them. Any drown that only a bomblet achieves
 (enemy behind cover, out of main-blast reach, low-HP enemy the 50-damage main
 blast would kill but the 10-damage shard does not) was reported as `none`.
 
-v5.2 adds a fallback shard pass: when no deterministic shot exists, the
+v5.3 keeps the shard tier and adds: when no deterministic shot exists, the
 solver samples the shard fan (3 theta x 2 speed extremes per shard, 10
 shards) per angle, simulates the bouncing flights over the carved terrain,
 and reports shots where a bomblet can blast the target into the water - with
@@ -219,7 +404,7 @@ an explicit RNG warning in the message. The pass is time-boxed to 9 s so the
 bridge always answers inside the mod's 15 s timeout (measured worst case
 9.8 s, mean 1.5 s over random island maps).
 
-### 7.2 Frozen enemies never receive the knockback
+### 11.2 Frozen enemies never receive the knockback
 
 `IMMOBILITY` (`objects/buffs/debuff/_-W19`) registers a damage listener at
 priority -10 - after the unit's own `defaultOnDamaged` - and calls
@@ -229,10 +414,10 @@ thaw a frozen worm, so a frozen enemy gets **no** (+0.2, -2) knockback: it
 falls from rest, and only when the crater actually removes its footing.
 The v5.1 solver assumed the knockback for every survivor, which mispredicts
 both ways for frozen targets. The snapshot schema now accepts an optional
-per-worm `frozen` flag (the AS3 one-liner is in section 9); with it the
+per-worm `frozen` flag (v5.3) (the AS3 one-liner is in section 9); with it the
 solver uses the rest fall for that worm.
 
-### 7.3 The fall's landing branches were missing
+### 11.3 The fall's landing branches were missing
 
 `UnitPhysicModel.processCollision` does not simply stop at the first ground
 contact:
@@ -253,9 +438,9 @@ Rolling, conversely, is unreachable for this weapon: a roll start needs
 landing speed >= 4 **and** |dx/dy| >= 0.1, and the (+0.2, -2) knockback and
 all rest falls fail at least one of the two at every fall duration.
 
-v5.2 ports the full landing state machine into `clear_fall`.
+v5.3 ports the unstick carve into the v5.2 landing machine (`worm_collide`).
 
-### 7.4 The target-reach gate used the wrong radius
+### 11.4 The target-reach gate used the wrong radius
 
 v5.1 skipped targets farther than `explosionRadius + 18` = 88 px from the
 impact even though damage reaches `damageRadius` (+18 vertical band) = 108
@@ -265,15 +450,15 @@ gate is gone: reach is now decided by the damage falloff itself
 effect is *attempting* a rest fall that immediately re-stands on intact
 ground.
 
-### 7.5 Result
+### 11.5 Result
 
-On 60 random island maps the v5.1 solver predicts 7 drowning shots; v5.2
+On 60 random island maps the v5.1 solver predicts 7 drowning shots; v5.3
 predicts 25 - every previously-found shot plus the shard/frozen/landing
-cases. All 42 repository tests pass, including new regressions for the
-frozen rest fall, the unstick carve, the ceiling bounce, the crawl-up stand,
-and the shard spray.
+cases. All 54 repository tests pass, including regressions for the frozen rest
+fall, the unstick carve, the ceiling bounce, the crawl-up stand, underwater
+impacts and the shard spray.
 
-## 8. How the target is chosen (and frozen behaviour in the UI)
+## 12. How the target is chosen (and frozen behaviour in the UI)
 
 The AS3 mod snapshots **every** unit of `master.getAllUnits()` (enemy =
 membership in `master.getEnemies(activeUnit)`) and the solver evaluates each
@@ -284,7 +469,7 @@ active crosshair, and frozen worms cannot open the weapon UI, so no snapshot
 is sent. Frozen *enemies* are analysed but need the `frozen` flag (9) to be
 modelled correctly.
 
-## 9. Optional AS3 addition to report frozen enemies (v5 mod)
+## 13. Optional AS3 addition to report frozen enemies (v5 mod)
 
 ```actionscript
 // mod/v5/FugasAimMod.as, inside describeUnit():
@@ -297,3 +482,4 @@ return {id:String(unit.getId()), x:Number(unit.x), y:Number(unit.y),
 The bridge passes unknown worm fields through, and the solver reads `frozen`
 when present. Without the flag nothing breaks - the worm is simply treated
 as unfrozen.
+=======

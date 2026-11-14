@@ -98,9 +98,7 @@ class Impact:
     x: int
     y: int
     victim: str | None = None
-    # Velocity (px/tick) at the moment of impact; GroundBreakerMissile's
-    # shard spray fans around atan2(vy, vx) of the arriving missile.
-    vx: float = 0.0
+    vx: float = 0.0  # current tick velocity at the hit (shard spread needs it)
     vy: float = 0.0
 
 
@@ -110,6 +108,14 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
 
     Uses floor(max(abs(dx), abs(dy))) iterations with the *unrounded* divisor;
     ground is checked each substep and unit bodies every fourth substep.
+
+    Ammo is NOT sinkable (PhysParams._sinkable defaults to false and neither
+    §_-SU§.initPhysicModel nor GroundBreakerMissile/BouncingShard set it; only
+    units set physParams.sinkable = true, §_-219§.initPhysicModel), so
+    GenericPhysicModel.checkBounds only disposes an ammo past the scene
+    bottom (y > sceneH), not at the water line. Water has no drag or
+    collision: a GroundBreaker missile that splashes beside a shore keeps
+    flying and explodes on the underwater slope, exactly like in the game.
     """
     px, py = shooter.x, shooter.y
     x, y = math.floor(px), math.floor(py)
@@ -119,7 +125,7 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
     ignored = {worm.id for worm in worms if worm.contains(x, y)}
     for _tick in range(MAX_TICKS):
         ignored = {worm.id for worm in worms if worm.id in ignored and worm.contains(x, y)}
-        if y > terrain.water_y or y < -1.2 * terrain.height or x < -terrain.width or x > 2 * terrain.width:
+        if y > terrain.height or y < -1.2 * terrain.height or x < -terrain.width or x > 2 * terrain.width:
             return None
         longest = max(abs(dx), abs(dy))
         if longest:
@@ -128,7 +134,7 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
                 px += sx
                 py += sy
                 x, y = math.floor(px), math.floor(py)
-                if y > terrain.water_y or y < -1.2 * terrain.height or x < -terrain.width or x > 2 * terrain.width:
+                if y > terrain.height or y < -1.2 * terrain.height or x < -terrain.width or x > 2 * terrain.width:
                     return None
                 if terrain.solid(x, y):
                     # GroundBreaker's synchronous collision listener explodes

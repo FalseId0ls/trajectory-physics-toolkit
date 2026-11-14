@@ -4,9 +4,8 @@ import unittest
 
 from test_bridge import terrain, worm
 from bridge import Impact
-from drown_solver import (Crater, Terrain, Worm, analyze_drown, clear_fall, diamond_clear,
-                          foot_points, post_blast_state as drown_post_blast, row_solid,
-                          side_points)
+from drown_solver import (Crater, Terrain, Worm, analyze_drown, clear_fall, diamond_solid,
+                          foot_points, post_blast_state, row_solid, side_points)
 
 
 def drowning_snapshot():
@@ -140,8 +139,9 @@ class DrowningTests(unittest.TestCase):
 
 
 class FrozenTargetTests(unittest.TestCase):
-    """IMMOBILITY cancels the damage knockback (setSpeedXY(0,0) at priority
-    -10, after defaultOnDamaged); frozen worms only fall from rest."""
+    """IMMOBILITY cancels the damage knockback (§_-W19 listener at priority
+    -10, after defaultOnDamaged): frozen worms only fall from rest, and only
+    when the carve removes their footing."""
 
     def test_damaged_survivor_states(self):
         # Unfrozen survivor: the deterministic (+0.2, -2) knockback.
@@ -149,10 +149,10 @@ class FrozenTargetTests(unittest.TestCase):
         t = Terrain.from_snapshot(terrain(900, 300, lambda x, y: y >= 240))
         target = Worm.from_snapshot(worm("target", 400, 180, True), t)
         impact = Impact(400, 190, target.id)
-        self.assertEqual(drown_post_blast(impact, target, 50, 90, 70, False), (0.2, -2.0))
-        self.assertEqual(drown_post_blast(impact, target, 50, 90, 70, True), (0.0, 0.0))
+        self.assertEqual(post_blast_state(impact, target, 50, 90, 70, False), (0.2, -2.0))
+        self.assertEqual(post_blast_state(impact, target, 50, 90, 70, True), (0.0, 0.0))
 
-    def test_frozen_rest_fall_clears_what_the_drift_hits(self):
+    def test_frozen_rest_fall_clears_what_the_drift_lands_on(self):
         # A small permanent ledge right of the fall line: the (+0.2, -2)
         # drift walks the worm onto it (crawl-up landing: it stands), while
         # the frozen rest fall at x=400 sails past it (feet V ends at 404)
@@ -160,9 +160,9 @@ class FrozenTargetTests(unittest.TestCase):
         ground = terrain(900, 300, lambda x, y: False)
         ground["water_y"] = 230
         t = Terrain.from_snapshot(ground)
-        wall = terrain(900, 300, lambda x, y: 405 <= x <= 410 and 210 <= y <= 214)
-        wall["water_y"] = 230
-        p = Terrain.from_snapshot(wall)
+        rock = terrain(900, 300, lambda x, y: 405 <= x <= 410 and 210 <= y <= 214)
+        rock["water_y"] = 230
+        p = Terrain.from_snapshot(rock)
         target = Worm.from_snapshot(worm("target", 400, 180, True), t)
         crater = Crater(t, p, 400, 198, 69)   # ground under the target carved
         self.assertIsNone(clear_fall(crater, target, [], 1, 0.2, -2.0))
@@ -184,7 +184,7 @@ class FrozenTargetTests(unittest.TestCase):
 
 class LandingStateMachineTests(unittest.TestCase):
     """UnitPhysicModel.processCollision: unstick carve, ceiling bounce,
-    stopped-branch continuation."""
+    crawl-up stand, stopped-branch continuation."""
 
     def fall_terrain(self, solid, permanent=lambda x, y: False):
         ground = terrain(900, 300, solid)
@@ -203,7 +203,7 @@ class LandingStateMachineTests(unittest.TestCase):
 
     def test_ceiling_bounce_continues_the_fall(self):
         # Rising into a permanent ceiling flips dy (x -0.5) and the fall
-        # continues; the old model aborted on the first rising contact.
+        # continues; the pre-v5.2 solver aborted on the first contact.
         t, p = self.fall_terrain(lambda x, y: False,
                                  permanent=lambda x, y: (392 <= x <= 408 and 160 <= y <= 166))
         target = Worm.from_snapshot(worm("target", 400, 180, True), t)
@@ -213,7 +213,7 @@ class LandingStateMachineTests(unittest.TestCase):
         self.assertGreater(fall[-1][1], 230)
 
     def test_clean_landing_stands_and_does_not_drown(self):
-        # Landing on intact ground pops up to 10 px and stands: no drown.
+        # Landing on intact ground pops up to 9 px and stands: no drown.
         t, p = self.fall_terrain(lambda x, y: y >= 240)
         target = Worm.from_snapshot(worm("target", 400, 222, True), t)
         crater = Crater(t, p, 500, 100, 1)
@@ -222,39 +222,9 @@ class LandingStateMachineTests(unittest.TestCase):
     def test_diamond_geometry(self):
         t = Terrain.from_snapshot(terrain(50, 60, lambda x, y: y >= 30))
         empty = Terrain.from_snapshot(terrain(50, 60, lambda x, y: False))
-        crater = Crater(t, empty, 0, 0, 0)
-        self.assertFalse(diamond_clear(crater, 25, 30))   # feet inside ground
-        self.assertTrue(diamond_clear(crater, 25, 10))    # open air
-
-
-class ShardSprayTests(unittest.TestCase):
-    """The 10-shard RNG spray (BouncingShard 10/75/55, fuse 40+6i)."""
-
-    def snapshot(self):
-        s = drowning_snapshot()
-        # A permanent wall blocks every flat shot and the big island sits in
-        # open water; the enemy has low HP so any direct main blast (50)
-        # kills it, and only a shard (10 damage, crater 55) can open its
-        # ground and knock it into the water.
-        s["shooter"] = worm("shooter", 100, 100)
-        s["worms"][0] = s["shooter"]
-        s["worms"][1]["hp"] = 30
-        s["terrain"] = terrain(900, 300, lambda x, y:
-                               (x <= 180 and y >= 118)
-                               or (280 <= x <= 300 and 122 <= y <= 300)
-                               or (305 <= x <= 500 and 198 <= y <= 229))
-        s["terrain"]["water_y"] = 230
-        s["terrain"]["permanent_data"] = terrain(900, 300, lambda x, y:
-                                                 (280 <= x <= 300 and 122 <= y <= 300))["data"]
-        s["angle_step"] = math.pi / 36
-        return s
-
-    def test_shard_spray_finds_the_blocked_enemy(self):
-        result = analyze_drown(self.snapshot())
-        self.assertEqual(result["status"], "predicted")
-        self.assertIn("Shard", result["message"])
-        self.assertEqual(result["explosion_radius"], 55)
-        self.assertGreater(result["fall_path"][-1][1], 230)
+        solid = Crater(t, empty, 0, 0, 0).point_solid
+        self.assertTrue(diamond_solid(solid, 25, 30))   # feet inside ground
+        self.assertFalse(diamond_solid(solid, 25, 10))  # open air
 
 
 if __name__ == "__main__":

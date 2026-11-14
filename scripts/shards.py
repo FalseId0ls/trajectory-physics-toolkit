@@ -1,0 +1,460 @@
+"""Monte Carlo model of the GroundBreaker's post-explosion BouncingShards.
+
+The v5.1 solver only modeled the GroundBreaker's main warhead. Every real
+GroundBreaker explosion also spawns ten BouncingShards
+(GroundBreakerMissile's `_-xj` listener, download/scripts.zip), and those
+shards routinely finish drowning shots that the main crater alone cannot -
+especially against enemies standing at the water's edge. Everything below is
+ported from the decompiled game:
+
+- SHARDS_COUNT = 10 shards spawn inside the explosion listener, before the
+  warhead's own inflictDamage. Shard i is created at
+  ``impact + 10 px along shardAngle`` where
+  ``shardAngle = PI + getNumInRange(a - PI/4, a + PI/4)`` and ``a`` is the
+  missile's current flight direction (GenericPhysicModel.angle = atan2 of
+  this tick's dx/dy at the impact pixel). Note _-W1P.getNumInRange has the
+  span quirk ``lo + (hi - lo + 1) * random()``: the spread is actually
+  PI/2 + 1 radians (~147.3 degrees), wider than the +/-PI/4 the call
+  suggests. The initial speed is getIntInRange(9, 20) (integers 9..20) at
+  angle ``-PI/2 + shardAngle * (i even ? 1 : -1)`` and the fuse is
+  ``40 + 6*i`` scene frames.
+- The warhead's inflictDamage then runs with the shards already on the
+  object list, so the main blast (50 damage, falloff radius 90) also POPS
+  every shard: GameObject.defaultOnDamaged pushes each victim away from
+  the blast with power max(2, damage/4) and BouncingShard.defaultOnDamaged
+  lifts it to speedY = -3. The shards therefore burst radially outward
+  from the impact in addition to their launch vectors.
+- Shard physics are GrenadePhysicModel(bounceCoeff = 0.5, lifeTime = 0):
+  5x5 px ground box test per substep, bounce with speed halved and
+  reflected away from the hit side, rest when |dx| < 0.2, speed < 3 and
+  hitting the ground below, gravity 1/tick, no wind (BouncingShard only
+  adds Force.GRAVITY), no unit collision (collidesWith =
+  COLLIDES_WITH_GROUND).
+- Shards are NOT sinkable (PhysParams._sinkable defaults to false; nothing
+  in the shard code sets it), so they do not fizzle at the water line:
+  they keep flying/bouncing underwater and explode at their fuse frame
+  wherever they are - including underwater beside the shore.
+- A shard explosion is inflictDamage(null, 10, 75, 55): a crater of radius
+  55 and 10 damage with falloff inside 75 px (§_-Z1C§/drawGroundDamage).
+  Every damaged unit takes the §_-219§ knockback pop (speedY -> -2,
+  speedX -> Math2.sign(speedX) * 0.2), which re-launches standing worms
+  whose footing the blast carved (the damage radius always exceeds the
+  crater radius, so ground loss implies a damage event), and every damaged
+  shard is popped away again (chain reaction).
+- Scene order: all physics states advance first (worms were registered
+  before ammo, so they move first), then the scene FRAME event decrements
+  the fuses (GameObjectProcessor.onEnterFrame dispatches FRAME inside the
+  physics gate, once per physics frame).
+
+The shard launch angles and speeds are battle RNG, so a shard-assisted
+drowning shot cannot be predicted deterministically. This module simulates
+the full post-blast world with seeded RNG samples and reports the drowning
+probability; the caller only surfaces results that drown in at least half of
+the samples. Rolling, armor/buff damage modification and the unstick
+self-carve stay unmodeled (same limitations as the deterministic tier).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+import random
+
+from bridge import EPSILON, Terrain, Worm
+from drown_solver import foot_points, side_points, worm_collide
+
+SHARDS_COUNT = 10
+SHARD_DAMAGE = 10.0
+SHARD_DAMAGE_RADIUS = 75.0
+# int(round(55)) in the game; the solver carves floor(r) - 1 like the main
+# crater, keeping the outermost ring solid.
+SHARD_CRATER = 54
+BOUNCE_COEFF = 0.5
+SHARD_HALF = 2
+SPAWN_OFFSET = 10.0
+FUSE_BASE = 40
+FUSE_STEP = 6
+PHYS_PRECISION = 10000000.0
+
+REPORT_THRESHOLD = 0.5
+ALLY_DROWN_LIMIT = 0.25
+MIN_SAMPLES = 16
+MAX_SAMPLES = 48
+MAX_FRAMES = 250
+SHARD_REACH = 250
+MAX_CANDIDATES = 4
+
+HIT_LEFT, HIT_TOP, HIT_RIGHT, HIT_BOTTOM = 1, 2, 4, 8
+
+PAD = 8
+
+
+def to_phys_precision(value: float) -> float:
+    """MathUtil.toPhysPrecision: round to 7 decimals (AS3 rounds half up)."""
+    return math.floor(value * PHYS_PRECISION + 0.5) / PHYS_PRECISION
+
+
+class World:
+    """Mutable carved terrain: per-row bit masks, bit (x + PAD) set = solid.
+
+    The destructible layer starts as the snapshot terrain and is carved by
+    explosions; the permanent layer can never be carved (row_clear in
+    drown_solver.Crater uses the same rule).
+    """
+
+    def __init__(self, terrain: Terrain, permanent: Terrain):
+        self.width = terrain.width
+        self.height = terrain.height
+        self.water_y = terrain.water_y
+        stride = (terrain.width + 7) // 8
+        self.rows = []
+        self.perm = []
+        for y in range(terrain.height):
+            chunk = terrain.bits[y * stride:(y + 1) * stride]
+            mask = int.from_bytes(chunk, "big")
+            # The snapshot stores MSB-first pixels; flip so bit x is 1 << x.
+            width_bits = stride * 8
+            self.rows.append(self._flip(mask, width_bits) << PAD)
+            chunk = permanent.bits[y * stride:(y + 1) * stride]
+            mask = int.from_bytes(chunk, "big")
+            self.perm.append(self._flip(mask, width_bits) << PAD)
+
+    @staticmethod
+    def _flip(mask: int, bits: int) -> int:
+        if mask == 0:
+            return 0
+        # Reverse the bit order (MSB-first pixel x -> LSB-first) at C speed.
+        return int(f"{mask:0{bits}b}"[::-1], 2)
+
+    def solid(self, x: int, y: int) -> bool:
+        if y < 0 or y >= self.height or x < 0 or x >= self.width:
+            return False
+        return bool((self.rows[y] | self.perm[y]) >> (x + PAD) & 1)
+
+    def row_or(self, y: int) -> int:
+        if y < 0 or y >= self.height:
+            return 0
+        return self.rows[y] | self.perm[y]
+
+    def carve(self, cx: int, cy: int, radius: int) -> None:
+        if radius <= 0:
+            return
+        r2 = radius * radius
+        for dy in range(-radius, radius + 1):
+            y = cy + dy
+            if y < 0 or y >= self.height:
+                continue
+            remaining = r2 - dy * dy
+            if remaining < 0:
+                continue
+            half = math.isqrt(remaining)
+            left = max(0, cx - half)
+            right = min(self.width - 1, cx + half)
+            if right < left:
+                continue
+            self.rows[y] &= ~(((1 << (right - left + 1)) - 1) << (left + PAD))
+
+
+@dataclass
+class WormState:
+    ident: str
+    enemy: bool
+    hp: float
+    px: float
+    py: float
+    x: int
+    y: int
+    dx: float = 0.0
+    dy: float = 0.0
+    state: str = "standing"  # standing|falling|drowned|dead|lost
+    frozen: bool = False      # IMMOBILITY: no knockback, rest falls only
+    path: list = field(default_factory=list)
+
+    @classmethod
+    def from_worm(cls, worm: Worm) -> "WormState":
+        px, py = worm.x, worm.y
+        state = cls(worm.id, worm.enemy, worm.hp, px, py, math.floor(px), math.floor(py))
+        state.path.append([state.x, state.y])
+        return state
+
+    @property
+    def resolved(self) -> bool:
+        return self.state != "standing" and self.state != "falling"
+
+
+@dataclass
+class ShardState:
+    px: float
+    py: float
+    x: int
+    y: int
+    dx: float
+    dy: float
+    fuse: int
+    live: bool = True
+
+
+def knockback_pop(world: World, worm: WormState) -> None:
+    """§_-219§.defaultOnDamaged: pop up and drift, then fall (stable=false).
+
+    Frozen (IMMOBILITY) worms never receive the knockback: the buff's
+    damage listener at priority -10 re-zeroes the speed right after
+    defaultOnDamaged (§_-W19._-PV). A frozen worm only falls from rest,
+    and only once the carve took the terrain under its feet away.
+    """
+    if worm.frozen:
+        if worm.state == "standing" and not any(
+                world.solid(col, row) for col, row in foot_points(worm.x, worm.y, False)):
+            worm.state = "falling"
+        return
+    if worm.dy > -2.0 + EPSILON:
+        worm.dy = -2.0
+    if abs(worm.dx) < 0.2 + EPSILON:
+        worm.dx = -0.2 if worm.dx < 0 else 0.2
+    if worm.state == "standing":
+        worm.state = "falling"
+
+
+def falloff(bx: int, by: int, wx: int, wy: int, radius: float, unit: bool) -> float:
+    """§_-Z1C§.getDamagePowerOnObject (damage falloff, unit y band)."""
+    edge_y = wy
+    if unit:
+        if by > wy + 18:
+            edge_y = wy + 18
+        elif by < wy - 18:
+            edge_y = wy - 18
+    dx_ = abs(int(wx - bx))
+    dy_ = abs(int(edge_y - by))
+    if dx_ <= radius and dy_ <= radius:
+        d2 = dx_ * dx_ + dy_ * dy_
+        r2 = radius * radius
+        if r2 - d2 > EPSILON:
+            return 1.0 - d2 / r2
+    return 0.0
+
+
+def explode(world: World, bx: int, by: int, crater: int, damage: float,
+            damage_radius: float, worms: list[WormState], shards: list[ShardState],
+            victim: str | None = None) -> None:
+    """§_-Z1C§.inflictDamage: carve, damage units, pop surviving shards."""
+    world.carve(bx, by, crater)
+    for worm in worms:
+        if worm.state in ("drowned", "dead", "lost"):
+            continue
+        if victim is not None and worm.ident == victim:
+            power = damage
+        else:
+            power = damage * falloff(bx, by, worm.x, worm.y, damage_radius, True)
+        if power > EPSILON:
+            worm.hp -= power
+            if worm.hp <= 0:
+                worm.state = "dead"
+                continue
+            knockback_pop(world, worm)
+    for shard in shards:
+        if not shard.live:
+            continue
+        power = damage * falloff(bx, by, shard.x, shard.y, damage_radius, False)
+        if power > EPSILON:
+            # GameObject.defaultOnDamaged + BouncingShard.defaultOnDamaged.
+            angle = -math.pi / 2 if shard.x == bx else math.atan2(shard.y - by, shard.x - bx)
+            push = max(2.0, power / 4.0)
+            shard.dx += math.cos(angle) * push
+            shard.dy += math.sin(angle) * push
+            if shard.dy > -3.0:
+                shard.dy = -3.0
+
+
+def step_worm(world: World, worm: WormState, gravity: float) -> None:
+    """One physics frame of a falling unit (GenericPhysicModel.nextState +
+    UnitPhysicModel.processCollision via drown_solver.worm_collide)."""
+    if worm.state != "falling":
+        return
+    longest = max(abs(worm.dx), abs(worm.dy))
+    if longest:
+        sx, sy = worm.dx / longest, worm.dy / longest
+        for _ in range(int(longest)):
+            old_x, old_y = worm.x, worm.y
+            worm.px += sx
+            worm.py += sy
+            worm.x, worm.y = math.floor(worm.px), math.floor(worm.py)
+            if worm.y > world.water_y:
+                worm.state = "drowned"
+                worm.path.append([worm.x, worm.y])
+                return
+            if worm.y < -1.2 * world.height or worm.x < -world.width or worm.x > 2 * world.width:
+                worm.state = "lost"
+                return
+            dy_step, dx_step = worm.y - old_y, worm.x - old_x
+            hit = False
+            if dy_step:
+                hit = any(world.solid(col, row) for col, row in foot_points(worm.x, worm.y, dy_step < 0))
+            if dx_step and not hit:
+                hit = any(world.solid(col, row) for col, row in side_points(worm.x, worm.y, dx_step < 0))
+            if hit:
+                x, y, dx, dy, stopped = worm_collide(world.solid, old_x, old_y, worm.x, worm.y, worm.dx, worm.dy, world.carve)
+                worm.x, worm.y, worm.dx, worm.dy = x, y, dx, dy
+                worm.px, worm.py = float(x), float(y)
+                if stopped:
+                    worm.state = "standing"
+                # physParams.stopped ends this tick's substeps either way.
+                break
+            if worm.path[-1] != [worm.x, worm.y]:
+                worm.path.append([worm.x, worm.y])
+    worm.dy += gravity
+
+
+def shard_box_hit(world: World, x: int, y: int) -> int:
+    """GrenadePhysicModel.hitTestGround: the 5x5 px box around the shard."""
+    # Bits are stored for pixel columns [0, width); anything else is empty.
+    # The guard also keeps the (x - 2 + PAD) shifts non-negative.
+    if x < SHARD_HALF - PAD or x - SHARD_HALF >= world.width:
+        return 0
+    hit = 0
+    for row in (y - SHARD_HALF, y - 1, y, y + 1, y + SHARD_HALF):
+        bits = world.row_or(row)
+        if bits:
+            if bits >> (x - SHARD_HALF + PAD) & 1:
+                hit |= HIT_LEFT
+            if bits >> (x + SHARD_HALF + PAD) & 1:
+                hit |= HIT_RIGHT
+    top, bottom = world.row_or(y - SHARD_HALF), world.row_or(y + SHARD_HALF)
+    if top and top >> (x - SHARD_HALF + PAD) & 31:
+        hit |= HIT_TOP
+    if bottom and bottom >> (x - SHARD_HALF + PAD) & 31:
+        hit |= HIT_BOTTOM
+    return hit
+
+
+def step_shard(world: World, shard: ShardState, gravity: float) -> None:
+    """One physics frame of a shard (GrenadePhysicModel)."""
+    if not shard.live:
+        return
+    longest = max(abs(shard.dx), abs(shard.dy))
+    if longest:
+        sx, sy = shard.dx / longest, shard.dy / longest
+        for _ in range(int(longest)):
+            old_x, old_y = shard.x, shard.y
+            shard.px += sx
+            shard.py += sy
+            shard.x, shard.y = math.floor(shard.px), math.floor(shard.py)
+            # checkBounds: shards are not sinkable, only the scene edges
+            # dispose them (no explosion - the fuse dies with the shard).
+            if shard.y > world.height or shard.y < -1.2 * world.height \
+               or shard.x < -world.width or shard.x > 2 * world.width:
+                shard.live = False
+                return
+            hit_side = shard_box_hit(world, shard.x, shard.y)
+            if hit_side:
+                if abs(shard.dx) < EPSILON:
+                    shard.dx = 0.0
+                if abs(shard.dy) < EPSILON:
+                    shard.dy = 0.0
+                # stabilityCheck: slow shard touching ground below rests.
+                if abs(shard.dx) < 0.2 and math.hypot(shard.dx, shard.dy) < 3 and hit_side & HIT_BOTTOM:
+                    shard.dx = shard.dy = 0.0
+                    shard.x, shard.y = old_x, old_y
+                    shard.px, shard.py = float(old_x), float(old_y)
+                    break
+                # Bounce: reflect away from the hit sides, halve the speed,
+                # restore the previous pixel, end this tick's substeps.
+                if hit_side & HIT_TOP:
+                    shard.dy = abs(shard.dy) * 1.0
+                if hit_side & HIT_BOTTOM:
+                    shard.dy = -abs(shard.dy)
+                if hit_side & HIT_LEFT:
+                    shard.dx = abs(shard.dx) * 1.0
+                if hit_side & HIT_RIGHT:
+                    shard.dx = -abs(shard.dx)
+                shard.dx *= BOUNCE_COEFF
+                shard.dy *= BOUNCE_COEFF
+                shard.x, shard.y = old_x, old_y
+                shard.px, shard.py = float(old_x), float(old_y)
+                break
+    # Ammo never goes stable (§_-SU§ sets keepUnstable), so gravity always
+    # applies, even to resting shards.
+    shard.dy += gravity
+
+
+def spawn_shards(impact, flight_angle: float, rng: random.Random) -> list[ShardState]:
+    """Ten shards exactly as the explosion listener creates them."""
+    shards: list[ShardState] = []
+    for i in range(SHARDS_COUNT):
+        # _-W1P.getNumInRange(lo, hi) = lo + (hi - lo + 1) * random()
+        spread = flight_angle - math.pi / 4
+        shard_angle = math.pi + spread + (math.pi / 2 + 1.0) * rng.random()
+        x = int(impact.x + math.cos(shard_angle) * SPAWN_OFFSET)
+        y = int(impact.y + math.sin(shard_angle) * SPAWN_OFFSET)
+        angle = to_phys_precision(-math.pi / 2 + shard_angle * (1.0 if i % 2 == 0 else -1.0))
+        power = math.floor(9 + 12 * rng.random())  # getIntInRange(9, 20)
+        shards.append(ShardState(float(x), float(y), x, y,
+                                 math.cos(angle) * power, math.sin(angle) * power,
+                                 FUSE_BASE + FUSE_STEP * i))
+    return shards
+
+
+def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
+               worms: list[Worm], gravity: float, main_crater: int,
+               main_damage: float, main_damage_radius: float,
+               rng: random.Random, frozen_ids=frozenset()):
+    """Simulate the whole post-blast world once. Returns
+    (enemy_drowned, any_ally_drowned, enemy_path)."""
+    world = World(terrain, permanent)
+    states = []
+    for w in worms:
+        state = WormState.from_worm(w)
+        state.frozen = w.id in frozen_ids
+        states.append(state)
+    enemy = next(s for s in states if s.ident == target.id)
+    shards = spawn_shards(impact, math.atan2(impact.vy, impact.vx), rng)
+    # The warhead's inflictDamage runs after the shards are spawned, so its
+    # blast pops every shard in addition to damaging the units.
+    explode(world, impact.x, impact.y, main_crater, main_damage, main_damage_radius,
+            states, shards, victim=impact.victim)
+    for _frame in range(MAX_FRAMES):
+        for state in states:
+            step_worm(world, state, gravity)
+        for shard in shards:
+            step_shard(world, shard, gravity)
+        live_shards = False
+        for shard in shards:
+            if shard.live:
+                live_shards = True
+                shard.fuse -= 1
+                if shard.fuse <= 0:
+                    shard.live = False
+                    explode(world, shard.x, shard.y, SHARD_CRATER, SHARD_DAMAGE,
+                            SHARD_DAMAGE_RADIUS, states, shards)
+        if not live_shards and all(state.resolved for state in states):
+            break
+    ally_drowned = any(s.state == "drowned" and not s.enemy for s in states)
+    return enemy.state == "drowned", ally_drowned, list(enemy.path)
+
+
+def sample_impact(terrain: Terrain, permanent: Terrain, impact, target: Worm,
+                  worms: list[Worm], gravity: float, main_crater: int,
+                  main_damage: float, main_damage_radius: float,
+                  samples: int, seed_tag, frozen_ids=frozenset()) -> tuple[float, float, int, list | None]:
+    """Sequential Monte Carlo with early accept/reject heuristics."""
+    drowns = ally = 0
+    first_path = None
+    n = 0
+    while n < samples:
+        rng = random.Random(f"{seed_tag}|{impact.x}|{impact.y}|{n}")
+        drowned, ally_drowned, path = run_sample(
+            terrain, permanent, impact, target, worms, gravity,
+            main_crater, main_damage, main_damage_radius, rng, frozen_ids)
+        n += 1
+        if drowned:
+            drowns += 1
+            if first_path is None:
+                first_path = path
+        if ally_drowned:
+            ally += 1
+        if n >= MIN_SAMPLES:
+            if drowns == n:
+                break
+            if drowns == 0 and n >= 2 * MIN_SAMPLES:
+                break
+            if n >= 2 * MIN_SAMPLES and 4 * drowns <= n:
+                break
+    return drowns / n, ally / n, n, first_path

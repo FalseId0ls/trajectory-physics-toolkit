@@ -56,7 +56,7 @@ package {
                     return;
                 }
                 // Choose the target before scanning any terrain or networking.
-                FugasDiagnostics.showTargets(state.worms, state.weapon, onTargetSelected);
+                FugasDiagnostics.showTargets(state.worms, state.weapon_display, onTargetSelected);
                 FugasDiagnostics.setStatus("Choose enemy by HP (ID disambiguates duplicates).");
             } catch (error:Error) { fail(error); }
         }
@@ -81,7 +81,7 @@ package {
                 requested = true;
                 capture = null; shown = null;
                 FugasDiagnostics.clearPaths();
-                FugasDiagnostics.mark("analysis requested: target " + id + " / " + state.weapon);
+                FugasDiagnostics.mark("analysis requested: target " + id + " / " + state.weapon_display);
                 if (!socket || !socket.connected) connect();
             } catch (error:Error) { fail(error); }
         }
@@ -145,19 +145,26 @@ package {
             var className:String = getQualifiedClassName(weapon);
             var weaponName:String;
             var modeName:String = "drown";
+            var displayName:String = "";
             var profiles:Array = [];
             var ammoName:String = "";
             if (className == "ru.pragmatix.wormix.weapons::GroundBreaker") {
                 weaponName = "GroundBreaker";
+                displayName = "Fugas";
                 profiles = [{charge:0, power:Number(weapon["_-U1W"](0))},
                             {charge:20, power:Number(weapon["_-U1W"](20))}];
             } else if (className == "ru.pragmatix.wormix.weapons::Mortar") {
                 weaponName = "Mortar";
+                displayName = "Mortar";
+                try {
+                    if (Boolean(weapon.getProperty("cleverShards"))) displayName = "Siege Destroyer";
+                } catch (ignoredMortar:Error) {}
                 modeName = "hit";
                 profiles = [{charge:0, power:30}];
             } else if (className == "ru.pragmatix.wormix.weapons::WatermelonBomb" ||
                        className == "ru.pragmatix.wormix.weapons::WatermelonBombExplodable") {
                 weaponName = "WatermelonBomb";
+                displayName = "Hellmelon";
                 try { ammoName = String(weapon.getProperty("ammoClass")); }
                 catch (ignore:Error) { ammoName = ""; }
                 if (ammoName.indexOf("FoulWatermelon") < 0) {
@@ -179,7 +186,8 @@ package {
                 shooter:describeUnit(unit, false), worms:worms, direction:int(unit.direction),
                 current_angle:Number(crosshair.getAngle()), angle_step:Number(crosshair.getAngleDelta()),
                 gravity:Number(force.GRAVITY.ay), wind_power:int(force.getWindPower()), wind_ax:Number(force.WIND.ax),
-                weapon:weaponName, mode:modeName, ammo_name:ammoName,
+                weapon:weaponName, weapon_display:displayName,
+                mode:modeName, ammo_name:ammoName,
                 shot_profiles:profiles, charge:int(profiles[0].charge), power:Number(profiles[0].power),
                 damage:Number(ammo.damage.value), damage_radius:Number(ammo.damageRadius.value),
                 explosion_radius:Number(ammo.explosionRadius.value)};
@@ -208,7 +216,8 @@ package {
             state.roi = {left:left, right:right, top:top, bottom:bottom,
                          cx:int(nearest.x), cy:int(nearest.y), radius:TERRAIN_RADIUS};
             state.key = JSON.stringify([state.turn, state.width, state.height, state.water_y,
-                state.shooter, worms, state.direction, state.weapon, state.mode,
+                state.shooter, worms, state.direction, state.weapon,
+                state.weapon_display, state.mode,
                 state.shot_profiles, selectedTarget, state.angle_step,
                 state.wind_power, state.gravity, state.wind_ax, state.damage,
                 state.damage_radius, state.explosion_radius]);
@@ -280,7 +289,8 @@ package {
         private static function send(state:Object):void {
             var snapshot:Object = {};
             for each (var key:String in ["turn", "shooter", "worms", "direction", "current_angle", "angle_step",
-                "weapon", "charge", "power", "shot_profiles", "ammo_name", "damage",
+                "weapon", "weapon_display", "charge", "power",
+                "shot_profiles", "ammo_name", "damage",
                 "damage_radius", "explosion_radius", "gravity", "wind_power", "wind_ax"]) {
                 snapshot[key] = state[key];
             }
@@ -316,7 +326,7 @@ package {
             socket.writeUnsignedInt(bytes.length); socket.writeBytes(bytes); socket.flush();
             deadline = getTimer() + TIMEOUT;
             FugasDiagnostics.mark("snapshot " + serial + " sent");
-            FugasDiagnostics.setStatus("Analyzing " + state.weapon + " versus enemy " + selectedTarget + "...");
+            FugasDiagnostics.setStatus("Analyzing " + state.weapon_display + " versus enemy " + selectedTarget + "...");
         }
 
         private static function onData(event:ProgressEvent):void {
@@ -339,7 +349,7 @@ package {
                     FugasDiagnostics.mark("predicted " + pending.state.weapon + " shot: target " + result.target);
                     var chargeLabel:String = pending.state.weapon == "Mortar" ?
                         "FIXED POWER 30" : (result.charge == 0 ? "ONE-TAP" : "FULL CHARGE");
-                    FugasDiagnostics.setStatus(pending.state.weapon + " | target " + result.target +
+                    FugasDiagnostics.setStatus(pending.state.weapon_display + " | target " + result.target +
                         " | UP " + result.taps_up + " / DOWN " + result.taps_down +
                         " | " + chargeLabel + "\n" + String(result.message));
                     render();
@@ -400,7 +410,7 @@ package {
                             (state.direction * state.angle_step)));
                         var chargeLabel:String = shown.state.weapon == "Mortar" ?
                             "FIXED POWER 30" : (shown.result.charge == 0 ? "ONE-TAP" : "FULL CHARGE");
-                        FugasDiagnostics.setStatus(shown.state.weapon + " | UP " +
+                        FugasDiagnostics.setStatus(shown.state.weapon_display + " | UP " +
                             Math.max(0, -taps) + " / DOWN " + Math.max(0, taps) +
                             " | " + chargeLabel + "\n" + String(shown.result.message));
                         render();

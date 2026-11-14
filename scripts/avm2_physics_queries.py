@@ -297,3 +297,27 @@ def nearest_free_point(x: int, y: int, occupied,
                 point.x, point.y = x - d, py
                 return True
     return False
+
+def teleport_unit(unit, x: int, y: int,
+                  callback=None, make_event=None) -> None:
+    """Physics.teleportUnit original opcode and event dispatch order.
+
+    Reads old/new pooled points, writes x/y, invokes optional callback,
+    zeroes velocity, synchronizes the rendered clip, dispatches movement
+    event(oldPoint,newPoint), then marks stable=False. The caller supplies
+    the original AIR event factory; no fake event object is silently used.
+    """
+    from avm2_hit_test_api import Point
+    from physics_engine_core import as3_int
+    if make_event is None:
+        raise RuntimeError("original teleport event factory required")
+    old_point = Point(as3_int(unit.x), as3_int(unit.y))
+    new_point = Point(as3_int(x), as3_int(y))
+    unit.x = new_point.x
+    unit.y = new_point.y
+    if callback is not None:
+        callback()
+    unit.set_speed_xy(0, 0)
+    unit.set_clip_pos()
+    unit.dispatch_event(make_event(old_point, new_point))
+    unit.stable = False

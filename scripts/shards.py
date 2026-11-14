@@ -398,61 +398,86 @@ def shard_box_hit(world: World, x: int, y: int) -> int:
 def step_shard(world: World, shard: ShardState, gravity: float,
                trace_out: dict | None = None, frame_tick: int = -1,
                shard_index: int = -1) -> None:
-    """One physics frame of a shard (GrenadePhysicModel)."""
+    """Advance one grenade fragment through original AVM2 frame order.
+
+    Shared GenericPhysicModel.nextState handles 1e-7 per-substep
+    precision, terrain check order and force application after movement.
+    GrenadePhysicModel's 5x5 hit sides, bounce sign accumulation and
+    keepUnstable stability rule remain the per-object callbacks.
+    """
     if not shard.live:
         return
-    if not world.covered(shard.x, shard.y, margin=SHARD_HALF):
-        shard.live = False
-        return
-    longest = max(abs(shard.dx), abs(shard.dy))
-    if longest:
-        sx, sy = shard.dx / longest, shard.dy / longest
-        for _ in range(int(longest)):
-            old_x, old_y = shard.x, shard.y
-            shard.px += sx
-            shard.py += sy
-            shard.x, shard.y = math.floor(shard.px), math.floor(shard.py)
-            if not world.covered(shard.x, shard.y, margin=SHARD_HALF):
-                shard.live = False
-                return
-            # checkBounds: shards are not sinkable, only the scene edges
-            # dispose them (no explosion - the fuse dies with the shard).
-            if shard.y > world.height or shard.y < -1.2 * world.height \
-               or shard.x < -world.width or shard.x > 2 * world.width:
-                shard.live = False
-                return
-            hit_side = shard_box_hit(world, shard.x, shard.y)
-            if hit_side:
-                if trace_out is not None:
-                    trace_out.setdefault("events", []).append({
-                        "frame": frame_tick, "type": "shard_ground_contact",
-                        "index": shard_index, "x": shard.x, "y": shard.y,
-                        "hit_sides": hit_side, "vx": shard.dx, "vy": shard.dy
-                    })
-                if abs(shard.dx) < EPSILON:
-                    shard.dx = 0.0
-                if abs(shard.dy) < EPSILON:
-                    shard.dy = 0.0
-                # stabilityCheck: slow shard touching ground below rests.
-                if abs(shard.dx) < 0.2 and math.hypot(shard.dx, shard.dy) < 3 and hit_side & HIT_BOTTOM:
-                    shard.dx = shard.dy = 0.0
-                    shard.x, shard.y = old_x, old_y
-                    shard.px, shard.py = float(old_x), float(old_y)
-                    break
-                # Bounce: reflect away from the hit sides, halve the speed,
-                # restore the previous pixel, end this tick's substeps.
-                # Port the original GrenadePhysicModel.processCollision
-                # sign accumulation exactly: opposing faces cancel instead
-                # of applying two reflections in succession.
-                from physics_engine_core import grenade_ground_bounce
-                shard.dx, shard.dy = grenade_ground_bounce(
-                    shard.dx, shard.dy, hit_side, BOUNCE_COEFF)
-                shard.x, shard.y = old_x, old_y
-                shard.px, shard.py = float(old_x), float(old_y)
-                break
-    # Ammo never goes stable (§_-SU§ sets keepUnstable), so gravity always
-    # applies, even to resting shards.
-    shard.dy += gravity
+    from avm2_generic_motion import MotionBody, MotionHooks, next_state
+    from physics_engine_core import grenade_ground_bounce
+
+    body = MotionBody(shard.px, shard.py, shard.dx, shard.dy,
+                      forces=[(0.0, gravity)])
+    body.x, body.y = shard.x, shard.y
+
+    class _Gone(Exception):
+        pass
+
+    hit_side = 0
+
+    def bounds(state: MotionBody) -> None:
+        if (not world.covered(state.x, state.y, margin=SHARD_HALF)
+                or state.y > world.height
+                or state.y < -1.2 * world.height
+                or state.x < -world.width
+                or state.x > 2 * world.width):
+            shard.live = False
+            raise _Gone
+
+    def ground(state: MotionBody, old_x: int, old_y: int) -> bool:
+        nonlocal hit_side
+        hit_side = shard_box_hit(world, state.x, state.y)
+        return bool(hit_side)
+
+    def collision(state: MotionBody, other, old_x: int,
+                  old_y: int, _stop_object: bool) -> None:
+        if not hit_side:
+            return
+        if trace_out is not None:
+            trace_out.setdefault("events", []).append({
+                "frame": frame_tick, "type": "shard_ground_contact",
+                "index": shard_index, "x": state.x, "y": state.y,
+                "hit_sides": hit_side, "vx": state.dx, "vy": state.dy
+            })
+        # The original grenade handler first calls
+        # PhysParams.epsilonSpeedCheck, then stabilityCheck.
+        if abs(state.dx) < EPSILON:
+            state.dx = 0.0
+        if abs(state.dy) < EPSILON:
+            state.dy = 0.0
+        stable_contact = (
+            abs(state.dx) < 0.2
+            and math.hypot(state.dx, state.dy) < 3.0
+            and bool(hit_side & HIT_BOTTOM))
+        if stable_contact:
+            # BouncingShard.keepUnstable=True: stop_moving without
+            # making the PhysParams stable; gravity still applies.
+            state.dx = state.dy = 0.0
+            state.x, state.y = old_x, old_y
+            state.px, state.py = float(old_x), float(old_y)
+            state.stopped = True
+            return
+        new_dx, new_dy = grenade_ground_bounce(
+            state.dx, state.dy, hit_side, BOUNCE_COEFF)
+        state.dx, state.dy = new_dx, new_dy
+        state.x, state.y = old_x, old_y
+        state.px, state.py = float(old_x), float(old_y)
+        state.stopped = True
+
+    hooks = MotionHooks(
+        check_bounds=bounds, hit_ground=ground,
+        get_hit_objects=lambda _: (), process_collision=collision)
+    try:
+        next_state(body, hooks, epsilon=EPSILON)
+    except _Gone:
+        pass
+    shard.px, shard.py = body.px, body.py
+    shard.x, shard.y = body.x, body.y
+    shard.dx, shard.dy = body.dx, body.dy
 
 
 def spawn_shards(impact, flight_angle: float, rng: random.Random) -> list[ShardState]:

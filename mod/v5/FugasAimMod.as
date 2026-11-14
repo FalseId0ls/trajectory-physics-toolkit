@@ -536,7 +536,7 @@ package {
                 }
             } catch (ignoredUnits:Error) { }
             trace.samples.push(sample);
-            if (trace.samples.length > 260) trace.samples.shift();
+            if (trace.samples.length > 360) trace.samples.shift();
 
             if (sample.crosshair_active === true)
                 trace.sawCrosshair = true;
@@ -562,7 +562,9 @@ package {
                         "Earlier prediction is not validated.");
                 }
             }
-            if (int(trace.triggerMs) >= 0 && elapsed - int(trace.triggerMs) >= 1800) {
+            // Delayed shards and worm falls can resolve many game frames
+            // after the original missile explosion.
+            if (int(trace.triggerMs) >= 0 && elapsed - int(trace.triggerMs) >= 6000) {
                 trace.sent = true;
                 sendShotTrace(shown, trace);
                 shown = null;
@@ -593,7 +595,7 @@ package {
                 };
                 var frame:ByteArray = new ByteArray();
                 frame.writeUTFBytes(JSON.stringify(payload));
-                if (frame.length > 256 * 1024) {
+                if (frame.length > 512 * 1024) {
                     FugasDiagnostics.mark("Shot trace too large to send.");
                     return;
                 }

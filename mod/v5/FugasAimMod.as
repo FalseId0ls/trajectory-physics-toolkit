@@ -802,9 +802,18 @@ package {
                 }
                 if (traceSocket.bytesAvailable < traceReplyLength) return;
                 var result:Object = JSON.parse(traceSocket.readUTFBytes(traceReplyLength));
-                if (result.status == "trace_saved")
+                if (result.status == "trace_saved") {
                     FugasDiagnostics.mark("Shot trace saved by bridge.");
-                else
+                    if (result.prediction_contradicted === true) {
+                        FugasDiagnostics.mark("GAME DISAGREES with modeled drowning!");
+                        FugasDiagnostics.setStatus(
+                            "GAME-OBSERVED FALSE POSITIVE: enemy survived. " +
+                            "Physics validation report saved; model needs correction.");
+                    } else if (result.physics_diff_saved != null) {
+                        FugasDiagnostics.mark(
+                            "Physics differential recorded (NOT engine verified).");
+                    }
+                } else
                     FugasDiagnostics.mark("Shot trace acknowledgment: " + result.status);
                 closeTraceSocket();
             } catch (error:Error) {

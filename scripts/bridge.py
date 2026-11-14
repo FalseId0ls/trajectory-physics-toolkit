@@ -143,7 +143,9 @@ class Impact:
 
 def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
              power: float, gravity: float, wind_ax: float, path: list | None = None,
-             start: tuple[float, float] | None = None) -> Impact | None:
+             start: tuple[float, float] | None = None,
+             initial_velocity: tuple[float, float] | None = None,
+             frame_states: list | None = None) -> Impact | None:
     """Port the supplied Generic/AmmoPhysicModel movement order (not SI ballistics).
 
     Uses floor(max(abs(dx), abs(dy))) iterations with the *unrounded* divisor;
@@ -159,13 +161,17 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
     """
     px, py = start if start is not None else (shooter.x, shooter.y)
     x, y = math.floor(px), math.floor(py)
-    dx, dy = math.cos(angle) * power, math.sin(angle) * power
+    dx, dy = (initial_velocity if initial_velocity is not None
+              else (math.cos(angle) * power, math.sin(angle) * power))
     if path is not None:
         path.append([x, y])
     if not terrain.covered(x, y):
         return None
     ignored = {worm.id for worm in worms if worm.contains(x, y)}
     for _tick in range(MAX_TICKS):
+        if frame_states is not None:
+            frame_states.append({"tick": _tick, "x": x, "y": y,
+                                 "vx": dx, "vy": dy, "phase": "pre_move"})
         ignored = {worm.id for worm in worms if worm.id in ignored and worm.contains(x, y)}
         if (y > terrain.height or y < -1.2 * terrain.height or
                 x < -terrain.width or x > 2 * terrain.width or
@@ -187,12 +193,21 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
                     # at self.x/y before processCollision can restore old x/y.
                     if path is not None:
                         path.append([x, y])
+                    if frame_states is not None:
+                        frame_states.append({"tick": _tick, "x": x, "y": y,
+                                             "vx": dx, "vy": dy,
+                                             "phase": "terrain_collision"})
                     return Impact(x, y, None, dx, dy)
                 if substep % 4 == 0:
                     for worm in worms:
                         if worm.id not in ignored and worm.contains(x, y):
                             if path is not None:
                                 path.append([x, y])
+                            if frame_states is not None:
+                                frame_states.append({"tick": _tick, "x": x, "y": y,
+                                                     "vx": dx, "vy": dy,
+                                                     "phase": "worm_collision",
+                                                     "victim": worm.id})
                             return Impact(x, y, worm.id, dx, dy)
         if path is not None and path[-1] != [x, y]:
             path.append([x, y])

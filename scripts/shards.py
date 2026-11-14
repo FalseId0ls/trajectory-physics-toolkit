@@ -56,6 +56,7 @@ self-carve stay unmodeled (same limitations as the deterministic tier).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 import math
 import random
 
@@ -107,18 +108,29 @@ class World:
         self.water_y = terrain.water_y
         self.roi = terrain.roi
         self.circle = terrain.circle
-        stride = (terrain.width + 7) // 8
-        self.rows = []
-        self.perm = []
-        for y in range(terrain.height):
-            chunk = terrain.bits[y * stride:(y + 1) * stride]
-            mask = int.from_bytes(chunk, "big")
-            # The snapshot stores MSB-first pixels; flip so bit x is 1 << x.
-            width_bits = stride * 8
-            self.rows.append(self._flip(mask, width_bits) << PAD)
-            chunk = permanent.bits[y * stride:(y + 1) * stride]
-            mask = int.from_bytes(chunk, "big")
-            self.perm.append(self._flip(mask, width_bits) << PAD)
+        # Decode each terrain snapshot only once per worker, rather than
+        # reversing millions of bits for every one of 48+ Monte Carlo trials.
+        # Each explosion changes only self.rows, which is a fresh shallow
+        # copy; cached immutable rows and permanent ground are never edited.
+        rows, permanent_rows = self._decode_rows(
+            terrain.width, terrain.height, terrain.bits, permanent.bits)
+        self.rows = list(rows)
+        self.perm = permanent_rows
+
+    @staticmethod
+    @lru_cache(maxsize=8)
+    def _decode_rows(width: int, height: int, terrain_bits: bytes,
+                     permanent_bits: bytes) -> tuple[tuple[int, ...], tuple[int, ...]]:
+        stride = (width + 7) // 8
+        width_bits = stride * 8
+        rows = []
+        perm = []
+        for y in range(height):
+            a = int.from_bytes(terrain_bits[y * stride:(y + 1) * stride], "big")
+            b = int.from_bytes(permanent_bits[y * stride:(y + 1) * stride], "big")
+            rows.append(World._flip(a, width_bits) << PAD)
+            perm.append(World._flip(b, width_bits) << PAD)
+        return tuple(rows), tuple(perm)
 
     @staticmethod
     def _flip(mask: int, bits: int) -> int:

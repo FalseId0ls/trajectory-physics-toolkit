@@ -293,7 +293,8 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
                 shard.dy = -3.0
 
 
-def step_worm(world: World, worm: WormState, gravity: float) -> None:
+def step_worm(world: World, worm: WormState, gravity: float,
+              trace_out: dict | None = None, frame_tick: int = -1) -> None:
     """One physics frame of a falling unit (GenericPhysicModel.nextState +
     UnitPhysicModel.processCollision via drown_solver.worm_collide)."""
     if worm.state != "falling":
@@ -326,6 +327,11 @@ def step_worm(world: World, worm: WormState, gravity: float) -> None:
             if dx_step and not hit:
                 hit = any(world.solid(col, row) for col, row in side_points(worm.x, worm.y, dx_step < 0))
             if hit:
+                if trace_out is not None:
+                    trace_out.setdefault("events", []).append({
+                        "frame": frame_tick, "type": "worm_collision",
+                        "id": worm.ident, "x": worm.x, "y": worm.y
+                    })
                 x, y, dx, dy, stopped = worm_collide(world.solid, old_x, old_y, worm.x, worm.y, worm.dx, worm.dy)
                 worm.x, worm.y, worm.dx, worm.dy = x, y, dx, dy
                 worm.px, worm.py = float(x), float(y)
@@ -360,7 +366,9 @@ def shard_box_hit(world: World, x: int, y: int) -> int:
     return hit
 
 
-def step_shard(world: World, shard: ShardState, gravity: float) -> None:
+def step_shard(world: World, shard: ShardState, gravity: float,
+               trace_out: dict | None = None, frame_tick: int = -1,
+               shard_index: int = -1) -> None:
     """One physics frame of a shard (GrenadePhysicModel)."""
     if not shard.live:
         return
@@ -386,6 +394,12 @@ def step_shard(world: World, shard: ShardState, gravity: float) -> None:
                 return
             hit_side = shard_box_hit(world, shard.x, shard.y)
             if hit_side:
+                if trace_out is not None:
+                    trace_out.setdefault("events", []).append({
+                        "frame": frame_tick, "type": "shard_ground_contact",
+                        "index": shard_index, "x": shard.x, "y": shard.y,
+                        "hit_sides": hit_side, "vx": shard.dx, "vy": shard.dy
+                    })
                 if abs(shard.dx) < EPSILON:
                     shard.dx = 0.0
                 if abs(shard.dy) < EPSILON:
@@ -492,9 +506,9 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
             frame_tick=-1)
     for _frame in range(MAX_FRAMES):
         for state in states:
-            step_worm(world, state, gravity)
-        for shard in shards:
-            step_shard(world, shard, gravity)
+            step_worm(world, state, gravity, trace_out, _frame)
+        for shard_index, shard in enumerate(shards):
+            step_shard(world, shard, gravity, trace_out, _frame, shard_index)
         live_shards = False
         for shard in shards:
             if shard.live:

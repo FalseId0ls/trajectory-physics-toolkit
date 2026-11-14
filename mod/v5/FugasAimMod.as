@@ -354,6 +354,22 @@ package {
             FugasDiagnostics.setStatus("Analyzing " + state.weapon_display + " versus enemy " + selectedTarget + "...");
         }
 
+        private static function shotSummary(state:Object, result:Object, taps:int):String {
+            var powerText:String = state.weapon == "Mortar" ? "FIXED POWER 30" :
+                (int(result.charge) == 0 ? "ONE-TAP" : "FULL CHARGE");
+            var prefix:String = String(state.weapon_display) + " | UP " +
+                Math.max(0, -taps) + " / DOWN " + Math.max(0, taps) +
+                " | " + powerText;
+            if (state.weapon == "Mortar" && result.hasOwnProperty("estimated_damage")) {
+                prefix += " | main shell ~" + Math.ceil(Number(result.estimated_damage)) +
+                    " HP before armor";
+            }
+            if (result.status == "unsafe") prefix = "ALLY DROWNING RISK! " + prefix;
+            else if (result.status == "low_confidence")
+                prefix = "LOW-CONFIDENCE SHARD SHOT! " + prefix;
+            return prefix + "\\n" + String(result.message);
+        }
+
         private static function onData(event:ProgressEvent):void {
             try {
                 if (replyLength < 0) {
@@ -368,15 +384,18 @@ package {
                 var state:Object = readState();
                 if (!state || state.scene !== pending.state.scene || state.unit !== pending.state.unit || state.key != pending.state.key) {
                     FugasDiagnostics.setStatus("Battle changed. Tap again for a fresh trajectory.");
-                } else if (result.status == "predicted") {
-                    if (!isFinite(Number(result.angle)) || !(result.trajectory is Array) || !(result.fall_path is Array)) throw new Error("invalid trajectory");
+                } else if ((result.status == "predicted" || result.status == "unsafe" ||
+                            result.status == "low_confidence") &&
+                           isFinite(Number(result.angle)) &&
+                           result.trajectory is Array && result.fall_path is Array) {
+                    // Unsafe and low-confidence results are still useful:
+                    // show the exact modeled angle/charge and the risk.
                     shown = {state:state, result:result};
-                    FugasDiagnostics.mark("predicted " + pending.state.weapon + " shot: target " + result.target);
-                    var chargeLabel:String = pending.state.weapon == "Mortar" ?
-                        "FIXED POWER 30" : (result.charge == 0 ? "ONE-TAP" : "FULL CHARGE");
-                    FugasDiagnostics.setStatus(pending.state.weapon_display + " | target " + result.target +
-                        " | UP " + result.taps_up + " / DOWN " + result.taps_down +
-                        " | " + chargeLabel + "\n" + String(result.message));
+                    FugasDiagnostics.mark(result.status + " " + pending.state.weapon +
+                        " shot: target " + result.target);
+                    var firstTaps:int = int(Math.round((Number(result.angle) - state.current_angle) /
+                        (state.direction * state.angle_step)));
+                    FugasDiagnostics.setStatus(shotSummary(state, result, firstTaps));
                     render();
                 } else {
                     FugasDiagnostics.mark(String(result.message));
@@ -427,17 +446,21 @@ package {
                 var state:Object = readState();
                 if (shown) {
                     if (!state || state.scene !== shown.state.scene || state.key != shown.state.key) {
-                        shown = null; FugasDiagnostics.clearPaths();
-                        FugasDiagnostics.setStatus("Battle changed. Open Aim menu for a fresh trajectory.");
+                        // Do not overwrite the calculated UP/DOWN instructions
+                        // the instant physics becomes temporarily unstable.
+                        // Hide stale paths and label the previous result as
+                        // stale; a new menu action replaces it.
+                        FugasDiagnostics.clearPaths();
+                        var oldTaps:int = int(Math.round(
+                            (Number(shown.result.angle) - shown.state.current_angle) /
+                            (shown.state.direction * shown.state.angle_step)));
+                        FugasDiagnostics.setStatus("Battle changed; previous aim is STALE.\n" +
+                            shotSummary(shown.state, shown.result, oldTaps));
                     } else {
                         shown.state.current_angle = state.current_angle;
                         var taps:int = int(Math.round((Number(shown.result.angle) - state.current_angle) /
                             (state.direction * state.angle_step)));
-                        var chargeLabel:String = shown.state.weapon == "Mortar" ?
-                            "FIXED POWER 30" : (shown.result.charge == 0 ? "ONE-TAP" : "FULL CHARGE");
-                        FugasDiagnostics.setStatus(shown.state.weapon_display + " | UP " +
-                            Math.max(0, -taps) + " / DOWN " + Math.max(0, taps) +
-                            " | " + chargeLabel + "\n" + String(shown.result.message));
+                        FugasDiagnostics.setStatus(shotSummary(shown.state, shown.result, taps));
                         render();
                     }
                 }

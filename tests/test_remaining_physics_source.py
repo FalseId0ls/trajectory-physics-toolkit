@@ -446,5 +446,32 @@ class SourceUnitCollisionResponseTests(unittest.TestCase):
         self.assertFalse(u.is_stoped)
 
 
+class SourceTracePointPredictionTests(unittest.TestCase):
+    def test_trace_points_follow_segment_motion_and_reverse_forces(self):
+        from avm2_misc_apis import GameObjectUtils
+        from avm2_forces import Force
+        from types import SimpleNamespace as Obj
+        points=[Obj(x=None,y=None) for _ in range(4)]
+        wind=Force("wind",0,0)
+        wind.ax=2
+        gravity=Force("gravity",0,0)
+        gravity.ay=1
+        GameObjectUtils.update_trace_points_position(
+            points, 10, 20, 0.0, 5.0,
+            forces=[wind,gravity],segments=2,samples_per_segment=2)
+        self.assertEqual([(p.x,p.y) for p in points],[
+            (10.0,20.0),(12.5,20.0),(15.0,20.0),(18.5,20.5)])
+        # x starts at int(10+5)=15, next segment vx=7 with 2xsteps.
+
+    def test_trace_points_skip_null_entries_without_mutating_array(self):
+        from avm2_misc_apis import GameObjectUtils
+        from types import SimpleNamespace as Obj
+        p=Obj(x=0,y=0)
+        points=[None,p]
+        GameObjectUtils.update_trace_points_position(
+            points,2,3,0,4,segments=1,samples_per_segment=2)
+        self.assertIsNone(points[0])
+        self.assertEqual((p.x,p.y),(4,3))
+
 if __name__ == "__main__":
     unittest.main()

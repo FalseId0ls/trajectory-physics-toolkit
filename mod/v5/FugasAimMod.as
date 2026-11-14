@@ -30,6 +30,7 @@ package {
         private static var pending:Object;
         private static var shown:Object;
         private static var selectedTarget:String = "";
+        private static var rngAtRequest:Object;
 
         public static function bootstrap():void {
             if (initialized) return;
@@ -90,6 +91,7 @@ package {
             try {
                 selectedTarget = id;
                 var state:Object = readState();
+                rngAtRequest = captureRngState();
                 var found:Boolean = false;
                 if (state) {
                     for each (var candidate:Object in state.worms) {
@@ -311,6 +313,23 @@ package {
             return capture.y > capture.bottom;
         }
 
+        // The recovered game exposes its seeded RNG as a public singleton.
+        // Read it without calling getRandom(), which would advance the game.
+        // This is an observation, NOT a frozen RNG clone for all future shots.
+        private static function captureRngState():Object {
+            try {
+                var rng:Object = singletons.randomSeed;
+                if (!rng) return null;
+                var seed:Number = Number(rng.seed);
+                var counter:int = int(rng.counter);
+                if (!isFinite(seed)) return null;
+                return {seed:seed, counter:counter};
+            } catch (rngError:Error) {
+                FugasDiagnostics.mark("RNG capture unavailable: " + rngError);
+                return null;
+            }
+        }
+
         private static function send(state:Object):void {
             var snapshot:Object = {};
             for each (var key:String in ["turn", "shooter", "worms", "direction", "current_angle", "angle_step",
@@ -321,6 +340,16 @@ package {
             }
             snapshot.version = 2; snapshot.mode = state.mode;
             snapshot.target_id = selectedTarget; snapshot.id = ++serial;
+            // Save the precise RNG state present at snapshot SEND time.
+            // Gameplay may consume more draws before the actual weapon fires,
+            // so this MUST NOT be used to promise exact impact predictions.
+            snapshot.rng_state = captureRngState();
+            if (rngAtRequest != null) {
+                snapshot.rng_at_request = rngAtRequest;
+                if (snapshot.rng_state != null)
+                    snapshot.rng_counter_drift = int(snapshot.rng_state.counter) -
+                                                 int(rngAtRequest.counter);
+            }
             // Mortar uses a muzzle spawn offset that depends on the angle.
             // Send exact getBarrelPoint(angle) positions, not a guessed offset.
             if (state.weapon == "Mortar") {
@@ -350,7 +379,11 @@ package {
             capture = null;
             socket.writeUnsignedInt(bytes.length); socket.writeBytes(bytes); socket.flush();
             deadline = getTimer() + TIMEOUT;
-            FugasDiagnostics.mark("snapshot " + serial + " sent");
+            FugasDiagnostics.mark("snapshot " + serial + " sent; game RNG " +
+                (snapshot.rng_state == null ? "unavailable" :
+                 ("seed " + snapshot.rng_state.seed + ", counter " +
+                  snapshot.rng_state.counter + ", request drift " +
+                  snapshot.rng_counter_drift)));
             FugasDiagnostics.setStatus("Analyzing " + state.weapon_display + " versus enemy " + selectedTarget + "...");
         }
 

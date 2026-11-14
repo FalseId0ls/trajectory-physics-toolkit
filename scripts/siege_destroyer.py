@@ -1,0 +1,409 @@
+"""Deterministic Siege Destroyer TOTAL-HP-loss scorer.
+
+Original AIR source:
+  Mortar.shoot/onFrame: first power-30 missile now, extra shots with
+  10-frame secure timer and RNG.getBoolean() choosing +/-5 degrees;
+  MortarMissile collision closure (original AVM2 function 29993):
+  inflictDamage; spawn FIVE Shards with aim +/- PI/48 if cleverShards,
+  or +/- PI/4 otherwise. Each Shard uses protected paramSetEx,
+  getNumInRange (whose span is hi-lo+1), spawn offset 10, power 15/5,
+  and explodes on FIRST ground/unit contact.
+
+All scenarios are reproducible. The fixed-seed ensemble is a numerical
+EXPECTATION ESTIMATE, not an exact mathematical expectation or a promise
+that snapshot-seed RNG still equals the actual RNG when the user fires.
+Terrain deformation, worm collision listeners, and event frame order
+are modeled from existing source-based Python code, not validated as
+100% equivalent to the complete AIR runtime.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from concurrent.futures import ProcessPoolExecutor
+import math
+import os
+
+from avm2_ammo_motion import AmmoUnitTracker
+from avm2_generic_motion import MotionBody, MotionHooks, next_state
+from bridge import EPSILON, Impact, Terrain, Worm, aim_candidates, integer, number
+from game_damage import damage_stats
+from game_rng import GameRNG
+from physics_engine_core import source_set_speed_vector, as3_int
+from shards import World, WormState, explode, step_worm
+
+SHELL_POWER = 30
+SHARDS_PER_SHELL = 5
+CLEVER_SHARD_POWER = 15
+NORMAL_SHARD_POWER = 5
+CLEVER_SPREAD = math.pi / 48
+NORMAL_SPREAD = math.pi / 4
+EXTRA_ANGLE = math.pi / 36          # 5 degrees
+EXTRA_FRAME_INTERVAL = 11          # frames.value > 10, then reset to 0
+ENSEMBLE_SIZE = 8
+MAX_FRAMES = 320
+
+@dataclass
+class _Actor:
+    state: WormState
+    width: float
+    height: float
+
+    @property
+    def id(self) -> str:
+        return self.state.ident
+
+    @property
+    def disposed(self) -> bool:
+        return self.state.state in ("dead", "drowned", "lost")
+
+    def contains(self, x: int, y: int) -> bool:
+        return (abs(int(x - self.state.x)) < self.width / 2
+                and abs(int(y - self.state.y)) < self.height / 2)
+
+@dataclass
+class _Ammo:
+    kind: str
+    angle: float
+    body: MotionBody
+    spawned_at: int
+    tracker: AmmoUnitTracker = field(default_factory=AmmoUnitTracker)
+    live: bool = True
+
+class _Stop(Exception):
+    def __init__(self, impact: Impact | None):
+        self.impact = impact
+
+class _Unknown(Exception):
+    pass
+
+def _barrel(angle: float, profile: dict, direction: int) -> tuple[float, float]:
+    """Weapon.getBarrelPoint literal sin/cos transform for off-grid extra shots."""
+    cx, cy = profile["barrel_center"]
+    bx, by = profile["barrel_x"], profile["barrel_y"]
+    return (cx + bx * math.cos(angle) - direction * by * math.sin(angle),
+            cy + bx * math.sin(angle) + direction * by * math.cos(angle))
+
+def _check_profile(snapshot: dict) -> dict:
+    profile = snapshot.get("mortar_upgrade")
+    if not isinstance(profile, dict) or profile.get("valid") is not True:
+        raise ValueError("new SWF Mortar upgrade capture required")
+    if profile.get("barrel_geometry_valid") is not True:
+        raise ValueError("off-grid barrel geometry was not captured")
+    if profile.get("shard_params_valid") is not True:
+        raise ValueError("secondary ammo paramSetEx could not be read")
+    if not isinstance(profile.get("clever_shards"), bool):
+        raise ValueError("cleverShards capture unavailable")
+    integer(profile["extra_missiles"], "Mortar additionalMissile", 0, 12)
+    if not isinstance(profile.get("barrel_center"), list) or len(profile["barrel_center"]) != 2:
+        raise ValueError("invalid Mortar barrel center")
+    for v in (*profile["barrel_center"], profile.get("barrel_x"), profile.get("barrel_y")):
+        number(v, "Mortar barrel parameter", -100000, 100000)
+    for field_name in ("shard_damage", "shard_damage_radius", "shard_explosion_radius"):
+        number(profile[field_name], field_name, 0, 100000)
+    if profile["shard_damage_radius"] <= 0:
+        raise ValueError("shard damage radius must be positive")
+    return profile
+
+def _stats_complete(worms: list[Worm]) -> bool:
+    for worm in worms:
+        s = damage_stats(worm.damage_stats)
+        if s is None:
+            return False
+        if any(s.get(k) is not True for k in
+               ("offensive_buff_capture_valid", "hp_dodge_capture_valid",
+                "physical_block_capture_valid")):
+            return False
+        if (s.get("offensive_buff_active") or s.get("hp_dodge_mode")
+                or s.get("physical_block_buff_active")):
+            # Their state at the moment of each later missile is unknown.
+            return False
+    return True
+
+def _permanent(snapshot: dict, terrain: Terrain) -> Terrain:
+    data = snapshot["terrain"]
+    encoded = data.get("permanent_data")
+    if encoded is None:
+        raise ValueError("permanent terrain bitset is missing")
+    return Terrain.from_snapshot({**data, "data": encoded})
+
+def _seed_variants(snapshot: dict) -> list[GameRNG]:
+    source = GameRNG.from_snapshot(snapshot)
+    # Deterministic stratified starts across the game's finite 233280
+    # LCG states. Index 0 is the exact snapshot-time state.
+    return [source.copy()] + [
+        GameRNG((source.seed + i * 29161) % 233280, source.counter)
+        for i in range(1, ENSEMBLE_SIZE)
+    ]
+
+def _spawn(kind: str, angle: float, origin: tuple[float, float],
+           power: float, tick: int) -> _Ammo:
+    vx, vy = source_set_speed_vector(angle, power)
+    return _Ammo(kind, angle, MotionBody(origin[0], origin[1], vx, vy,
+                                       forces=[(0.0, 1.0)]), tick)
+
+def _step_ammo(ammo: _Ammo, world: World, units: list[_Actor]) -> Impact | None:
+    """Original GenericPhysicModel + AmmoPhysicModel unit tracking.
+
+    Null return means no collision this tick; an uncaptured world region
+    raises _Unknown rather than being treated as empty or damageable.
+    """
+    body = ammo.body
+    live = [u for u in units if not u.disposed]
+    ammo.tracker.prepare(body.x, body.y, body.dx, body.dy, live)
+
+    def bounds(s: MotionBody) -> None:
+        if not world.covered(s.x, s.y, margin=0):
+            raise _Unknown("projectile exited 420px terrain scan")
+        if (s.x < 0 or s.x >= world.width
+                or s.y < -world.height or s.y >= world.height):
+            raise _Unknown("projectile outside captured game world")
+
+    def ground(s: MotionBody, _x: int, _y: int) -> bool:
+        if world.solid(s.x, s.y):
+            raise _Stop(Impact(s.x, s.y, None, s.dx, s.dy))
+        return False
+
+    def collide(s: MotionBody, unit: _Actor | None, _x: int,
+                _y: int, _stop: bool) -> None:
+        if unit is not None:
+            raise _Stop(Impact(s.x, s.y, unit.id, s.dx, s.dy))
+
+    hooks = MotionHooks(
+        check_bounds=bounds, hit_ground=ground,
+        get_hit_objects=lambda s: ammo.tracker.get_hits(s.x, s.y),
+        process_collision=collide)
+    try:
+        next_state(body, hooks, epsilon=EPSILON)
+    except _Stop as stop:
+        ammo.live = False
+        return stop.impact
+    return None
+
+def _clever_shards(impact: Impact, incoming_angle: float, clever: bool,
+                   units: list[_Actor], radius: float,
+                   rng: GameRNG, tick: int) -> list[_Ammo]:
+    """MortarMissile's original first-hit callback: first in-circle unit."""
+    spread = CLEVER_SPREAD if clever else NORMAL_SPREAD
+    if clever:
+        nearby = next((u for u in units if not u.disposed
+                       and math.hypot(u.state.x - impact.x,
+                                      u.state.y - impact.y) <= radius), None)
+        center = (math.atan2(nearby.state.y - impact.y,
+                             nearby.state.x - impact.x)
+                  if nearby is not None else math.pi + incoming_angle)
+    else:
+        center = math.pi + incoming_angle
+    power = CLEVER_SHARD_POWER if clever else NORMAL_SHARD_POWER
+    out = []
+    for _ in range(SHARDS_PER_SHELL):
+        a = rng.get_num_in_range(center - spread, center + spread)
+        sx = as3_int(impact.x + math.cos(a) * 10)
+        sy = as3_int(impact.y + math.sin(a) * 10)
+        out.append(_spawn("shard", a, (float(sx), float(sy)), power, tick))
+    return out
+
+def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
+    terrain = Terrain.from_snapshot(snapshot["terrain"])
+    profile = _check_profile(snapshot)
+    source = [Worm.from_snapshot(u, terrain) for u in snapshot["worms"]]
+    if not _stats_complete(source):
+        raise ValueError("damage stats or dynamic buffs are not fully captured")
+    shooter = next(w for w in source if w.id == str(snapshot["shooter"]["id"]))
+    target_id = str(snapshot["target_id"])
+    if not any(w.id == target_id and w.enemy for w in source):
+        raise ValueError("target not found")
+    target_initial = next(w.hp for w in source if w.id == target_id)
+    states = [WormState.from_worm(u) for u in source]
+    units = [_Actor(s, u.width, u.height) for s, u in zip(states, source)]
+    world = World(terrain, _permanent(snapshot, terrain))
+    origins = snapshot["launch_origins"]
+    origin = origins.get(str(taps))
+    if not isinstance(origin, list) or len(origin) != 2:
+        raise ValueError("missing exact barrel point for chosen angle")
+    direction = int(snapshot["direction"])
+    main = _spawn("shell", angle, tuple(origin), SHELL_POWER, -1)
+    ammo = [main]
+    active_angle = angle
+    extra_count = int(profile["extra_missiles"])
+    shots_fired = 1
+    frames_since_extra = 0
+    main_damage = float(snapshot["damage"])
+    main_radius = float(snapshot["damage_radius"])
+    main_crater = max(0, int(snapshot["explosion_radius"]) - 1)
+    shard_damage = float(profile["shard_damage"])
+    shard_radius = float(profile["shard_damage_radius"])
+    shard_crater = max(0, int(profile["shard_explosion_radius"]) - 1)
+    details = {"damage_events": [], "explosions": [], "include_frames": False}
+    for tick in range(MAX_FRAMES):
+        # Original registry orders existing worms before spawned ammo.
+        for unit_state in states:
+            step_worm(world, unit_state, float(snapshot["gravity"]), None, tick)
+            if unit_state.state == "lost":
+                raise _Unknown("worm moved outside modeled terrain")
+        # Newly created ammunition begins stepping on the NEXT tick.
+        for projectile in tuple(ammo):
+            if not projectile.live or projectile.spawned_at >= tick:
+                continue
+            impact = _step_ammo(projectile, world, units)
+            if impact is None:
+                continue
+            if projectile.kind == "shell":
+                # MortarMissile: main damage FIRST, then spawn 5 shards.
+                explode(world, impact.x, impact.y, main_crater,
+                        main_damage, main_radius, states, [],
+                        victim=impact.victim, trace_out=details,
+                        frame_tick=tick, attacker_stats=shooter.damage_stats)
+                ammo.extend(_clever_shards(impact, projectile.angle,
+                            bool(profile["clever_shards"]), units,
+                            main_radius, rng, tick))
+            else:
+                # Shard.onCollision invokes inherited explode exactly once.
+                explode(world, impact.x, impact.y, shard_crater,
+                        shard_damage, shard_radius, states, [],
+                        victim=impact.victim, trace_out=details,
+                        frame_tick=tick, attacker_stats=shooter.damage_stats)
+        # Mortar.onFrame: frames.value++ and if >10 fire another missile,
+        # advancing RNG with getBoolean BEFORE creating the extra.
+        if shots_fired <= extra_count:
+            frames_since_extra += 1
+            if frames_since_extra > 10:
+                active_angle += (1 if rng.get_boolean() else -1) * EXTRA_ANGLE
+                p = _barrel(active_angle, profile, direction)
+                if not world.covered(int(p[0]), int(p[1])):
+                    raise _Unknown("extra Mortar barrel outside captured ROI")
+                ammo.append(_spawn("shell", active_angle, p, SHELL_POWER, tick))
+                shots_fired += 1
+                frames_since_extra = 0
+        if (shots_fired > extra_count and all(not p.live for p in ammo)
+                and all(s.state != "falling" for s in states)):
+            break
+    else:
+        raise _Unknown("full attack did not settle inside MAX_FRAMES")
+    target = next(s for s in states if s.ident == target_id)
+    if target.state == "lost":
+        raise _Unknown("target left sampled terrain")
+    events = [e for e in details["damage_events"] if e["worm"] == target_id]
+    if any(not e["stats_verified"] for e in details["damage_events"]):
+        raise _Unknown("damage event includes uncaptured buffs")
+    return {
+        "hp_loss": max(0.0, min(target_initial, target_initial - target.hp)),
+        "main_hp_loss": sum(e["hp_loss"] for e in events if e["frame"] in
+                            {ex["frame"] for ex in details["explosions"]
+                             if ex["damage"] == main_damage
+                             and ex["damage_radius"] == main_radius}),
+        "events": len(events),
+        "shells": sum(p.kind == "shell" for p in ammo),
+        "shards": sum(p.kind == "shard" for p in ammo),
+        "final_hp": target.hp,
+        "target_state": target.state,
+        "explosions": len(details["explosions"]),
+        "rng_after": rng.state(),
+    }
+
+def _evaluate(args: tuple[dict, float, int]) -> dict:
+    snapshot, angle, taps = args
+    runs = []
+    incomplete = []
+    for rng in _seed_variants(snapshot):
+        try:
+            runs.append(_shot(snapshot, angle, taps, rng))
+        except _Unknown as exc:
+            incomplete.append(str(exc))
+    if incomplete or len(runs) != ENSEMBLE_SIZE:
+        return {"taps": taps, "angle": angle, "complete": False,
+                "limitation": incomplete[0] if incomplete else "unknown"}
+    losses = [r["hp_loss"] for r in runs]
+    return {
+        "taps": taps, "angle": angle, "complete": True,
+        "mean_damage": sum(losses) / len(losses),
+        "minimum_damage": min(losses), "maximum_damage": max(losses),
+        "snapshot_seed_damage": losses[0],
+        "expected_shots": runs[0]["shells"],
+        "expected_shards": runs[0]["shards"],
+        "scenarios": len(runs)
+    }
+
+def maximize_mortar_damage(snapshot: dict) -> dict:
+    """Exhaustive LEGAL tap angles, seeded deterministic multi-hit scoring.
+
+    A failed or unknown scenario disqualifies that angle, rather than
+    pretending a projectile outside the ROI caused zero damage.
+    """
+    base = {"version": 2, "id": snapshot.get("id"),
+            "target": str(snapshot.get("target_id")),
+            "physics_verified": False, "fire_time_rng_verified": False,
+            "model_deterministic": True, "power": SHELL_POWER, "charge": 0}
+    if snapshot.get("weapon") != "Mortar":
+        raise ValueError("requires Mortar")
+    try:
+        profile = _check_profile(snapshot)
+        _seed_variants(snapshot)
+        terrain = Terrain.from_snapshot(snapshot["terrain"])
+        units = [Worm.from_snapshot(u, terrain) for u in snapshot["worms"]]
+        if not _stats_complete(units):
+            raise ValueError("unit damage stats or dynamic buffs not captured")
+        target = next(w for w in units if w.id == base["target"] and w.enemy)
+        if target.hp <= 0:
+            raise ValueError("target already dead")
+        current = number(snapshot["current_angle"], "angle", -math.pi / 2, 3*math.pi/2)
+        direction = integer(snapshot["direction"], "direction", -1, 1)
+        if direction not in (-1, 1):
+            raise ValueError("invalid shooter direction")
+        step = number(snapshot["angle_step"], "angle_step", .001, 1)
+        candidates = aim_candidates(current, direction, step)
+        origins = snapshot.get("launch_origins")
+        if not isinstance(origins, dict):
+            raise ValueError("per-angle barrel points not captured")
+        _permanent(snapshot, terrain)
+    except (KeyError, ValueError, StopIteration, TypeError) as exc:
+        return {**base, "status": "incomplete",
+                "message": "Siege Destroyer total-damage model unavailable: "+str(exc)}
+    jobs = [(snapshot, angle, int(round((angle-current)/(direction*step))))
+            for angle in candidates]
+    workers = max(1, min(8, int(os.environ.get("WORMIX_DETERMINISTIC_WORKERS", "1"))))
+    if workers > 1 and len(jobs) > 3:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(_evaluate, jobs))
+    else:
+        results = [_evaluate(job) for job in jobs]
+    complete = [r for r in results if r["complete"]]
+    if not complete:
+        return {**base, "status": "incomplete",
+                "angles_checked": len(jobs),
+                "message": "No fully covered Siege Destroyer trajectory. "
+                           "Expand the captured terrain or correct missing ammo data."}
+    chosen = max(complete, key=lambda r: (
+        round(r["mean_damage"], 6), r["minimum_damage"], -abs(r["taps"]),
+        -r["taps"]))
+    taps = chosen["taps"]
+    incomplete_count = len(jobs) - len(complete)
+    # All possible aim angles must be covered before global optimality
+    # is claimed. Deterministic search can still return one best-known
+    # recommendation with incomplete search marked explicitly.
+    result = {**base, "status": "predicted" if incomplete_count == 0 else "incomplete",
+              "angle": chosen["angle"], "angle_degrees": math.degrees(chosen["angle"]),
+              "taps_up": max(0, -taps), "taps_down": max(0, taps),
+              "expected_damage": round(chosen["mean_damage"], 3),
+              "minimum_modeled_damage": round(chosen["minimum_damage"], 3),
+              "maximum_modeled_damage": round(chosen["maximum_damage"], 3),
+              "snapshot_seed_damage": round(chosen["snapshot_seed_damage"], 3),
+              "total_damage_scenarios": ENSEMBLE_SIZE,
+              "additional_missiles": profile["extra_missiles"],
+              "clever_shards": profile["clever_shards"],
+              "angles_checked": len(jobs),
+              "angles_fully_modeled": len(complete),
+              "complete_angle_search": incomplete_count == 0,
+              "simulation_mode": "deterministic_siege_multihit_ensemble",
+              "limitations": ("Reproducible fixed-seed scenario mean, NOT an exact "
+                              "probability expectation or verified AIR engine replay. "
+                              "Original game may advance RNG before firing."),
+              "message": ("Siege Destroyer modeled TOTAL HP damage %.1f "
+                          "(range %.0f–%.0f across %d reproducible RNG scenarios; "
+                          "captured-seed run %.0f). %s" %
+                          (chosen["mean_damage"], chosen["minimum_damage"],
+                           chosen["maximum_damage"], ENSEMBLE_SIZE,
+                           chosen["snapshot_seed_damage"],
+                           "All legal angles modeled."
+                           if incomplete_count == 0 else
+                           str(incomplete_count)+" legal angles left unverified."))}
+    return result

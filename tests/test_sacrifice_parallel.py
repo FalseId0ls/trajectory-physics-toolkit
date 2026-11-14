@@ -66,6 +66,25 @@ class SacrificeShotTests(unittest.TestCase):
         self.assertEqual(probability, 0)
 
 
+class CachedTerrainTests(unittest.TestCase):
+    def test_repeated_trials_reuse_decode_but_cannot_share_carvings(self):
+        data = terrain(80, 80, lambda x, y: y >= 30)
+        solid = Terrain.from_snapshot(data)
+        empty = Terrain.from_snapshot(terrain(80, 80, lambda x, y: False))
+        shards.World._decode_rows.cache_clear()
+        world_a = shards.World(solid, empty)
+        world_b = shards.World(solid, empty)
+        self.assertGreater(shards.World._decode_rows.cache_info().hits, 0)
+        self.assertIsNot(world_a.rows, world_b.rows)
+        self.assertTrue(world_a.solid(40, 40))
+        self.assertTrue(world_b.solid(40, 40))
+        world_a.carve(40, 40, 15)
+        self.assertFalse(world_a.solid(40, 40))
+        self.assertTrue(world_b.solid(40, 40))
+        world_c = shards.World(solid, empty)
+        self.assertTrue(world_c.solid(40, 40))
+
+
 class BatchTests(unittest.TestCase):
     def test_all_five_impacts_processed_in_parallel_batches(self):
         surface = Terrain.from_snapshot(terrain(512, 240, lambda x, y: False))

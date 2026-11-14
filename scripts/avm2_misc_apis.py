@@ -130,6 +130,46 @@ class RopeAPI:
         joint = self.joints[self.last_joint]
         return math.atan2(self.y - joint.y, self.x - joint.x)
 
+    def is_between(self, candidate: float, start: float,
+                   end: float, tolerance: float) -> bool:
+        """RopePhysicModel.isBetween from original AVM2 bytecode.
+
+        When the interval is smaller than tolerance the source uses a
+        2*tolerance distance check. Otherwise it samples from min(start,
+        end) toward max using exactly tolerance-sized increments and
+        normalizeAngle on both values, returning on the first hit.
+        """
+        if not math.isfinite(tolerance) or tolerance <= 0:
+            raise ValueError("positive source angular tolerance required")
+        if abs(end - start) < tolerance:
+            return abs(candidate - end) < 2 * tolerance
+        lo, hi = min(start, end), max(start, end)
+        at = lo
+        while at < hi:
+            if abs(self.normalize_angle(at) -
+                   self.normalize_angle(candidate)) < tolerance:
+                return True
+            at += tolerance
+        return False
+
+    def test_joint(self, joint: Joint, dx: float, dy: float,
+                   scene_hit_test: Callable[[float, float], bool]) -> bool:
+        """RopePhysicModel.testJoint: checks line samples before stepping.
+
+        Source begins at the joint's exact float position, walks int(max
+        (abs(joint.x-self.x), abs(joint.y-self.y))) samples with the
+        rope physicParams current speed dx/dy (NOT normalized to the
+        distance), and returns True on the first solid point.
+        """
+        count = as3_int(max(abs(joint.x - self.x), abs(joint.y - self.y)))
+        px, py = float(joint.x), float(joint.y)
+        for _ in range(max(0, count)):
+            if scene_hit_test(px, py):
+                return True
+            px += dx
+            py += dy
+        return False
+
     def get_joints(self) -> list[Joint]:
         # Return ORIGINAL array object, not a copy.
         return self.joints

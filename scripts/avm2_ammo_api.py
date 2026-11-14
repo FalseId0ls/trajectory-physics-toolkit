@@ -59,6 +59,27 @@ class AmmoPhysicModelAPI(GenericPhysicModelAPI):
         # AS3 Vector.indexOf checks GameObject identity, not a database ID.
         return any(existing is obj for existing in self.ignored_units)
 
+    def check_hit_object(self, obj: Any, hit_list: list[Any]) -> bool:
+        # Original ArrayUtil callback ALWAYS returns false. When a new,
+        # non-self model collides, it adds the object to BOTH outputs.
+        # Equality in Vector.indexOf is reference identity for GameObject.
+        if (not self.is_object_ignored(obj)
+                and getattr(obj, "physic_model", None) is not self):
+            if self._hit_test_object is None:
+                raise RuntimeError("AIR hitTestObject callback missing")
+            if self._hit_test_object(obj):
+                hit_list.append(obj)
+                self.ignored_units.append(obj)
+        return False
+
+    def init_ignored(self, all_units: list[Any]) -> None:
+        # Calls ArrayUtil._-fD(allUnits, checkAndAddToIgnored)
+        # only when ignoreEnemiesOnSpawn is true. The flags themselves
+        # are set by AmmoPhysicModel.nextState (still partial).
+        if self.ignore_enemies_on_spawn:
+            for unit in all_units:
+                self.check_and_add_to_ignored(unit)
+
     def clear(self) -> None:
         # AmmoPhysicModel.clear() overrides Generic.clear(): both vectors
         # become null (not empty vectors).

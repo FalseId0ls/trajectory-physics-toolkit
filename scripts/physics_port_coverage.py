@@ -77,16 +77,18 @@ SOURCE_PORTED = {
     "GameObjectUtils.pcode": keys(
         "constructor:GameObjectUtils "
         "method:updateTracePointsPosition "
-        "method:spliceDisposedObjects method:spliceDisposedUnits"),
+        "method:spliceDisposedObjects method:spliceDisposedUnits "
+        "method:updateTracePointsPosition"),
     "HitTest.pcode": keys(
         "constructor:HitTest method:unit method:point "
         "method:castRayVec method:castRay "
         "method:gameObject method:gobjUpDown method:gobjLeftRight "
         "method:circle"),
     "model/RopePhysicModel.pcode": keys(
-        "method:normalizeAngle method:clear method:setLength "
+        "constructor:RopePhysicModel method:work method:renderRope "
         "method:reset method:totalLength getter:angle method:getJoints "
-        "method:isBetween method:testJoint"),
+        "method:isBetween method:testJoint method:normalizeAngle "
+        "method:clear method:setLength"),
     "model/GrenadePhysicModel.pcode": keys(
         "constructor:GrenadePhysicModel "
         "method:hitTestGround method:processCollision "
@@ -98,13 +100,14 @@ SOURCE_PORTED = {
     "model/AnimalPhysicModel.pcode": keys(
         "constructor:AnimalPhysicModel method:hitTestGround "
         "method:nextState method:tryCrawlDown "
-        "method:tryWallCrawl method:nextCrawlPos"),
+        "method:tryWallCrawl method:nextCrawlPos method:processCollision"),
     "model/UnitPhysicModel.pcode": keys(
         "constructor:UnitPhysicModel method:stopUnit "
         "method:processUnit method:nextRollPos method:processCollision"),
     "model/CatPhysicModel.pcode": keys(
         "constructor:CatPhysicModel method:stopUnit "
-        "method:hitTestGround method:nearestGroundPoint"),
+        "method:hitTestGround method:nearestGroundPoint "
+        "method:nextCrawlPos method:nextCrawlStep method:processCollision"),
 }
 
 # Do not count control-flow or reconstructed-callback work as fully ported.

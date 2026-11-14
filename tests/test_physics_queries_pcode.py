@@ -100,7 +100,8 @@ class PhysicsQueryTests(unittest.TestCase):
         # Swept unit zone [83..117] (with y [82..118]); edge 125 is
         # less than right+halfwidth=134, so include.
         self.assertEqual([o.id for o in t.candidates], ["edge"])
-        self.assertEqual(t.get_hits(112, 100), ["dummy"] if False else [])
+        self.assertEqual(t.get_hits(112, 100), [partly])
+        self.assertEqual(t.get_hits(112, 100), [])  # ignored until exit
 
 
 if __name__ == "__main__":

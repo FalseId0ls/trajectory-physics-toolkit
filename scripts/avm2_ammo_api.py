@@ -80,6 +80,63 @@ class AmmoPhysicModelAPI(GenericPhysicModelAPI):
             for unit in all_units:
                 self.check_and_add_to_ignored(unit)
 
+    def get_hit_objects(self, hit_list: list) -> None:
+        # ArrayUtil._-fD iterates the cached broadphase vector.
+        # checkHitObject is the game's identity-aware callback.
+        for obj in self.collision_pretenders:
+            self.check_hit_object(obj, hit_list)
+
+    def set_collision_pretenders(self, objects_by_type) -> None:
+        # Original AmmoPhysicModel.setCollisionPretenders clears the
+        # EXISTING Vector then makes three scoped cache queries.
+        from avm2_physics_queries import get_game_objects_in_zone
+        from physics_engine_core import as3_int
+        self.collision_pretenders.clear()
+        mask = self.phys_params.collides_with
+        if mask in (16, 65552):  # COLLIDES_WITH_NOTHING/GROUND
+            return
+        end_x = as3_int(self.x + self.speed_x)
+        end_y = as3_int(self.y + self.speed_y)
+        left, right = sorted((self.x, end_x))
+        top, bottom = sorted((self.y, end_y))
+        candidates = []
+        if self.phys_params.collides_with_unit:
+            candidates += get_game_objects_in_zone(
+                left - 17, top - 18, right + 17, bottom + 18,
+                objects_by_type(1))  # CollideType.UNIT
+        if self.phys_params.collides_with_ammo:
+            candidates += get_game_objects_in_zone(
+                left, top, right, bottom, objects_by_type(2))
+        candidates += get_game_objects_in_zone(
+            left, top, right, bottom, objects_by_type(3))
+        self.collision_pretenders = candidates
+
+    def next_state(self, get_units, objects_by_type, generic_next_state) -> None:
+        # Original call order: initialize ignored units exactly once,
+        # purge exited ignored objects backwards, set candidates,
+        # then GenericPhysicModel.nextState.
+        if not self.ignored_initialized:
+            self.init_ignored(get_units())
+            self.ignored_initialized = True
+        for i in range(len(self.ignored_units) - 1, -1, -1):
+            if not self._hit_test_object(self.ignored_units[i]):
+                self.ignored_units.pop(i)
+        self.set_collision_pretenders(objects_by_type)
+        generic_next_state()
+
+    def process_collision(self, other, old_x: int,
+                          old_y: int, event) -> None:
+        # AmmoPhysicModel.processCollision doesn't inspect other:
+        # restoring the previous coordinates and optional stop are
+        # conditional only on ignoresTerrain and stopObject.
+        if not self.phys_params.ignores_terrain:
+            self.x = old_x
+            self.y = old_y
+            stop_object = (event.get("stopObject", False)
+                           if isinstance(event, dict) else event.stopObject)
+            if self.stop_on_collision_process and stop_object:
+                self.stop()
+
     def clear(self) -> None:
         # AmmoPhysicModel.clear() overrides Generic.clear(): both vectors
         # become null (not empty vectors).

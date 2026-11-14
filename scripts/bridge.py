@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import json
 import logging
 import math
+import os
 from pathlib import Path
 import time
 import socket
@@ -342,9 +343,25 @@ def main() -> None:
                         metavar="DIRECTORY", help="save each incoming snapshot to JSON")
     parser.add_argument("--print-snapshots", action="store_true",
                         help="print complete snapshot JSON to terminal")
+    parser.add_argument("--workers", type=int,
+                        default=min(8, max(1, (os.cpu_count() or 2) - 2)),
+                        help="parallel CPU processes for shard-impact batches (default: auto)")
+    parser.add_argument("--shard-samples", type=int, default=48,
+                        help="random shard outcomes per impact, no early stopping (default: 48)")
+    parser.add_argument("--max-shard-impacts", type=int, default=0,
+                        help="limit shard impact candidates; 0 searches all (default: 0)")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("port must be 1..65535")
+    if not 1 <= args.workers <= 16:
+        parser.error("workers must be 1..16")
+    if not 1 <= args.shard_samples <= 1024:
+        parser.error("shard-samples must be 1..1024")
+    if args.max_shard_impacts < 0:
+        parser.error("max-shard-impacts must be zero (all) or positive")
+    os.environ["WORMIX_WORKERS"] = str(args.workers)
+    os.environ["WORMIX_SHARD_SAMPLES"] = str(args.shard_samples)
+    os.environ["WORMIX_SHARD_IMPACTS"] = str(args.max_shard_impacts)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     snapshot_dir = Path(args.dump_snapshots).resolve() if args.dump_snapshots else None
     if snapshot_dir is not None:
@@ -354,6 +371,8 @@ def main() -> None:
         server.print_snapshots = args.print_snapshots
         if snapshot_dir is not None:
             LOG.info("snapshot capture enabled: %s", snapshot_dir)
+        LOG.info("shard worker processes=%d, samples/impact=%d, candidate limit=%s",
+                 args.workers, args.shard_samples, args.max_shard_impacts or "ALL")
         LOG.info("listening on 127.0.0.1:%d; use adb reverse tcp:%d tcp:%d", args.port, args.port, args.port)
         try:
             server.serve_forever()

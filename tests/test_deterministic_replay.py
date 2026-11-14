@@ -116,7 +116,7 @@ class DeterministicReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "moving worms"):
             ReplayPlan.from_snapshot(payload)
 
-    def test_invalid_aim_profile_or_off-grid_angle_does_not_simulate(self):
+    def test_invalid_aim_profile_or_off_grid_angle_does_not_simulate(self):
         plan = ReplayPlan.from_snapshot(seeded_snapshot())
         with self.assertRaisesRegex(ValueError, "aim controls"):
             plan.replay(0.0003, 20, 45)

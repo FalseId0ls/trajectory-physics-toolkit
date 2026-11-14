@@ -28,6 +28,43 @@ class UnitEngineAPI(AnimalEngineAPI):
         self.has_unit_collision = False
         self._play_hard_land = play_hard_land or (lambda: None)
 
+    def next_roll_pos(self, desired_x: int, process_collisions,
+                      try_wall_crawl) -> bool:
+        """Source UnitPhysicModel.nextRollPos with explicit dependencies.
+
+        First process unit-unit collisions; an observed contact blocks
+        rolling. Next test the directional wall. Try climbing with
+        tryWallCrawl(up=False), then up=True, and apply the game's
+        int(rolling * 0.9) or int(rolling * 0.5). With no wall, attempt
+        tryCrawlDown; on failure transfer rolling/2 into PhysParams.dx,
+        clear rolling, destabilize and advance X. The base game's
+        Physics.processEachUnitCollidingUnits and Animal.tryWallCrawl
+        are supplied as callbacks until their implementations are
+        ported, not guessed.
+        """
+        if process_collisions is None or try_wall_crawl is None:
+            raise RuntimeError("real unit collision and wall-crawl callbacks required")
+        self.has_unit_collision = False
+        process_collisions(self)
+        if self.has_unit_collision:
+            return False
+        left = self.rolling < 0
+        if self.hit.gobj_left_right(
+                desired_x, self.y, self.half_height, False, left):
+            if (try_wall_crawl(desired_x, self.y, False, left)
+                    or try_wall_crawl(desired_x, self.y, True, left)):
+                self.rolling = as3_int(self.rolling * 0.9)
+                return True
+            self.rolling = as3_int(self.rolling * 0.5)
+            return False
+        if self.try_crawl_down(desired_x, self.y):
+            return True
+        self.phys_params.dx = self.rolling / 2.0
+        self.rolling = 0
+        self.stable = False
+        self.x = desired_x
+        return False
+
     def process_unit(self, other, active_unit=None) -> bool:
         """UnitPhysicModel.processUnit from original AVM2.
 

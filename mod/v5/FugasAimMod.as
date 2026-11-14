@@ -218,6 +218,73 @@ package {
             return s;
         }
 
+        /** Mortar/MortarMissile source inputs for full Siege Destroyer scoring.
+         * Missing protected secondary paramSetEx must NEVER be guessed.
+         */
+        private static function describeMortarUpgrade(weapon:Object, unit:Object,
+                                                     primary:Object):Object {
+            var result:Object = {valid:false, clever_shards:false,
+                                 extra_missiles:0, shard_params_valid:false,
+                                 barrel_geometry_valid:false};
+            try {
+                result.clever_shards = Boolean(weapon.getProperty("cleverShards"));
+                var extra:Number = Number(weapon.getProperty("additionalMissile"));
+                if (!isFinite(extra) || extra < 0 || extra > 12 || extra != int(extra))
+                    throw new Error("invalid additionalMissile");
+                result.extra_missiles = int(extra);
+                // Source Weapon.getBarrelPoint(angle): owner + clip +
+                // (barrelX*cos - direction*barrelY*sin,
+                //  barrelX*sin + direction*barrelY*cos).
+                // Reconstruct geometry from exact game calls, so even
+                // off-tap-grid ±5-degree extra shots use correct origins.
+                var p0:Point = weapon.getBarrelPoint(0, new Point());
+                var p180:Point = weapon.getBarrelPoint(Math.PI, new Point());
+                var p90:Point = weapon.getBarrelPoint(Math.PI / 2, new Point());
+                var cx:Number = (p0.x + p180.x) / 2;
+                var cy:Number = (p0.y + p180.y) / 2;
+                var bx:Number = (p0.x - p180.x) / 2;
+                var by:Number = (p0.y - p180.y) / (2 * int(unit.direction));
+                // A right-angle probe verifies the recovered transform
+                // against the real game's own getBarrelPoint implementation.
+                if (Math.abs(p90.x - (cx - unit.direction * by)) > 0.001 ||
+                    Math.abs(p90.y - (cy + bx)) > 0.001)
+                    throw new Error("unrecognized Mortar barrel transform");
+                result.barrel_center = [cx, cy];
+                result.barrel_x = bx;
+                result.barrel_y = by;
+                result.barrel_geometry_valid = true;
+                result.valid = true;
+            } catch (e:Error) { result.error = String(e); }
+            try {
+                // Weapon.paramSetEx is a PROTECTED trait, not the
+                // primary-ammo public getter. Look it up with the exact
+                // namespace encoded in the original AVM2 trait.
+                var ns:Namespace = new Namespace(
+                    "ru.pragmatix.wormix.weapons:Weapon");
+                var secondary:Object = weapon[
+                    new QName(ns, "paramSetEx")];
+                if (secondary == null) {
+                    // No fallback to main ammo: Shard explicitly receives
+                    // paramSetEx, so primary damage could overestimate hits.
+                    result.secondary_error = "paramSetEx unavailable";
+                } else {
+                    result.shard_damage = Number(secondary.damage.value);
+                    result.shard_damage_radius = Number(secondary.damageRadius.value);
+                    result.shard_explosion_radius = Number(secondary.explosionRadius.value);
+                    result.shard_params_valid =
+                        isFinite(result.shard_damage) &&
+                        isFinite(result.shard_damage_radius) &&
+                        isFinite(result.shard_explosion_radius) &&
+                        result.shard_damage >= 0 &&
+                        result.shard_damage_radius > 0 &&
+                        result.shard_explosion_radius >= 0;
+                }
+            } catch (e1:Error) { result.secondary_error = String(e1); }
+            // Without clever shards there is no secondary-ammo dependency.
+            if (!result.clever_shards) result.shard_params_valid = true;
+            return result;
+        }
+
         private static function describeUnit(unit:Object, enemy:Boolean):Object {
             var result:Object = {
                 id:String(unit.getId()), x:Number(unit.x), y:Number(unit.y),
@@ -306,6 +373,8 @@ package {
                 shot_profiles:profiles, charge:int(profiles[0].charge), power:Number(profiles[0].power),
                 damage:Number(ammo.damage.value), damage_radius:Number(ammo.damageRadius.value),
                 explosion_radius:Number(ammo.explosionRadius.value)};
+            if (weaponName == "Mortar")
+                state.mortar_upgrade = describeMortarUpgrade(weapon, unit, ammo);
             if (state.width <= 0 || state.height <= 0 || Number(state.width) * state.height > LIMIT ||
                 !isFinite(state.current_angle) || !isFinite(state.angle_step) || state.angle_step <= 0 ||
                 (state.direction != 1 && state.direction != -1) ||
@@ -335,7 +404,8 @@ package {
                 state.weapon_display, state.mode,
                 state.shot_profiles, selectedTarget, state.angle_step,
                 state.wind_power, state.gravity, state.wind_ax, state.damage,
-                state.damage_radius, state.explosion_radius]);
+                state.damage_radius, state.explosion_radius,
+                state.mortar_upgrade]);
             return state;
         }
 
@@ -427,6 +497,8 @@ package {
                 snapshot[key] = state[key];
             }
             snapshot.version = 2; snapshot.mode = state.mode;
+            if (state.weapon == "Mortar")
+                snapshot.mortar_upgrade = state.mortar_upgrade;
             snapshot.target_id = selectedTarget; snapshot.id = ++serial;
             // Save the precise RNG state present at snapshot SEND time.
             // Gameplay may consume more draws before the actual weapon fires,

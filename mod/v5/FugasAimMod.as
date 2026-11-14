@@ -31,6 +31,7 @@ package {
         private static var shown:Object;
         private static var selectedTarget:String = "";
         private static var rngAtRequest:Object;
+        private static var traceSocket:Socket;
 
         public static function bootstrap():void {
             if (initialized) return;
@@ -440,7 +441,11 @@ package {
                     // provide modeled aiming instructions. Never present
                     // captured-send-time RNG as verified fire-time RNG.
                     shown = {state:state, result:result, rng_state:pending.rng_state,
-                             mismatchFrames:0};
+                             mismatchFrames:0, shotTrace:{
+                                 startMs:getTimer(), samples:[], triggerMs:-1,
+                                 reason:"", sawCrosshair:false, unstableFrames:0,
+                                 sent:false
+                             }};
                     FugasDiagnostics.mark(result.status + " " + pending.state.weapon +
                         " shot: target " + result.target);
                     var firstTaps:int = int(Math.round((Number(result.angle) - state.current_angle) /
@@ -490,9 +495,148 @@ package {
             return output;
         }
 
+        /**
+         * Observe a real shot without consuming its RNG or mutating the
+         * game world. The first detected event is only FRAME-RESOLUTION,
+         * not an atomic hook into the weapon's fire method. This trace
+         * is diagnostic evidence; it cannot certify exact fire-time RNG.
+         */
+        private static function observeShotFrame():Boolean {
+            if (!shown || !shown.shotTrace) return false;
+            var trace:Object = shown.shotTrace;
+            if (trace.sent) return true;
+            var elapsed:int = getTimer() - int(trace.startMs);
+            if (elapsed > 30000 && int(trace.triggerMs) < 0) {
+                shown.shotTrace = null;
+                FugasDiagnostics.mark("No firing transition detected within 30s.");
+                return false;
+            }
+            var sample:Object = {elapsed_ms:elapsed, rng:captureRngState(),
+                                 units:[], crosshair_active:null, angle:null,
+                                 shooter_stable:null};
+            try {
+                var active:Object = shown.state.unit;
+                sample.shooter_stable = Boolean(active.stable);
+                var crosshair:Object = active.weapon.getCurrentCrosshair();
+                if (crosshair) {
+                    sample.crosshair_active = Boolean(crosshair.isActive());
+                    sample.angle = Number(crosshair.getAngle());
+                }
+            } catch (ignoredAim:Error) { }
+            try {
+                var master:Object = singletons["_-t"].gameMaster;
+                for each (var observed:Object in master.getAllUnits()) {
+                    if (!observed || observed.disposed) continue;
+                    sample.units.push({
+                        id:String(observed.getId()), x:Number(observed.x),
+                        y:Number(observed.y), hp:Number(observed.hp),
+                        speed_x:Number(observed.speedX),
+                        speed_y:Number(observed.speedY)
+                    });
+                }
+            } catch (ignoredUnits:Error) { }
+            trace.samples.push(sample);
+            if (trace.samples.length > 260) trace.samples.shift();
+
+            if (sample.crosshair_active === true)
+                trace.sawCrosshair = true;
+            if (trace.triggerMs < 0) {
+                if (trace.sawCrosshair && sample.crosshair_active === false) {
+                    trace.triggerMs = elapsed;
+                    trace.reason = "crosshair_deactivated";
+                } else if (sample.shooter_stable === false) {
+                    trace.unstableFrames = int(trace.unstableFrames) + 1;
+                    if (int(trace.unstableFrames) >= 4) {
+                        trace.triggerMs = elapsed;
+                        trace.reason = "shooter_unstable_4_frames";
+                    }
+                } else {
+                    trace.unstableFrames = 0;
+                }
+                if (int(trace.triggerMs) >= 0) {
+                    FugasDiagnostics.mark("Real shot transition observed: " +
+                                          trace.reason + ", RNG is frame-sampled.");
+                    FugasDiagnostics.clearPaths();
+                    FugasDiagnostics.setStatus(
+                        "Shot observed: recording REAL RNG and worm positions. " +
+                        "Earlier prediction is not validated.");
+                }
+            }
+            if (int(trace.triggerMs) >= 0 && elapsed - int(trace.triggerMs) >= 1800) {
+                trace.sent = true;
+                sendShotTrace(shown, trace);
+                shown = null;
+                FugasDiagnostics.clearPaths();
+                FugasDiagnostics.setStatus(
+                    "Shot observation complete. Check bridge snapshots/shot-trace-*.json " +
+                    "for RNG drift and actual HP/fall. Result was NOT guaranteed.");
+                return true;
+            }
+            return int(trace.triggerMs) >= 0;
+        }
+
+        /** Separate local socket: never use the analysis socket after reply. */
+        private static function sendShotTrace(previous:Object, trace:Object):void {
+            try {
+                var payload:Object = {
+                    version:2, type:"shot_trace", snapshot_id:previous.result.id,
+                    weapon:previous.state.weapon,
+                    target_id:previous.result.target,
+                    predicted_status:previous.result.status,
+                    predicted_angle:previous.result.angle,
+                    predicted_impact:previous.result.impact,
+                    predicted_charge:previous.result.charge,
+                    rng_at_snapshot:previous.rng_state,
+                    event_reason:trace.reason,
+                    fire_time_rng_verified:false,
+                    samples:trace.samples
+                };
+                var frame:ByteArray = new ByteArray();
+                frame.writeUTFBytes(JSON.stringify(payload));
+                if (frame.length > 256 * 1024) {
+                    FugasDiagnostics.mark("Shot trace too large to send.");
+                    return;
+                }
+                if (traceSocket) {
+                    try { traceSocket.close(); } catch (ignoredSocket:Error) { }
+                }
+                traceSocket = new Socket();
+                traceSocket.endian = Endian.BIG_ENDIAN;
+                traceSocket.addEventListener(Event.CONNECT, function(event:Event):void {
+                    try {
+                        traceSocket.writeUnsignedInt(frame.length);
+                        traceSocket.writeBytes(frame);
+                        traceSocket.flush();
+                    } catch (sendError:Error) {
+                        FugasDiagnostics.mark("Shot trace send failed: " + sendError);
+                    }
+                });
+                traceSocket.addEventListener(ProgressEvent.SOCKET_DATA,
+                    function(event:ProgressEvent):void {
+                        try { traceSocket.close(); } catch (ignoredReply:Error) { }
+                        traceSocket = null;
+                        FugasDiagnostics.mark("Shot trace saved by bridge.");
+                    });
+                traceSocket.addEventListener(IOErrorEvent.IO_ERROR,
+                    function(event:IOErrorEvent):void {
+                        FugasDiagnostics.mark("Shot trace socket error: " + event.text);
+                    });
+                traceSocket.addEventListener(SecurityErrorEvent.SECURITY_ERROR,
+                    function(event:SecurityErrorEvent):void {
+                        FugasDiagnostics.mark("Shot trace permission error: " + event.text);
+                    });
+                traceSocket.connect("127.0.0.1", 51337);
+            } catch (traceError:Error) {
+                FugasDiagnostics.mark("Shot trace unavailable: " + traceError);
+            }
+        }
+
         private static function onFrame(event:Event):void {
             try {
                 if (!requested && !shown) return;
+                // On an observed shot, stop showing any previous computed
+                // angle as usable. Capture the real frame-by-frame evidence.
+                if (shown && observeShotFrame()) return;
                 var state:Object = readState();
                 if (shown) {
                     if (!state || state.scene !== shown.state.scene || state.key != shown.state.key) {

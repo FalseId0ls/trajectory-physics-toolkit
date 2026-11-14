@@ -264,7 +264,7 @@ class SourceUnitRollPositionTests(unittest.TestCase):
 
     def test_callbacks_are_required_until_original_world_is_cloned(self):
         unit = self._make(lambda *_: False)
-        with self.assertRaisesRegex(RuntimeError, "callbacks"):
+        with self.assertRaisesRegex(RuntimeError, "callback required"):
             unit.next_roll_pos(101, None, None)
 
 
@@ -272,6 +272,8 @@ class SourceAnimalCrawlTests(unittest.TestCase):
     def _animal(self, hit):
         from avm2_animal_engine import AnimalEngineAPI
         from avm2_generic_collisions import SceneState
+        if not hasattr(hit, "_point"):
+            hit._point = lambda *_: False
         return AnimalEngineAPI(
             PhysParams(0), hit, SceneState(500, 400),
             crawl_height=5, half_height=15)

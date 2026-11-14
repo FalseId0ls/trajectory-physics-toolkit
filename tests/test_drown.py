@@ -3,7 +3,8 @@ import math
 import unittest
 
 from test_bridge import terrain, worm
-from drown_solver import Crater, Terrain, Worm, analyze_drown, clear_fall, foot_points, row_solid, side_points
+from bridge import Impact
+from drown_solver import Crater, Terrain, Worm, analyze_drown, clear_fall, foot_points, knockback, row_solid, side_points
 
 
 def drowning_snapshot():
@@ -129,6 +130,22 @@ class DrowningTests(unittest.TestCase):
                 self.assertIn((100 + sign * min(4, 18 - abs(offset)),
                                100 + offset), points)
             self.assertNotIn((100 + sign * 4, 118), points)
+
+    def test_radial_impulse_is_not_replaced_by_fixed_drift(self):
+        # Real cannon-edge snapshot: target (241,1063), impact (263,1060).
+        # GameObject.defaultOnDamaged adds power/6 away from impact, then
+        # the worm override clamps only the MINIMUM speed components.
+        target = Worm("2", 241, 1063, 34, 36, 580, True)
+        vx, vy = knockback(Impact(263, 1060), target, 50, 90)
+        self.assertAlmostEqual(vx, -7.75, delta=0.1)
+        self.assertEqual(vy, -2.0)
+        self.assertLess(vx, -5.0)
+
+    def test_directly_above_blast_retains_stronger_upward_impulse(self):
+        target = Worm("2", 241, 1063, 34, 36, 580, True)
+        vx, vy = knockback(Impact(241, 1047), target, 50, 90)
+        self.assertAlmostEqual(vx, 0.2)
+        self.assertAlmostEqual(vy, -50 / 6)
 
     def test_moving_units_are_not_predicted(self):
         s = drowning_snapshot()

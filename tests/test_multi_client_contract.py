@@ -58,6 +58,18 @@ class ClientContractTests(unittest.TestCase):
         self.assertIn('previous aim is STALE', MOD)
         self.assertNotIn('shown = null; FugasDiagnostics.clearPaths();', MOD)
 
+    def test_rng_state_is_saved_without_consuming_random_numbers(self):
+        self.assertIn("private static function captureRngState()", MOD)
+        self.assertIn("singletons.randomSeed", MOD)
+        self.assertIn("Number(rng.seed)", MOD)
+        self.assertIn("int(rng.counter)", MOD)
+        self.assertIn("snapshot.rng_state = captureRngState();", MOD)
+        self.assertIn("snapshot.rng_at_request = rngAtRequest;", MOD)
+        self.assertIn("snapshot.rng_counter_drift =", MOD)
+        # Never advance the live game's RNG just to gather diagnostics.
+        self.assertNotIn("rng.getRandom()", MOD)
+        self.assertNotIn("rng.getIntInRange(", MOD)
+
     def test_power_profiles(self):
         self.assertIn('weapon["_-U1W"](0)', MOD)
         self.assertIn('weapon["_-U1W"](20)', MOD)

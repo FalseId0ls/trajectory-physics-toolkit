@@ -81,7 +81,7 @@ MIN_SAMPLES = 16
 MAX_SAMPLES = 48
 MAX_FRAMES = 250
 SHARD_REACH = 420  # same 420px modeled-area radius; never infer a hard physical range
-MAX_CANDIDATES = 8  # broader search; still bounded by the 15s mobile response deadline
+MAX_CANDIDATES = 0  # 0 = no silent impact cap; callers may request a speed limit
 
 HIT_LEFT, HIT_TOP, HIT_RIGHT, HIT_BOTTOM = 1, 2, 4, 8
 
@@ -453,27 +453,24 @@ def sample_impact(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                   worms: list[Worm], gravity: float, main_crater: int,
                   main_damage: float, main_damage_radius: float,
                   samples: int, seed_tag) -> tuple[float, float, int, list | None]:
-    """Sequential Monte Carlo with early accept/reject heuristics."""
+    """Use every requested sample, never stop early because of a bad streak.
+
+    The game's shard RNG is random. A fixed number of seeded trials reduces
+    Monte Carlo bias, but is NOT a proof of a 100% real-game probability.
+    """
+    if not 1 <= samples <= 1024:
+        raise ValueError("samples must be 1..1024")
     drowns = ally = 0
     first_path = None
-    n = 0
-    while n < samples:
+    for n in range(samples):
         rng = random.Random(f"{seed_tag}|{impact.x}|{impact.y}|{n}")
         drowned, ally_drowned, path = run_sample(
             terrain, permanent, impact, target, worms, gravity,
             main_crater, main_damage, main_damage_radius, rng)
-        n += 1
         if drowned:
             drowns += 1
             if first_path is None:
                 first_path = path
         if ally_drowned:
             ally += 1
-        if n >= MIN_SAMPLES:
-            if drowns == n:
-                break
-            if drowns == 0 and n >= 2 * MIN_SAMPLES:
-                break
-            if n >= 2 * MIN_SAMPLES and 4 * drowns <= n:
-                break
-    return drowns / n, ally / n, n, first_path
+    return drowns / samples, ally / samples, samples, first_path

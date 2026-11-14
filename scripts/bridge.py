@@ -146,80 +146,97 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
              start: tuple[float, float] | None = None,
              initial_velocity: tuple[float, float] | None = None,
              frame_states: list | None = None) -> Impact | None:
-    """Port the supplied Generic/AmmoPhysicModel movement order (not SI ballistics).
+    """Simulate the main projectile through the ported AVM2 nextState loop.
 
-    Uses floor(max(abs(dx), abs(dy))) iterations with the *unrounded* divisor;
-    ground is checked each substep and unit bodies every fourth substep.
-
-    Ammo is NOT sinkable (PhysParams._sinkable defaults to false and neither
-    §_-SU§.initPhysicModel nor GroundBreakerMissile/BouncingShard set it; only
-    units set physParams.sinkable = true, §_-219§.initPhysicModel), so
-    GenericPhysicModel.checkBounds only disposes an ammo past the scene
-    bottom (y > sceneH), not at the water line. Water has no drag or
-    collision: a GroundBreaker missile that splashes beside a shore keeps
-    flying and explodes on the underwater slope, exactly like in the game.
+    GenericPhysicModel.nextState owns stepping, collision check order,
+    object checks every 4th substep and forces AFTER movement. AIR
+    hitTestPoint, object cache, explosion listeners and buff/event queues
+    are still provided by reconstructed Python models, not a full
+    original-game clone. An exact physics claim is NOT warranted.
     """
+    from avm2_generic_motion import MotionBody, MotionHooks, next_state
+    from physics_engine_core import source_set_speed_vector
+
     px, py = start if start is not None else (shooter.x, shooter.y)
-    x, y = math.floor(px), math.floor(py)
     if initial_velocity is not None:
         dx, dy = initial_velocity
     else:
-        # GenericPhysicModel.setSpeedVector rounds the angle to 1e-7
-        # radians BEFORE multiplying cos/sin by launch power.
-        from physics_engine_core import source_set_speed_vector
         dx, dy = source_set_speed_vector(angle, power)
+
+    body = MotionBody(px=px, py=py, dx=dx, dy=dy,
+                      forces=[(wind_ax, gravity)])
     if path is not None:
-        path.append([x, y])
-    if not terrain.covered(x, y):
+        path.append([body.x, body.y])
+    if not terrain.covered(body.x, body.y):
         return None
-    ignored = {worm.id for worm in worms if worm.contains(x, y)}
-    for _tick in range(MAX_TICKS):
+
+    # AmmoPhysicModel temporarily ignores a unit that overlaps the
+    # muzzle; once the shell exits that unit's rectangle, contact counts.
+    ignored = {w.id for w in worms if w.contains(body.x, body.y)}
+
+    class _ProjectileStop(Exception):
+        def __init__(self, impact: Impact | None):
+            self.impact = impact
+
+    def bounds(state: MotionBody) -> None:
+        if (state.y > terrain.height or state.y < -1.2 * terrain.height
+                or state.x < -terrain.width or state.x > 2 * terrain.width
+                or not terrain.covered(state.x, state.y)):
+            raise _ProjectileStop(None)
+
+    tick = 0
+
+    def ground(state: MotionBody, old_x: int, old_y: int) -> bool:
+        if terrain.solid(state.x, state.y):
+            if path is not None:
+                path.append([state.x, state.y])
+            if frame_states is not None:
+                frame_states.append({
+                    "tick": tick, "x": state.x, "y": state.y,
+                    "vx": state.dx, "vy": state.dy,
+                    "phase": "terrain_collision"})
+            # GroundBreaker's collision listener explodes synchronously
+            # at its current position, before the grenade model can
+            # restore its previous pixel.
+            raise _ProjectileStop(Impact(
+                state.x, state.y, None, state.dx, state.dy))
+        return False
+
+    def objects(state: MotionBody):
+        return [w for w in worms
+                if w.id not in ignored and w.contains(state.x, state.y)]
+
+    def collide(state: MotionBody, other: Worm | None, old_x: int,
+                old_y: int, stop_object: bool) -> None:
+        if other is None:
+            return
+        if path is not None:
+            path.append([state.x, state.y])
         if frame_states is not None:
-            frame_states.append({"tick": _tick, "x": x, "y": y,
-                                 "vx": dx, "vy": dy, "phase": "pre_move"})
-        ignored = {worm.id for worm in worms if worm.id in ignored and worm.contains(x, y)}
-        if (y > terrain.height or y < -1.2 * terrain.height or
-                x < -terrain.width or x > 2 * terrain.width or
-                not terrain.covered(x, y)):
-            return None
-        longest = max(abs(dx), abs(dy))
-        if longest:
-            sx, sy = dx / longest, dy / longest
-            for substep in range(int(longest)):
-                px += sx
-                py += sy
-                x, y = math.floor(px), math.floor(py)
-                if (y > terrain.height or y < -1.2 * terrain.height or
-                        x < -terrain.width or x > 2 * terrain.width or
-                        not terrain.covered(x, y)):
-                    return None
-                if terrain.solid(x, y):
-                    # GroundBreaker's synchronous collision listener explodes
-                    # at self.x/y before processCollision can restore old x/y.
-                    if path is not None:
-                        path.append([x, y])
-                    if frame_states is not None:
-                        frame_states.append({"tick": _tick, "x": x, "y": y,
-                                             "vx": dx, "vy": dy,
-                                             "phase": "terrain_collision"})
-                    return Impact(x, y, None, dx, dy)
-                if substep % 4 == 0:
-                    for worm in worms:
-                        if worm.id not in ignored and worm.contains(x, y):
-                            if path is not None:
-                                path.append([x, y])
-                            if frame_states is not None:
-                                frame_states.append({"tick": _tick, "x": x, "y": y,
-                                                     "vx": dx, "vy": dy,
-                                                     "phase": "worm_collision",
-                                                     "victim": worm.id})
-                            return Impact(x, y, worm.id, dx, dy)
-        if path is not None and path[-1] != [x, y]:
-            path.append([x, y])
-        if abs(wind_ax) > EPSILON:
-            dx += wind_ax
-        if abs(gravity) > EPSILON:
-            dy += gravity
+            frame_states.append({
+                "tick": tick, "x": state.x, "y": state.y,
+                "vx": state.dx, "vy": state.dy,
+                "phase": "worm_collision", "victim": other.id})
+        raise _ProjectileStop(Impact(
+            state.x, state.y, other.id, state.dx, state.dy))
+
+    hooks = MotionHooks(check_bounds=bounds, hit_ground=ground,
+                        get_hit_objects=objects, process_collision=collide)
+    for tick in range(MAX_TICKS):
+        ignored = {
+            ident for ident in ignored
+            if any(w.id == ident and w.contains(body.x, body.y) for w in worms)
+        }
+        if frame_states is not None:
+            frame_states.append({
+                "tick": tick, "x": body.x, "y": body.y,
+                "vx": body.dx, "vy": body.dy, "phase": "pre_move"})
+        try:
+            next_state(body, hooks, epsilon=EPSILON)
+        except _ProjectileStop as stop:
+            return stop.impact
+        if path is not None and path[-1] != [body.x, body.y]:
+            path.append([body.x, body.y])
     return None
 
 

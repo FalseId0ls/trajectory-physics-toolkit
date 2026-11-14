@@ -123,6 +123,48 @@ class DeterministicReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid shot profile"):
             plan.replay(0, 0, 15)
 
+    def test_legacy_snapshot_is_deterministic_but_not_recommended(self):
+        payload = seeded_snapshot()
+        result = search_snapshot(payload, workers=1, max_candidates=1)
+        self.assertFalse(result["unit_motion_state_captured"])
+        self.assertEqual(result["status"], "incomplete")
+        self.assertTrue(result["model_deterministic"])
+        self.assertFalse(result["physics_verified"])
+
+    def test_swf_unit_motion_capture_rejects_rolling_and_crawling(self):
+        payload = seeded_snapshot()
+        for entry in payload["worms"]:
+            entry.update({
+                "physics_state_valid": True, "stable": True,
+                "physics_stable": True, "rolling": 0, "crawling": 0,
+                "rollable": False
+            })
+        payload["scene_frame"] = 450
+        plan = ReplayPlan.from_snapshot(payload)
+        self.assertTrue(plan.unit_motion_state_captured)
+        self.assertEqual(plan.scene_frame, 450)
+        self.assertTrue(plan.replay(0, 20, 45)["unit_motion_state_captured"])
+        payload["worms"][1]["rolling"] = 1
+        with self.assertRaisesRegex(ValueError, "nonzero rolling"):
+            ReplayPlan.from_snapshot(payload)
+        payload["worms"][1]["rolling"] = 0
+        payload["worms"][1]["crawling"] = -1
+        with self.assertRaisesRegex(ValueError, "nonzero crawling"):
+            ReplayPlan.from_snapshot(payload)
+
+    def test_explicit_swf_state_read_failure_is_not_silently_ignored(self):
+        payload = seeded_snapshot()
+        payload["worms"][0]["physics_state_valid"] = False
+        with self.assertRaisesRegex(ValueError, "incomplete AIR"):
+            ReplayPlan.from_snapshot(payload)
+        payload["worms"][0]["physics_state_valid"] = True
+        payload["worms"][0].update({
+            "rolling": 0, "crawling": 0, "stable": False,
+            "physics_stable": True
+        })
+        with self.assertRaisesRegex(ValueError, "unstable worm"):
+            ReplayPlan.from_snapshot(payload)
+
     def test_different_seed_changes_secondary_spawns_and_not_main_flight(self):
         a = seeded_snapshot()
         b = seeded_snapshot()

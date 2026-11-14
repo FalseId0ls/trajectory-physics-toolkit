@@ -535,6 +535,11 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
             })
         if not live_shards and all(state.resolved for state in states):
             break
+    if trace_out is not None and trace_out.get("probe_points") is not None:
+        trace_out["final_terrain_probe"] = [
+            world.solid(int(point[0]), int(point[1]))
+            for point in trace_out["probe_points"]
+        ]
     ally_drowned = any(s.state == "drowned" and not s.enemy for s in states)
     return enemy.state == "drowned", ally_drowned, list(enemy.path)
 

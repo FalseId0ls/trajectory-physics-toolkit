@@ -67,3 +67,27 @@ def grenade_ground_bounce(dx: float, dy: float, hit_sides: int,
     if sy:
         dy = math.copysign(abs(dy), sy)
     return dx * bounce_coeff, dy * bounce_coeff
+
+
+def grenade_perimeter_hit(solid, x: int, y: int,
+                          half_width: int = 2,
+                          half_height: int = 2) -> int:
+    """Literal reference port of GrenadePhysicModel.hitTestGround().
+
+    Tests left and right edges for every row (inclusive), then top and
+    bottom edges for every column (inclusive), setting hit-side bits.
+    This slower reference implementation is for exact cross-checking
+    the fast per-row bitmap algorithm used inside shards.py.
+    """
+    sides = 0
+    for row in range(y - half_height, y + half_height + 1):
+        if solid(x - half_width, row):
+            sides |= HIT_LEFT
+        if solid(x + half_width, row):
+            sides |= HIT_RIGHT
+    for col in range(x - half_width, x + half_width + 1):
+        if solid(col, y - half_height):
+            sides |= HIT_TOP
+        if solid(col, y + half_height):
+            sides |= HIT_BOTTOM
+    return sides

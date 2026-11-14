@@ -30,7 +30,7 @@ SOURCE_PORTED = {
         "getter:angle setter:angle getter:module setter:module"),
     "ComponentForce.pcode": keys(
         "constructor:ComponentForce setter:xPos setter:yPos "
-        "setter:xNeg setter:yNeg method:708"),
+        "setter:xNeg setter:yNeg method:recalc"),
     "model/PhysParams.pcode": keys(
         "constructor:PhysParams method:addForce method:hasForce "
         "method:removeForce method:removeAllForces getter:forces "
@@ -45,7 +45,7 @@ SOURCE_PORTED = {
     "Physics.pcode": keys(
         "method:isGameObjectInZone method:isGameObjectInRectZone "
         "method:getGameObjectsInZone method:isGobjInRadius "
-        "method:isGobjInRadiusFast method:1026 method:distance"),
+        "method:isGobjInRadiusFast method:isPointInCircle method:distance"),
 }
 
 # Do not count control-flow or reconstructed-callback work as fully ported.

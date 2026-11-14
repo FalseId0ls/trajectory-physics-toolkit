@@ -96,3 +96,63 @@ def is_gobj_in_radius_fast(obj, cx: int, cy: int,
 def game_object_distance(a, b) -> float:
     """Physics.distance delegates to Math2.distance(dx, dy)."""
     return math.hypot(a.x - b.x, a.y - b.y)
+
+
+class PhysicsAPI:
+    def __init__(self):
+        # Decompiled public Physics() only calls Object.constructor.
+        pass
+
+
+def nearest_object_to_point(x: int, y: int, objects: Iterable,
+                            max_distance: int = -1,
+                            exclude=None):
+    """Physics.nearestObjectToPoint: reverse index order and strictly <."""
+    best, best_squared = None, float.fromhex("0x1.fffffffffffffp+1023")
+    for obj in reversed(list(objects)):
+        if obj is None or obj.disposed or obj is exclude:
+            continue
+        dx = as3_int(obj.x - x)
+        dy = as3_int(obj.y - y)
+        squared = float(dx * dx + dy * dy)
+        if squared < best_squared:
+            best, best_squared = obj, squared
+    if max_distance > 0 and best_squared > max_distance * max_distance:
+        return None
+    return best
+
+
+def nearest_object(source, objects: Iterable, max_distance: int = -1):
+    """Physics.nearestObject delegates to nearestObjectToPoint, excluding self."""
+    return nearest_object_to_point(
+        source.x, source.y, objects, max_distance, source)
+
+
+def get_game_objects_in_circle(cx: int, cy: int, radius: float,
+                               objects: Iterable, inside: bool = True) -> list:
+    """Physics.getGameObjectsInCircle selects normal or inverted radius hits.
+
+    Unit objects use their vertical half-height for radius checking.
+    Other object types use their center point.
+    """
+    out = []
+    for obj in objects:
+        unit = obj.phys_params.collide_type == 1  # CollideType.UNIT
+        collided = is_gobj_in_radius(obj, cx, cy, radius, unit)
+        if bool(collided) == bool(inside):
+            out.append(obj)
+    return out
+
+
+def is_game_objects_in_circle(cx: int, cy: int, radius: float,
+                              objects: Iterable, inside: bool = True,
+                              include_ground_shift: bool = False) -> bool:
+    """Physics.isGameObjectsInCircle short-circuits on first matching item."""
+    radius_sq = radius * radius
+    for obj in objects:
+        unit = obj.phys_params.collide_type == 1
+        collided = is_gobj_in_radius_fast(
+            obj, cx, cy, radius, radius_sq, unit, include_ground_shift)
+        if bool(collided) == bool(inside):
+            return True
+    return False

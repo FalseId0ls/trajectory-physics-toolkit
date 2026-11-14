@@ -50,14 +50,39 @@ package {
                 return;
             }
             try {
+                // Discard the previous target before choosing a new one. The
+                // selected target also defines the local terrain scan circle.
+                selectedTarget = "";
                 var state:Object = readState();
                 if (!state) {
                     FugasDiagnostics.setStatus("Choose GroundBreaker, Mortar or Hellmelon in a stable turn.");
                     return;
                 }
-                // Choose the target before scanning any terrain or networking.
-                FugasDiagnostics.showTargets(state.worms, state.weapon_display, onTargetSelected);
-                FugasDiagnostics.setStatus("Choose enemy by HP (ID disambiguates duplicates).");
+                var livingEnemies:Array = [];
+                for each (var enemy:Object in state.worms) {
+                    if (enemy.enemy && Number(enemy.hp) > 0) livingEnemies.push(enemy);
+                }
+                if (livingEnemies.length == 0) {
+                    FugasDiagnostics.hideTargets();
+                    FugasDiagnostics.setStatus("No living enemy remains to analyze.");
+                    return;
+                }
+                if (livingEnemies.length == 1) {
+                    // Skip the second menu entirely when there is only one
+                    // possible target. This also provides a reliable way to
+                    // exercise the bridge even if an Android skin intercepts
+                    // the menu's touch events.
+                    var onlyEnemy:Object = livingEnemies[0];
+                    FugasDiagnostics.hideTargets();
+                    FugasDiagnostics.mark("auto-selecting only enemy: HP " +
+                                          int(onlyEnemy.hp) + ", ID " + onlyEnemy.id);
+                    onTargetSelected(String(onlyEnemy.id));
+                    return;
+                }
+                // More than one opponent: display the HP selector, but use
+                // stable IDs to handle equal-health enemies correctly.
+                FugasDiagnostics.showTargets(livingEnemies, state.weapon_display, onTargetSelected);
+                FugasDiagnostics.setStatus("Choose enemy HP (ID distinguishes equal health).");
             } catch (error:Error) { fail(error); }
         }
 

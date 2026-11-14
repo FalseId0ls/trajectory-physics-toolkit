@@ -118,7 +118,10 @@ python3 bridge.py --dump-snapshots --workers 8
 Then run one **real** Fugas shot after requesting an Aim-menu
 analysis and leave the game running for six seconds. The bridge
 saves an original `snapshot-*.json` and a matching
-`shot-trace-*.json`.
+`shot-trace-*.json`. It **also automatically runs the differential
+checker and saves `physics-diff-*.json`**, if the snapshot ID and
+RNG state match; the SWF shows a prominent warning if the game
+observations contradict a predicted drowning.
 
 ```sh
 python3 physics_oracle.py "$(ls -t snapshots/shot-trace-*.json | head -1)" \

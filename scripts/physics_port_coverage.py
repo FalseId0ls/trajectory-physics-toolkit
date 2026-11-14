@@ -67,7 +67,7 @@ SOURCE_PORTED = {
         "constructor:AmmoPhysicModel setter:stopOnCollision "
         "method:checkHitObject method:initIgnored "
         "method:getHitObjects method:setCollisionPretenders "
-        "method:nextState method:processCollision "
+        "method:nextState method:processCollision method:hitTestGround "
         "method:checkEnemiesOnStart method:addToIgnored "
         "method:checkAndAddToIgnored method:isObjectIgnored "
         "method:clear method:setDefault"),
@@ -83,8 +83,11 @@ SOURCE_PORTED = {
         "method:circle"),
     "model/RopePhysicModel.pcode": keys(
         "method:normalizeAngle method:clear method:setLength "
-        "method:reset method:totalLength getter:angle method:getJoints"),
+        "method:reset method:totalLength getter:angle method:getJoints "
+        "method:isBetween method:testJoint"),
     "model/GrenadePhysicModel.pcode": keys(
+        "constructor:GrenadePhysicModel "
+        "method:hitTestGround method:processCollision "
         "method:stabilityCheck method:stabilize method:lifeTimeExpired"),
     "model/NotStuckingPhysicModel.pcode": keys(
         "constructor:NotStuckingPhysicModel method:processCollision "
@@ -94,7 +97,8 @@ SOURCE_PORTED = {
         "constructor:AnimalPhysicModel method:hitTestGround "
         "method:nextState method:tryCrawlDown"),
     "model/UnitPhysicModel.pcode": keys(
-        "constructor:UnitPhysicModel method:stopUnit"),
+        "constructor:UnitPhysicModel method:stopUnit "
+        "method:processUnit"),
     "model/CatPhysicModel.pcode": keys(
         "constructor:CatPhysicModel method:stopUnit "
         "method:hitTestGround method:nearestGroundPoint"),
@@ -106,10 +110,6 @@ PARTIAL = {
     "model/PhysParams.pcode": keys("method:toString"),
     "model/GenericPhysicModel.pcode": keys(
         "method:nextState"),
-    "model/AmmoPhysicModel.pcode": keys(
-        "method:hitTestGround"),
-    "model/GrenadePhysicModel.pcode": keys(
-        "method:hitTestGround method:processCollision"),
     "model/UnitPhysicModel.pcode": keys("method:nextState"),
 }
 

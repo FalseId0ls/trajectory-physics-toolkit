@@ -9,7 +9,7 @@ More threads on the Mac cannot speed it up.
 ## New client source (requires SWF/APK rebuild)
 
 `mod/v5/FugasAimMod.as` selects the nearest living enemy to the shooter and
-scans only a 420 px axis-aligned radius around that enemy. The x bounds are
+scans only a **circular** 420 px radius around that enemy. The x bounds of the surrounding rectangle are
 rounded out to multiples of 8 for bitset compatibility.
 
 For the user-reported map (2,800 × 1,400), shooter (1,502, 1,180), nearest
@@ -17,20 +17,21 @@ enemy (1,488, 1,180), the scan rectangle is:
 
 - x = 1,064 … 1,911
 - y = 760 … 1,399
-- 542,720 collision-test pixels, approximately 13.8% of the original
-  3,920,000 pixels (about 7.2× fewer costly pixel tests).
+- 542,720 inexpensive bounding-rectangle iterations, but only **452,648**
+  costly game collision-test pixels inside the circle: **11.55%** of the
+  original 3,920,000 (about **8.66× fewer hit-test calls**).
 
 The output still uses the existing full-map MSB bitset format, so the
 underlying JSON request/reply protocol and existing Python bridge framing
 remain compatible. The client adds `terrain.roi={left,top,right,bottom}`.
-Outside that region, zero bits are UNKNOWN, **not empty ground**.
+Outside the circle (including its rectangular corners), zero bits are UNKNOWN, **not empty ground**.
 
 ## Solver behavior
 
 - `bridge.Terrain` validates `terrain.roi` and rejects projectile paths that
-  originate outside or leave it. Legacy full-map snapshots still work.
+  originate outside or leave the true circle. Legacy full-map snapshots still work.
 - `drown_solver.Crater` will never certify that unknown terrain is clear, and
-  modeled falls that leave the ROI are not reported as drownings.
+  modeled falls that leave the circular ROI are not reported as drownings.
 - `shards.World` treats unscanned terrain as unknown; shards that leave the
   ROI disappear from consideration, and worms leaving it cannot count as
   drowned.

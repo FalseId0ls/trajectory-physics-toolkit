@@ -211,6 +211,11 @@ def analyze_weapon(snapshot: dict) -> dict:
                   "status": "unsupported",
                   "message": "Equipped weapon has no supported analysis model."}
     result["analysis_ms"] = round(1000 * (time.perf_counter() - started))
+    # We have not validated deterministic impact and physics parity against
+    # the original running AIR engine for any weapon. This explicitly keeps
+    # an observation-seeded replay distinct from verified ground truth.
+    result["physics_verified"] = False
+    result["fire_time_rng_verified"] = False
     # Audit the game RNG without consuming any real or simulated random
     # draws. At analysis time we do NOT know which later random calls the
     # game will make, so this cannot turn approximated physics into a

@@ -95,7 +95,8 @@ class ClientContractTests(unittest.TestCase):
         self.assertIn("FugasDiagnostics.clearPaths()", MOD)
 
     def test_runtime_oracle_records_actual_ammo_and_physics_callbacks(self):
-        self.assertIn('processor.getAllObjects()', MOD)
+        self.assertIn('processor.cache.getAllObjects()', MOD)
+        self.assertNotIn('var source:Object = processor.getAllObjects();', MOD)
         self.assertIn('getQualifiedClassName(gameObject)', MOD)
         self.assertIn('gameObject.getPhysicModel()', MOD)
         self.assertIn('model.addEventListener("bounce", onGamePhysicsEvent)', MOD)

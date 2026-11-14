@@ -94,6 +94,20 @@ class ClientContractTests(unittest.TestCase):
         self.assertIn('SNAPSHOT-SEED AIM INVALIDATED before observed shot.', MOD)
         self.assertIn("FugasDiagnostics.clearPaths()", MOD)
 
+    def test_runtime_oracle_records_actual_ammo_and_physics_callbacks(self):
+        self.assertIn('processor.getAllObjects()', MOD)
+        self.assertIn('getQualifiedClassName(gameObject)', MOD)
+        self.assertIn('gameObject.getPhysicModel()', MOD)
+        self.assertIn('model.addEventListener("bounce", onGamePhysicsEvent)', MOD)
+        self.assertIn('model.addEventListener("hit_wall", onGamePhysicsEvent)', MOD)
+        self.assertIn('model.addEventListener("stop_moving", onGamePhysicsEvent)', MOD)
+        self.assertIn('private static function stopWatchingPhysics():void', MOD)
+        self.assertIn('physics_events:trace.events', MOD)
+        self.assertIn('sampleTerrainProbes(trace, sample)', MOD)
+        self.assertIn('scene.hitTestPoint(', MOD)
+        self.assertIn('object_cap_exceeded:trace.object_cap_exceeded', MOD)
+        self.assertNotIn('Event.CONNECT, function(event:Event)', MOD)
+
     def test_power_profiles(self):
         self.assertIn('weapon["_-U1W"](0)', MOD)
         self.assertIn('weapon["_-U1W"](20)', MOD)

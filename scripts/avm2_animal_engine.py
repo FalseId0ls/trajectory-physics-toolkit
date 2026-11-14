@@ -1,0 +1,63 @@
+"""Original AnimalPhysicModel constructor and three motion/terrain methods.
+
+Source: physics/model/AnimalPhysicModel.pcode from user scripts(2).zip.
+Delegates inherited full physics, scene terrain and nextCrawlPos to
+explicit source-defined callbacks; no fake worm motion is substituted.
+"""
+from __future__ import annotations
+
+from avm2_generic_collisions import GenericCollisionAPI, SceneState
+from avm2_phys_params import PhysParams
+from avm2_hit_test_api import HitTestAPI
+
+
+class AnimalEngineAPI(GenericCollisionAPI):
+    def __init__(self, params: PhysParams, hit: HitTestAPI,
+                 scene: SceneState, crawl_height: int = 15,
+                 half_height: int = 15, dispatch_bounds=None):
+        super().__init__(params, hit._point, scene, dispatch_bounds)
+        self.hit = hit
+        self.crawling = 0
+        self.crawl_height = int(crawl_height)
+        self.half_height = int(half_height)
+
+    def hit_test_ground(self, previous_x: int, previous_y: int) -> bool:
+        # For a one-pixel substep, test ONLY the directional leading
+        # edge; for a larger jump, check the entire game-object mask.
+        dx, dy = self.x - previous_x, self.y - previous_y
+        if abs(dx) <= 1 and abs(dy) <= 1:
+            if dx != 0 and self.hit.gobj_left_right(
+                    self.x, self.y, self.half_height, False, dx < 0):
+                return True
+            if dy != 0 and self.hit.gobj_up_down(
+                    self.x, self.y, self.half_height, False, dy < 0):
+                return True
+            return False
+        return self.hit.game_object(self.x, self.y, self.half_height)
+
+    def next_state(self, next_crawl_pos, super_next_state) -> None:
+        # Animal.nextState loops 1..abs(crawling), not speed-throttled
+        # like UnitPhysicModel.nextState.
+        if self.crawling != 0:
+            direction = 1 if self.crawling > 0 else -1
+            for _ in range(abs(self.crawling)):
+                if not next_crawl_pos(self.x + direction):
+                    break
+        else:
+            super_next_state()
+
+    def try_crawl_down(self, desired_x: int, initial_y: int) -> bool:
+        # Increments y BEFORE each test, limits traversal by
+        # crawlHeight-1 and the water sink boundary.
+        yy = initial_y
+        for _ in range(1, self.crawl_height):
+            yy += 1
+            if yy > self.get_sink_level(
+                    self.scene.height, self.scene.water_height):
+                break
+            if self.hit.gobj_up_down(
+                    desired_x, yy, self.half_height, False, False):
+                self.x = desired_x
+                self.y = yy - 1
+                return True
+        return False

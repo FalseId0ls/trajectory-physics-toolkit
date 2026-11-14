@@ -62,8 +62,12 @@ package {
             layer.addChild(button);
             targetPanel = new Sprite();
             targetPanel.visible = false;
-            targetPanel.mouseEnabled = false;
+            targetPanel.mouseEnabled = true;
             targetPanel.mouseChildren = true;
+            // Do not let taps in the menu reach game-stage mouse handlers.
+            targetPanel.addEventListener(MouseEvent.MOUSE_DOWN, blockTargetPanelInput);
+            targetPanel.addEventListener(MouseEvent.MOUSE_UP, blockTargetPanelInput);
+            targetPanel.addEventListener(MouseEvent.CLICK, blockTargetPanelInput);
             layer.addChild(targetPanel);
             status = field(17, 0xFFFFFF);
             status.background = true;
@@ -147,7 +151,9 @@ package {
                 titleText.x = 13; titleText.y = 39 + i * 42;
                 titleText.width = 268; titleText.height = 30;
                 item.addChild(titleText);
-                item.addEventListener(MouseEvent.MOUSE_DOWN, onTargetClick);
+                // AIR synthesizes CLICK for taps (same path as Aim menu).
+                // Do not remove the row on MOUSE_DOWN: that can redirect
+                // the subsequent MOUSE_UP/CLICK to the underlying game.
                 item.addEventListener(MouseEvent.CLICK, onTargetClick);
                 targetPanel.addChild(item);
                 i++;
@@ -161,6 +167,10 @@ package {
             layer.setChildIndex(targetPanel, layer.numChildren - 1);
             layout();
             mark("target menu opened: " + i + " available enemy choices");
+        }
+
+        private static function blockTargetPanelInput(event:MouseEvent):void {
+            event.stopPropagation();
         }
 
         private static function onTargetClick(event:MouseEvent):void {

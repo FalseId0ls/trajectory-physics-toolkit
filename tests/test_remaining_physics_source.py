@@ -1,0 +1,141 @@
+"""Exact original pcode regressions for newly completed source methods.
+
+Source: scripts(2).zip physics/model/GrenadePhysicModel,
+AmmoPhysicModel and RopePhysicModel. Compare opcode event ordering and
+observable state. No test here claims full live AIR world parity.
+"""
+from pathlib import Path
+import math
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from avm2_grenade_events import GrenadeEventsAPI
+from avm2_ammo_api import AmmoPhysicModelAPI
+from avm2_misc_apis import Joint, RopeAPI
+from avm2_phys_params import PhysParams, COLLIDES_WITH_GROUND
+from physics_engine_core import HIT_LEFT, HIT_RIGHT, HIT_TOP, HIT_BOTTOM
+
+
+class SourceGrenadeMethodTests(unittest.TestCase):
+    def _g(self, scene_frame=100, fuse=0, bounce=.5):
+        params = PhysParams(0)
+        params.collides_with = COLLIDES_WITH_GROUND
+        g = GrenadeEventsAPI(params, scene_frame, fuse, bounce_coeff=bounce)
+        g.x, g.y = 50, 60
+        return g
+
+    def test_constructor_reads_frame_and_stores_bounce_coeff_and_lifetime(self):
+        g = self._g(scene_frame=23, fuse=88, bounce=.35)
+        self.assertEqual(g.init_time, 23)
+        self.assertEqual(g.life_time, 88)
+        self.assertEqual(g.bounce_coeff, .35)
+        self.assertEqual((g.half_width, g.half_height), (2, 2))
+
+    def test_hit_test_ground_reads_real_scene_four_perimeter_sides(self):
+        g = self._g()
+        solid = {(48, 60), (52, 59), (49, 58), (51, 62)}
+        self.assertTrue(g.hit_test_ground(
+            40, 40, lambda x, y: (x, y) in solid))
+        self.assertEqual(g.hit_side,
+                         HIT_LEFT | HIT_RIGHT | HIT_TOP | HIT_BOTTOM)
+        self.assertFalse(g.hit_test_ground(
+            40, 40, lambda *_: False))
+        self.assertEqual(g.hit_side, 0)
+        g.phys_params.collides_with = 16
+        self.assertFalse(g.hit_test_ground(0, 0, lambda *_: True))
+
+    def test_bounce_reflects_from_side_and_restores_previous_xy(self):
+        g = self._g()
+        g.hit_side = HIT_TOP | HIT_LEFT
+        g.set_speed_xy(-8, -7)
+        events = []
+        g.add_listener(lambda kind, _m: events.append(kind))
+        g.process_collision(None, 49, 59, current_frame=100)
+        self.assertEqual((g.speed_x, g.speed_y), (4, 3.5))
+        self.assertEqual((g.x, g.y), (49, 59))
+        self.assertTrue(g.is_stoped)
+        self.assertEqual(events, ["bounce"])
+
+    def test_opposite_sides_cancel_before_rounding(self):
+        g = self._g()
+        g.hit_side = HIT_TOP | HIT_BOTTOM | HIT_LEFT | HIT_RIGHT
+        g.set_speed_xy(5, -7)
+        g.process_collision(None, 48, 58, current_frame=100)
+        self.assertEqual((g.speed_x, g.speed_y), (2.5, -3.5))
+        self.assertTrue(g.is_stoped)
+
+    def test_stabilize_returns_early_without_bounce_event(self):
+        g = self._g()
+        g.hit_side = HIT_BOTTOM
+        g.set_speed_xy(.1, 1)
+        events = []
+        g.add_listener(lambda kind, _: events.append(kind))
+        g.process_collision(None, 49, 59, current_frame=100)
+        self.assertEqual((g.x, g.y), (49, 59))
+        self.assertEqual(events, ["stable", "stable"])
+        self.assertTrue(g.stable)
+        self.assertFalse(g.is_stoped)
+
+    def test_non_ground_collisions_also_dispatch_bounce_event(self):
+        g = self._g()
+        g.hit_side = 0
+        events = []
+        g.add_listener(lambda kind, _: events.append(kind))
+        g.process_collision(object(), 49, 59, current_frame=100)
+        self.assertEqual(events, ["bounce"])
+        self.assertEqual((g.x, g.y), (50, 60))
+
+    def test_terrain_hit_without_bitmask_still_dispatches_bounce(self):
+        g = self._g()
+        g.hit_side = 0
+        events = []
+        g.add_listener(lambda kind, _: events.append(kind))
+        g.process_collision(None, 49, 59, current_frame=100)
+        self.assertEqual(events, ["bounce"])
+        self.assertFalse(g.is_stoped)
+
+
+class SourceAmmoMethodTests(unittest.TestCase):
+    def test_center_pixel_when_old_coordinates_differ(self):
+        m = AmmoPhysicModelAPI(PhysParams(0))
+        m.x, m.y = 31, 55
+        calls = []
+        self.assertTrue(m.hit_test_ground(
+            -100, 300, lambda x, y: calls.append((x, y)) or True))
+        self.assertEqual(calls, [(31, 55)])
+
+    def test_hit_ground_ignores_collides_with_ground_flag_in_direct_path(self):
+        m = AmmoPhysicModelAPI(PhysParams(0))
+        m.x, m.y = 30, 40
+        self.assertTrue(m.hit_test_ground(0, 0, lambda *_: True))
+
+
+class SourceRopeMethodTests(unittest.TestCase):
+    def test_is_between_tiny_arc_special_case(self):
+        r = RopeAPI()
+        self.assertTrue(r.is_between(1.0, 1.0, 1.000001, .1))
+        self.assertFalse(r.is_between(2.0, 1.0, 1.000001, .1))
+
+    def test_is_between_normalizes_once_per_trial(self):
+        r = RopeAPI()
+        self.assertTrue(r.is_between(math.pi - .02,
+                                     math.pi - .03, math.pi + .03, .01))
+        self.assertFalse(r.is_between(0, 1.0, 1.5, .1))
+
+    def test_test_joint_uses_game_velocity_not_endpoint_normalization(self):
+        r = RopeAPI(x=10, y=0)
+        joint = Joint(0, 0, 0, 0, 10)
+        coordinates = []
+        hit = r.test_joint(
+            joint, dx=2, dy=0,
+            scene_hit_test=lambda x, y:
+                coordinates.append((x, y)) or (x == 6))
+        self.assertTrue(hit)
+        self.assertEqual(coordinates, [(0, 0), (2, 0), (4, 0), (6, 0)])
+        self.assertFalse(r.test_joint(joint, 0, 0, lambda *_: False))
+
+
+if __name__ == "__main__":
+    unittest.main()

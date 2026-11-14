@@ -622,7 +622,7 @@ def analyze_drown(snapshot: dict) -> dict:
             snapshot, terrain, permanent, worms, gravity, damage, damage_radius,
             radius, current, direction, step, profiles[0][1], candidates)
         if shard_result is not None:
-            if unsafe_main is not None and shard_result["status"] != "predicted":
+            if unsafe_main is not None and shard_result["status"] not in ("predicted", "conditional"):
                 return unsafe_main
             shard_result["angles_checked"] = angles_checked
             return shard_result

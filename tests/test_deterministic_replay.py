@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import unittest
 
 from deterministic_replay import ReplayPlan, search_snapshot
@@ -81,10 +82,10 @@ class DeterministicReplayTests(unittest.TestCase):
     def test_bridge_production_dispatches_seeded_fugas_without_monte_carlo(self):
         payload = seeded_snapshot()
         plan = ReplayPlan.from_snapshot(payload)
-        # An externally configured cap is not applied to this default
-        # route; use a one-angle search fixture to keep the test fast.
-        payload["current_angle"] = -1.57
-        payload["direction"] = 1
+        # A large aim step bounds the exhaustive candidate count for
+        # this production-route contract test without altering the code
+        # under test or introducing an unreported candidate cap.
+        payload["angle_step"] = math.pi / 4
         # It is okay if no shot hits: we are testing the actual bridge
         # dispatch, response contract and deterministic request bytes.
         a = analyze_weapon(payload)

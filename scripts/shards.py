@@ -295,53 +295,82 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
 
 def step_worm(world: World, worm: WormState, gravity: float,
               trace_out: dict | None = None, frame_tick: int = -1) -> None:
-    """One physics frame of a falling unit (GenericPhysicModel.nextState +
-    UnitPhysicModel.processCollision via drown_solver.worm_collide)."""
+    """Advance a worm through original GenericPhysicModel.nextState.
+
+    This now shares the EXACT per-frame movement scheduler and 1e-7
+    PhysParams assignment precision with the main missile. It still
+    calls reconstructed UnitPhysicModel terrain responses and cannot
+    claim complete AIR Scene/collision-event parity.
+    """
     if worm.state != "falling":
         return
-    if not world.covered(worm.x, worm.y, margin=18):
-        worm.state = "lost"
-        return
-    longest = max(abs(worm.dx), abs(worm.dy))
-    if longest:
-        sx, sy = worm.dx / longest, worm.dy / longest
-        for _ in range(int(longest)):
-            old_x, old_y = worm.x, worm.y
-            worm.px += sx
-            worm.py += sy
-            worm.x, worm.y = math.floor(worm.px), math.floor(worm.py)
-            if not world.covered(worm.x, worm.y, margin=18):
-                worm.state = "lost"
-                return
-            if worm.y > world.water_y:
-                worm.state = "drowned"
-                worm.path.append([worm.x, worm.y])
-                return
-            if worm.y < -1.2 * world.height or worm.x < -world.width or worm.x > 2 * world.width:
-                worm.state = "lost"
-                return
-            dy_step, dx_step = worm.y - old_y, worm.x - old_x
-            hit = False
-            if dy_step:
-                hit = any(world.solid(col, row) for col, row in foot_points(worm.x, worm.y, dy_step < 0))
-            if dx_step and not hit:
-                hit = any(world.solid(col, row) for col, row in side_points(worm.x, worm.y, dx_step < 0))
-            if hit:
-                if trace_out is not None:
-                    trace_out.setdefault("events", []).append({
-                        "frame": frame_tick, "type": "worm_collision",
-                        "id": worm.ident, "x": worm.x, "y": worm.y
-                    })
-                x, y, dx, dy, stopped = worm_collide(world.solid, old_x, old_y, worm.x, worm.y, worm.dx, worm.dy)
-                worm.x, worm.y, worm.dx, worm.dy = x, y, dx, dy
-                worm.px, worm.py = float(x), float(y)
-                if stopped:
-                    worm.state = "standing"
-                # physParams.stopped ends this tick's substeps either way.
-                break
-            if worm.path[-1] != [worm.x, worm.y]:
-                worm.path.append([worm.x, worm.y])
-    worm.dy += gravity
+    from avm2_generic_motion import MotionBody, MotionHooks, next_state
+
+    body = MotionBody(worm.px, worm.py, worm.dx, worm.dy,
+                      forces=[(0.0, gravity)])
+    body.x, body.y = worm.x, worm.y
+
+    class _Resolved(Exception):
+        pass
+
+    def bounds(state: MotionBody) -> None:
+        if not world.covered(state.x, state.y, margin=18):
+            worm.state = "lost"  # unknown world outside sampled ROI
+            raise _Resolved
+        if state.y > world.water_y:
+            worm.state = "drowned"
+            raise _Resolved
+        if (state.y < -1.2 * world.height or state.x < -world.width
+                or state.x > 2 * world.width):
+            worm.state = "lost"
+            raise _Resolved
+
+    def ground(state: MotionBody, old_x: int, old_y: int) -> bool:
+        dx_step = state.x - old_x
+        dy_step = state.y - old_y
+        hit = False
+        if dy_step:
+            hit = any(world.solid(col, row)
+                      for col, row in foot_points(
+                          state.x, state.y, dy_step < 0))
+        if dx_step and not hit:
+            hit = any(world.solid(col, row)
+                      for col, row in side_points(
+                          state.x, state.y, dx_step < 0))
+        if not hit and worm.path[-1] != [state.x, state.y]:
+            worm.path.append([state.x, state.y])
+        return hit
+
+    def collision(state: MotionBody, other, old_x: int, old_y: int,
+                  _stop_object: bool) -> None:
+        if trace_out is not None:
+            trace_out.setdefault("events", []).append({
+                "frame": frame_tick, "type": "worm_collision",
+                "id": worm.ident, "x": state.x, "y": state.y,
+            })
+        px, py, dx, dy, stopped = worm_collide(
+            world.solid, old_x, old_y, state.x, state.y,
+            state.dx, state.dy)
+        state.x, state.y = px, py
+        state.px, state.py = float(px), float(py)
+        state.dx, state.dy = dx, dy
+        state.stopped = True  # ends this frame's remaining substeps
+        if stopped:
+            state.stable = True
+            worm.state = "standing"
+
+    hooks = MotionHooks(
+        check_bounds=bounds, hit_ground=ground,
+        get_hit_objects=lambda state: (), process_collision=collision)
+    try:
+        next_state(body, hooks, epsilon=EPSILON)
+    except _Resolved:
+        pass
+    worm.x, worm.y = body.x, body.y
+    worm.px, worm.py = body.px, body.py
+    worm.dx, worm.dy = body.dx, body.dy
+    if worm.path[-1] != [worm.x, worm.y]:
+        worm.path.append([worm.x, worm.y])
 
 
 def shard_box_hit(world: World, x: int, y: int) -> int:

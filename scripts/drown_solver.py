@@ -449,7 +449,7 @@ def analyze_drown(snapshot: dict) -> dict:
                         "explosion_radius": radius, "trajectory": trajectory,
                         "fall_path": fall,
                         "limitations": ("Only initial Hellmelon explosion modeled; subsequent "
-                                        "fragment damage is not simulated. " if
+                                        "fragments and their damage are not simulated. " if
                                         weapon == "WatermelonBomb" else "") +
                                        "Rolling, buffs, armor/dodge and non-worm dynamic collisions omitted."
                     }

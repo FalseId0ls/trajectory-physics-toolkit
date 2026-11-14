@@ -107,7 +107,7 @@ class CapturedSeedTests(unittest.TestCase):
         candidates = [(Impact(400, 190, None, 10, 1), 0.0,
                        [[100, 150], [400, 190]], target, 20, 45)]
         with patch("shards.replay_snapshot_seed",
-                   return_value=(True, False, [[400, 180], [400, 240]], 40)) as actual, \\
+                   return_value=(True, False, [[400, 180], [400, 240]], 40)) as actual, \
              patch("shards.sample_impact") as monte_carlo:
             result = shard_assisted_result(
                 data, solid, solid, worms, 1, 50, 90, 70,

@@ -25,6 +25,20 @@ class RegionTests(unittest.TestCase):
         self.assertTrue(self.ground.solid(50, 19))
         self.assertFalse(self.ground.solid(45, 60))
 
+    def test_circle_rejects_unscanned_corners_inside_bounding_rectangle(self):
+        data = dict(self.data)
+        data["roi"] = dict(left=32, right=95, top=20, bottom=90,
+                           cx=64, cy=55, radius=30)
+        clipped = Terrain.from_snapshot(data)
+        self.assertTrue(clipped.covered(64, 55))
+        self.assertTrue(clipped.covered(64, 84))
+        self.assertFalse(clipped.covered(64, 85, margin=1))
+        self.assertFalse(clipped.covered(32, 20))
+        self.assertTrue(clipped.solid(32, 20))  # not falsely treated as empty
+        world = shards.World(clipped, clipped)
+        self.assertFalse(world.covered(32, 20))
+        self.assertTrue(world.solid(32, 20))
+
     def test_legacy_complete_snapshot_still_supports_full_map(self):
         t = Terrain.from_snapshot(terrain(128, 100, lambda x, y: False))
         self.assertIsNone(t.roi)

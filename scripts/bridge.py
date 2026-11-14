@@ -141,7 +141,8 @@ class Impact:
 
 
 def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
-             power: float, gravity: float, wind_ax: float, path: list | None = None) -> Impact | None:
+             power: float, gravity: float, wind_ax: float, path: list | None = None,
+             start: tuple[float, float] | None = None) -> Impact | None:
     """Port the supplied Generic/AmmoPhysicModel movement order (not SI ballistics).
 
     Uses floor(max(abs(dx), abs(dy))) iterations with the *unrounded* divisor;
@@ -155,7 +156,7 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
     collision: a GroundBreaker missile that splashes beside a shore keeps
     flying and explodes on the underwater slope, exactly like in the game.
     """
-    px, py = shooter.x, shooter.y
+    px, py = start if start is not None else (shooter.x, shooter.y)
     x, y = math.floor(px), math.floor(py)
     dx, dy = math.cos(angle) * power, math.sin(angle) * power
     if path is not None:
@@ -318,8 +319,8 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                     print(frame.decode("utf-8"), flush=True)
                     print("===== END WORMIX SNAPSHOT =====", flush=True)
                 if isinstance(snapshot, dict) and snapshot.get("version") == 2:
-                    from drown_solver import analyze_drown
-                    result = analyze_drown(snapshot)
+                    from weapon_analysis import analyze_weapon
+                    result = analyze_weapon(snapshot)
                 else:
                     result = compute_aim(snapshot)
                 reply = json.dumps(result, allow_nan=False, separators=(",", ":")).encode("utf-8")

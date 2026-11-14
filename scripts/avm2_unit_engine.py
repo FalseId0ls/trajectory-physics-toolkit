@@ -7,6 +7,7 @@ then stop_moving or stable event. Other unit movement/collision methods
 are not implied to be ported.
 """
 from __future__ import annotations
+import math
 
 from avm2_animal_engine import AnimalEngineAPI
 from avm2_hit_test_api import HitTestAPI
@@ -27,6 +28,75 @@ class UnitEngineAPI(AnimalEngineAPI):
         self.walk_energy = 0
         self.has_unit_collision = False
         self._play_hard_land = play_hard_land or (lambda: None)
+
+    def process_collision(self, other, previous_x: int, previous_y: int,
+                          custom_damage=None, ground_normal=None) -> None:
+        """UnitPhysicModel.processCollision source opcode branch order.
+
+        If previous tile is obstructed, original customDamage MUST be
+        dispatched at the old unit center (full Scene side effects).
+        Under a downward hit with support beneath the feet, near-vertical
+        or slow units attempt to climb at most crawlHeight-1 pixels and
+        stopUnit. Fast rollable units instead set rolling based on a
+        source Physics.getNormalInPoint angle. All other contacts bounce
+        with original -0.5/-0.3 response and adjust previous XY.
+        The function preserves the final epsilonSpeedCheck(.001) and
+        PhysParams.stopped update; no arbitrary damage is invented.
+        """
+        if other is not None:
+            return
+        self.phys_params.epsilon_speed_check()
+        if self.hit.unit(previous_x, previous_y):
+            if custom_damage is None:
+                raise RuntimeError("original customDamage scene callback required")
+            custom_damage(previous_x, previous_y, self.half_height + 1)
+        bounce = True
+        if (self.phys_params.dy > 0 and
+                self.hit.unit(self.x, self.y + 1)):
+            steep_or_slow = (
+                abs(self.phys_params.dx / self.phys_params.dy) < 0.1
+                or self.speed < 4)
+            if steep_or_slow:
+                rise = 1
+                while (rise <= self.crawl_height
+                       and self.hit.unit(self.x, self.y - rise)):
+                    rise += 1
+                if rise < self.crawl_height:
+                    self.y -= rise
+                    self.stop_unit()
+                    bounce = False
+            elif self.rollable and self.speed > 1:
+                rise = 1
+                while (rise <= self.crawl_height
+                       and self.hit.unit(self.x, self.y - rise)):
+                    rise += 1
+                if rise < self.crawl_height:
+                    self.y -= rise
+                    if ground_normal is None:
+                        raise RuntimeError("original Physics.getNormalInPoint callback required")
+                    normal = float(ground_normal(
+                        self.x, self.y + self.half_height))
+                    direction = -1 if self.angle > normal else 1
+                    self.rolling = as3_int(
+                        direction * (
+                            abs(self.angle - normal) / (math.pi / 2)
+                            * (12 - 5) + 5))
+                    self.set_speed_xy(0, 0)
+                    bounce = False
+        else:
+            self.phys_params.dy *= -0.5
+        if bounce:
+            self.x = previous_x
+            if not self.hit.gobj_up_down(
+                    previous_x, previous_y + 1,
+                    self.half_height, False, False):
+                self.y = previous_y + 1
+            else:
+                self.y = previous_y
+                self.stop_unit()
+            self.phys_params.dx *= -0.3
+        self.phys_params.epsilon_speed_check(0.001)
+        self.stop()
 
     def next_roll_pos(self, desired_x: int, process_collisions,
                       try_wall_crawl) -> bool:

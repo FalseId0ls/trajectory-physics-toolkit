@@ -57,7 +57,7 @@ class MotionHooks:
 
 
 def next_state(body: MotionBody, hooks: MotionHooks | None = None,
-               epsilon: float = 0.001,
+               epsilon: float = 0.000001,
                trace: list[dict] | None = None) -> MotionBody:
     """One original nextState tick with external game callbacks.
 

@@ -28,6 +28,61 @@ class CatEngineAPI(UnitEngineAPI):
         super().stop_unit()
         self.attach = 0
 
+    def next_crawl_step(self, direction: int, depth: int = 0) -> bool:
+        """Exact four-way wall-following switch in Cat.nextCrawlStep.
+
+        Cat attachment states are GROUND=0, CEIL=1, LEFT_WALL=2,
+        RIGHT_WALL=3. Each transition may recursively try the next
+        attachment up to depth=4. Source uses HitTest.circle with
+        onlyEdge=false throughout, and intentionally changes attachment
+        before some recursive calls even if the recursive move fails.
+        """
+        if depth > 4:
+            self.stable = False
+            return False
+        x, y = self.x, self.y
+        occupied = lambda px, py: self.hit.circle(px, py, False)
+        if self.attach == 0:  # GROUND
+            if not occupied(x, y + 1):
+                self.stable = False
+                return False
+            if not occupied(x + direction, y):
+                self.x = x + direction
+                if occupied(self.x, y + 1):
+                    return True
+                self.attach = 2 if direction > 0 else 3
+                return self.next_crawl_step(direction, depth + 1)
+            self.attach = 3 if direction > 0 else 2
+            return self.next_crawl_step(direction, depth + 1)
+        if self.attach == 1:  # CEIL
+            if not occupied(x - direction, y):
+                self.x = x - direction
+                if occupied(self.x, y - 1):
+                    return True
+                self.attach = 3 if direction > 0 else 2
+                return self.next_crawl_step(direction, depth + 1)
+            self.attach = 2 if direction > 0 else 3
+            return self.next_crawl_step(direction, depth + 1)
+        if self.attach == 2:  # LEFT_WALL
+            if not occupied(x, y + direction):
+                self.y = y + direction
+                if not occupied(x - 1, self.y):
+                    self.attach = 1 if direction > 0 else 0
+                    self.x = x - 1
+                return True
+            self.attach = 0 if direction > 0 else 1
+            return self.next_crawl_step(direction, depth + 1)
+        if self.attach == 3:  # RIGHT_WALL
+            if not occupied(x, y - direction):
+                self.y = y - direction
+                if not occupied(x + 1, self.y):
+                    self.attach = 0 if direction > 0 else 1
+                    self.x = x + 1
+                return True
+            self.attach = 1 if direction > 0 else 0
+            return self.next_crawl_step(direction, depth + 1)
+        return False
+
     def next_crawl_pos(self, desired_x: int, next_step=None,
                        get_normal=None) -> bool:
         """Original CatPhysicModel.nextCrawlPos source call order.
@@ -39,7 +94,7 @@ class CatEngineAPI(UnitEngineAPI):
         supplied unless the actual Physics.getNormal is available.
         """
         if next_step is None:
-            raise RuntimeError("original Cat.nextCrawlStep callback required")
+            next_step = self.next_crawl_step
         from avm2_physics_queries import get_normal as physics_normal
         if get_normal is None:
             get_normal = lambda x, y, radius, default: physics_normal(

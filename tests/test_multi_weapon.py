@@ -74,6 +74,23 @@ class MultiWeaponTests(TestCase):
         self.assertEqual(result["status"], "incomplete")
         self.assertIn("fragments", result["message"])
 
+    def test_rng_audit_does_not_advance_captured_seed(self):
+        data = self.mortar_snapshot()
+        data["rng_state"] = {"seed": 1, "counter": 10}
+        data["rng_at_request"] = {"seed": 1, "counter": 10}
+        data["rng_counter_drift"] = 0
+        with patch("weapon_analysis.mortar_aim", return_value={
+            "version": 2, "id": data["id"], "status": "unreachable", "message": "none"
+        }):
+            result = analyze_weapon(data)
+        self.assertEqual(result["rng_audit"]["seed"], 1)
+        self.assertEqual(result["rng_audit"]["counter"], 10)
+        self.assertEqual(result["rng_audit"]["request_to_send_counter_drift"], 0)
+        self.assertAlmostEqual(result["rng_audit"]["hypothetical_next_raw_draws"][0],
+                               58598 / 233280)
+        self.assertIn("UNLOCKED", result["rng_audit"]["prediction_mode"])
+        self.assertEqual(data["rng_state"], {"seed": 1, "counter": 10})
+
     def mortar_snapshot(self):
         shooter = worm("shooter", 100, 150)
         target = worm("enemy", 230, 150, True)

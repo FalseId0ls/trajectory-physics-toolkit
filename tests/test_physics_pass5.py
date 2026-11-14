@@ -43,7 +43,10 @@ class Pass5HitTestTests(unittest.TestCase):
         hit.gobj_up_down(100, 100, 18, False, True, full_sweep=False)
         self.assertEqual(len(queries), 7)
         self.assertEqual([x for x, y in queries], list(range(103, 96, -1)))
-        self.assertNotEqual(queries[0][1], queries[-1][1])
+        # The S-shaped probe reverses Y halfway through, returning
+        # to its original height after the final sample.
+        self.assertEqual(queries[0][1], queries[-1][1])
+        self.assertEqual(min(y for _, y in queries), 82)
 
     def test_directional_leftright_hits_only_leading_sweep(self):
         hit = HitTestAPI(
@@ -148,9 +151,11 @@ class Pass5GenericCollisionTests(unittest.TestCase):
         scene = SceneState(600, 400)
         model = GenericCollisionAPI(p, lambda x, y: (x, y) == (13, 24),
                                     scene)
+        # PhysParams.setGroundShift re-bases the stored integer coords,
+        # so apply it BEFORE setting the current game-space position.
+        p.set_ground_shift(3, 4)
         model.x = 10
         model.y = 20
-        p.set_ground_shift(3, 4)
         self.assertFalse(model.hit_test_ground(0, 0))
         p.collides_with = COLLIDES_WITH_GROUND
         self.assertTrue(model.hit_test_ground(0, 0))
@@ -242,7 +247,10 @@ class Pass5AmmoSourceTests(unittest.TestCase):
                      lambda kind: order.append("query") or [a,b],
                      lambda: order.append("parent"))
         self.assertEqual(m.ignored_units, [a])
-        self.assertEqual(order, ["units", "query", "parent"])
+        # A UNIT-only flag still runs the OTHER broadphase branch:
+        # setCollisionPretenders always queries OTHER unless collides
+        # with NOTHING or GROUND only.
+        self.assertEqual(order, ["units", "query", "query", "parent"])
         current.clear()
         m.next_state(lambda: self.fail("initialized twice"),
                      lambda kind: [a,b], lambda: None)

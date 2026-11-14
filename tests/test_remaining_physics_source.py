@@ -534,5 +534,71 @@ class SourceRopeFullHelperTests(unittest.TestCase):
             r.render_rope()
 
 
+class SourceAnimalCollisionResponseTests(unittest.TestCase):
+    def _animal(self, hit):
+        from avm2_animal_engine import AnimalEngineAPI
+        from avm2_generic_collisions import SceneState
+        if not hasattr(hit,"_point"):hit._point=lambda *_:False
+        return AnimalEngineAPI(PhysParams(0),hit,SceneState(500,400))
+
+    def test_animal_slow_downward_contact_stops_on_first_free_rise(self):
+        class H:
+            def game_object(self,x,y,half):
+                return (x,y)==(100,102)
+        a=self._animal(H());a.x,a.y=100,101
+        a.set_speed_xy(1,3)
+        a.process_collision(None,100,100)
+        self.assertEqual((a.x,a.y),(100,100))
+        self.assertTrue(a.stable)
+        self.assertTrue(a.is_stoped)
+        self.assertEqual((a.speed_x,a.speed_y),(0,0))
+
+    def test_animal_nonlanding_wall_damps_horizontal_by_point_six(self):
+        class H:
+            def game_object(self,*args):return False
+        a=self._animal(H());a.x,a.y=101,100
+        a.set_speed_xy(10,-5)
+        a.process_collision(None,100,99)
+        self.assertEqual((a.x,a.y),(100,99))
+        self.assertEqual((a.speed_x,a.speed_y),(-6,4))
+        self.assertTrue(a.is_stoped)
+
+    def test_animal_landing_no_space_uses_point_three_horizontal(self):
+        class H:
+            def game_object(self,x,y,half):
+                # ground underfoot and all possible rise positions are
+                # occupied, so a landing must restore previous XY.
+                return y==102 or y in range(95,101)
+        a=self._animal(H());a.x,a.y=100,101
+        a.set_speed_xy(1,3)
+        a.process_collision(None,100,100,
+                            custom_damage=lambda *_:None)
+        self.assertEqual((a.x,a.y),(100,100))
+        self.assertEqual(a.speed_x,-.3)
+        self.assertEqual(a.speed_y,3)
+
+    def test_animal_obstructed_old_position_requires_damage_event(self):
+        class H:
+            def game_object(self,*args):return True
+        a=self._animal(H());a.x,a.y=100,101
+        with self.assertRaisesRegex(RuntimeError,"customDamage"):
+            a.process_collision(None,100,100)
+        calls=[]
+        a.process_collision(None,100,100,
+                            custom_damage=lambda x,y,rad:
+                            calls.append((x,y,rad)))
+        self.assertEqual(calls,[(100,100,18)])
+
+    def test_animal_object_collision_is_noop(self):
+        class H:
+            def game_object(self,*args):
+                self_outer.fail("unexpected terrain test")
+        self_outer=self
+        a=self._animal(H());a.x,a.y=50,70
+        a.process_collision(object(),49,69)
+        self.assertEqual((a.x,a.y),(50,70))
+        self.assertFalse(a.is_stoped)
+
+
 if __name__ == "__main__":
     unittest.main()

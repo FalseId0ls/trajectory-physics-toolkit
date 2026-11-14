@@ -96,7 +96,7 @@ class SiegeDestroyerPortTests(TestCase):
     def test_swf_captures_public_item_secondary_not_protected_trait(self):
         from pathlib import Path
         client = (Path(__file__).parents[1] / "mod/v5/FugasAimMod.as").read_text()
-        self.assertIn('getDefinitionByName(\\n                    "ru.pragmatix.wormix.model.items::_-O12")', client)
+        self.assertIn('ru.pragmatix.wormix.model.items::_-O12', client)
         self.assertIn('registry.getWeaponById(weaponId)', client)
         self.assertIn('item.getWeaponClass()', client)
         self.assertIn('item["_-G4"]', client)

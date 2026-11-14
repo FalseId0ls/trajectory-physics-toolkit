@@ -27,7 +27,6 @@ class ClientContractTests(unittest.TestCase):
         self.assertIn("shot_profiles:profiles", MOD)
 
     def test_mortar_exact_barrel_origin_is_transmitted(self):
-        self.assertIn("weapon.getBarrelPoint(angle)", MOD) if False else None
         self.assertIn("state.unit.weapon.getBarrelPoint(angle)", MOD)
         self.assertIn("snapshot.launch_origins = origins", MOD)
 

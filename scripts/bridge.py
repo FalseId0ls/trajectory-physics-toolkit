@@ -46,13 +46,19 @@ class Terrain:
     # None means the legacy full-map snapshot; otherwise unscanned pixels
     # are UNKNOWN and no trajectory may leave this rectangle.
     roi: tuple[int, int, int, int] | None = None
+    circle: tuple[int, int, int] | None = None
 
     def covered(self, x: int, y: int, margin: int = 0) -> bool:
         if self.roi is None:
             return True
         left, top, right, bottom = self.roi
-        return (left <= x - margin and x + margin <= right and
-                top <= y - margin and y + margin <= bottom)
+        inside = (left <= x - margin and x + margin <= right and
+                  top <= y - margin and y + margin <= bottom)
+        if not inside or self.circle is None:
+            return inside
+        cx, cy, radius = self.circle
+        r = radius - margin
+        return r >= 0 and (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 
     @classmethod
     def from_snapshot(cls, data: dict) -> Terrain:
@@ -78,7 +84,16 @@ class Terrain:
         top = integer(region["top"], "roi.top", 0, height - 1)
         right = integer(region["right"], "roi.right", left, width - 1)
         bottom = integer(region["bottom"], "roi.bottom", top, height - 1)
-        return cls(width, height, water, bits, (left, top, right, bottom))
+        circle = None
+        keys = {"cx", "cy", "radius"}
+        if keys.intersection(region):
+            if not keys.issubset(region):
+                raise ValueError("terrain.roi circle requires cx, cy and radius")
+            cx = integer(region["cx"], "roi.cx", 0, width - 1)
+            cy = integer(region["cy"], "roi.cy", 0, height - 1)
+            radius = integer(region["radius"], "roi.radius", 1, MAX_PIXELS)
+            circle = (cx, cy, radius)
+        return cls(width, height, water, bits, (left, top, right, bottom), circle)
 
     def solid(self, x: int, y: int) -> bool:
         if x < 0 or x >= self.width or y < 0 or y >= self.height:

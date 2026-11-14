@@ -359,6 +359,38 @@ def compare(snapshot: dict, trace: dict) -> dict:
         components["worm_movement_and_knockback"] = _component(
             "not_comparable", final_game_target=observed_last)
 
+    # The newer SWF records the source engine's §_-E11§ damage events.
+    # Their power is the float passed to physics/HP, before HP rounding.
+    # Compare event order as a diagnostic only: a missing hook, shield or
+    # asynchronous listener can alter observed events.
+    real_damage = trace.get("damage_events", [])
+    if isinstance(real_damage, list):
+        target_events = [
+            e for e in real_damage if str(e.get("victim_id")) == target_id
+            and isinstance(e.get("event_power"), (int, float))]
+        modeled_events = [
+            e for e in (model_trace or {}).get("damage_events", [])
+            if e.get("worm") == target_id]
+        paired = min(len(target_events), len(modeled_events))
+        power_errors = [
+            round(float(target_events[i]["event_power"]) -
+                  float(modeled_events[i]["adjusted_power"]), 6)
+            for i in range(paired)]
+        components["worm_movement_and_knockback"].update({
+            "real_damage_event_count": len(target_events),
+            "model_damage_event_count": len(modeled_events),
+            "paired_event_power_errors": power_errors[:64],
+            "damage_event_capture_error": trace.get("damage_event_capture_error"),
+            "damage_events_truncated": trace.get("damage_events_truncated", False),
+            "damage_comparison_verified": bool(target_events)
+                and len(target_events) == len(modeled_events)
+                and (model_trace or {}).get("damage_inputs_captured") is True
+                and all(e.get("stats_verified") for e in modeled_events)
+                and not trace.get("damage_event_capture_error")
+                and not trace.get("damage_events_truncated")
+                and all(abs(delta) <= .001 for delta in power_errors),
+        })
+
     # The report is intentionally fail-closed. Even every sampled probe
     # agreeing would not prove that ALL original game events were replayed.
     for required in ("main_flight", "terrain_collision",

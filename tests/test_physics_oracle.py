@@ -47,6 +47,18 @@ class PhysicsOracleTests(unittest.TestCase):
         self.assertEqual(result["subsystems"]["main_explosion_and_crater"]["status"],
                          "no_terrain_probes")
 
+    def test_actual_damage_events_are_diagnostic_not_fabricated(self):
+        snapshot = drowning_snapshot()
+        trace = compatible_trace()
+        trace["damage_events"] = [{
+            "victim_id": "target", "event_power": 12.5,
+            "source_kind": "GroundBreakerMissile"}]
+        report = compare(snapshot, trace)
+        movement = report["subsystems"]["worm_movement_and_knockback"]
+        self.assertEqual(movement["real_damage_event_count"], 1)
+        self.assertFalse(movement["damage_comparison_verified"])
+        self.assertEqual(report["verification"], "NOT_VERIFIED")
+
     def test_trace_mismatch_ids_fail_closed(self):
         snapshot = drowning_snapshot()
         trace = compatible_trace()

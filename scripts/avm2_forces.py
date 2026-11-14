@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from avm2_number_string import as3_string
 
 FORCE_CHANGED = "force_changed"
 
@@ -77,10 +78,12 @@ class Force:
         self._changed()
 
     def to_string(self) -> str:
-        # Structure is source-faithful; precise AS3 Number.toString
-        # formatting (e.g. exponent cutovers) is not fully ported.
-        return (f"Force{{name={self.name},_ax={self._ax},_ay={self._ay},"
-                f"_angle={self._angle},_module={self._module}}}")
+        return (
+            "Force{name=" + as3_string(self.name) +
+            ",_ax=" + as3_string(self._ax) +
+            ",_ay=" + as3_string(self._ay) +
+            ",_angle=" + as3_string(self._angle) +
+            ",_module=" + as3_string(self._module) + "}")
 
 
 class GameForces:

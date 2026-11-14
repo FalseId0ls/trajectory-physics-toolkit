@@ -9,6 +9,8 @@ from dataclasses import dataclass
 import json
 import logging
 import math
+from pathlib import Path
+import time
 import socket
 import socketserver
 import struct
@@ -303,7 +305,18 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                 size, = struct.unpack(">I", header)
                 if not 1 <= size <= MAX_FRAME:
                     raise ValueError("request length exceeds limit")
-                snapshot = json.loads(recv_exact(self.request, size))
+                frame = recv_exact(self.request, size)
+                snapshot = json.loads(frame)
+                if getattr(self.server, "snapshot_dir", None) is not None:
+                    filename = self.server.snapshot_dir / f"snapshot-{time.time_ns()}.json"
+                    with filename.open("xb") as saved:
+                        saved.write(frame)
+                    LOG.info("saved snapshot %s (%d bytes): %s",
+                             snapshot.get("id", "?"), size, filename)
+                if getattr(self.server, "print_snapshots", False):
+                    print("===== BEGIN WORMIX SNAPSHOT =====", flush=True)
+                    print(frame.decode("utf-8"), flush=True)
+                    print("===== END WORMIX SNAPSHOT =====", flush=True)
                 if isinstance(snapshot, dict) and snapshot.get("version") == 2:
                     from drown_solver import analyze_drown
                     result = analyze_drown(snapshot)
@@ -324,11 +337,22 @@ class BridgeServer(socketserver.ThreadingTCPServer):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=51337)
+    parser.add_argument("--dump-snapshots", nargs="?", const="snapshots",
+                        metavar="DIRECTORY", help="save each incoming snapshot to JSON")
+    parser.add_argument("--print-snapshots", action="store_true",
+                        help="print complete snapshot JSON to terminal")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("port must be 1..65535")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    snapshot_dir = Path(args.dump_snapshots).resolve() if args.dump_snapshots else None
+    if snapshot_dir is not None:
+        snapshot_dir.mkdir(parents=True, exist_ok=True)
     with BridgeServer(("127.0.0.1", args.port), BridgeHandler) as server:
+        server.snapshot_dir = snapshot_dir
+        server.print_snapshots = args.print_snapshots
+        if snapshot_dir is not None:
+            LOG.info("snapshot capture enabled: %s", snapshot_dir)
         LOG.info("listening on 127.0.0.1:%d; use adb reverse tcp:%d tcp:%d", args.port, args.port, args.port)
         try:
             server.serve_forever()

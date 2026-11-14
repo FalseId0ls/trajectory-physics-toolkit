@@ -47,9 +47,15 @@ SOURCE_PORTED = {
         "method:nearestObject method:nearestObjectToPoint "
         "method:getGameObjectsInCircle method:isGameObjectsInCircle "
         "method:isGameObjectInZone method:isGameObjectInRectZone "
-        "method:getGameObjectsInZone method:isGobjInRadius "
+        "method:getGameObjectsInZone "
+        "method:getUnitsInCircle method:getGameObjectsInCone "
+        "method:girderCheckGameObjectsInCircle method:getGroundDiff "
+        "method:getNormalInPoint method:getNormal method:nearestFreePoint "
+        "method:isGobjInRadius "
         "method:isGobjInRadiusFast method:isPointInCircle method:distance"),
     "model/GenericPhysicModel.pcode": keys(
+        "constructor:GenericPhysicModel "
+        "method:checkBounds method:hitTestGround method:processCollision "
         "method:getSinkLevel method:hitTestObject method:getHitObjects "
         "method:setSpeedVector method:addSpeedVector "
         "method:setSpeedXY method:addSpeedXY method:clear method:stop "
@@ -60,11 +66,11 @@ SOURCE_PORTED = {
     "model/AmmoPhysicModel.pcode": keys(
         "constructor:AmmoPhysicModel setter:stopOnCollision "
         "method:checkHitObject method:initIgnored "
+        "method:getHitObjects method:setCollisionPretenders "
+        "method:nextState method:processCollision "
         "method:checkEnemiesOnStart method:addToIgnored "
         "method:checkAndAddToIgnored method:isObjectIgnored "
         "method:clear method:setDefault"),
-    "model/NotStuckingPhysicModel.pcode": keys(
-        "getter:radius setter:radius getter:moveLimit setter:moveLimit"),
     "CollideType.pcode": keys("constructor:CollideType"),
     "Joint.pcode": keys("constructor:Joint"),
     "GameObjectUtils.pcode": keys(
@@ -72,12 +78,26 @@ SOURCE_PORTED = {
         "method:spliceDisposedObjects method:spliceDisposedUnits"),
     "HitTest.pcode": keys(
         "constructor:HitTest method:unit method:point "
-        "method:castRayVec method:castRay"),
+        "method:castRayVec method:castRay "
+        "method:gameObject method:gobjUpDown method:gobjLeftRight "
+        "method:circle"),
     "model/RopePhysicModel.pcode": keys(
         "method:normalizeAngle method:clear method:setLength "
         "method:reset method:totalLength getter:angle method:getJoints"),
     "model/GrenadePhysicModel.pcode": keys(
         "method:stabilityCheck method:stabilize method:lifeTimeExpired"),
+    "model/NotStuckingPhysicModel.pcode": keys(
+        "constructor:NotStuckingPhysicModel method:processCollision "
+        "method:collideWithGround getter:radius setter:radius "
+        "getter:moveLimit setter:moveLimit"),
+    "model/AnimalPhysicModel.pcode": keys(
+        "constructor:AnimalPhysicModel method:hitTestGround "
+        "method:nextState method:tryCrawlDown"),
+    "model/UnitPhysicModel.pcode": keys(
+        "constructor:UnitPhysicModel method:stopUnit"),
+    "model/CatPhysicModel.pcode": keys(
+        "constructor:CatPhysicModel method:stopUnit "
+        "method:hitTestGround method:nearestGroundPoint"),
 }
 
 # Do not count control-flow or reconstructed-callback work as fully ported.
@@ -85,11 +105,9 @@ PARTIAL = {
     "Force.pcode": keys("method:toString"),
     "model/PhysParams.pcode": keys("method:toString"),
     "model/GenericPhysicModel.pcode": keys(
-        "constructor:GenericPhysicModel method:nextState "
-        "method:checkBounds method:hitTestGround method:processCollision"),
+        "method:nextState"),
     "model/AmmoPhysicModel.pcode": keys(
-        "method:nextState method:getHitObjects method:hitTestGround "
-        "method:processCollision"),
+        "method:hitTestGround"),
     "model/GrenadePhysicModel.pcode": keys(
         "method:hitTestGround method:processCollision"),
     "model/UnitPhysicModel.pcode": keys("method:nextState"),

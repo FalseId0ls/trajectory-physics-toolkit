@@ -85,6 +85,77 @@ class CachedTerrainTests(unittest.TestCase):
         self.assertTrue(world_c.solid(40, 40))
 
 
+class CapturedSeedTests(unittest.TestCase):
+    def test_shard_spawning_uses_game_lcg_and_preserves_live_snapshot(self):
+        from game_rng import GameRNG
+        rng = GameRNG(1, 17)
+        original_seed = rng.copy()
+        projected = shards.spawn_shards(Impact(200, 120), 0.5, rng)
+        self.assertEqual(len(projected), 10)
+        # Each of 10 shards draws two range values and each helper increments
+        # the original game's counter twice (40 ticks total).
+        self.assertEqual(rng.counter, 57)
+        self.assertEqual(original_seed.counter, 17)
+        self.assertNotEqual(rng.seed, original_seed.seed)
+
+    def test_seeded_shot_replays_only_one_conditional_outcome(self):
+        data = drowning_snapshot()
+        data["rng_state"] = {"seed": 1, "counter": 17}
+        solid = Terrain.from_snapshot(data["terrain"])
+        target = Worm("target", 400, 180, 34, 36, 580, True)
+        worms = [Worm.from_snapshot(w, solid) for w in data["worms"]]
+        candidates = [(Impact(400, 190, None, 10, 1), 0.0,
+                       [[100, 150], [400, 190]], target, 20, 45)]
+        with patch("shards.replay_snapshot_seed",
+                   return_value=(True, False, [[400, 180], [400, 240]], 40)) as actual, \\
+             patch("shards.sample_impact") as monte_carlo:
+            result = shard_assisted_result(
+                data, solid, solid, worms, 1, 50, 90, 70,
+                0, 1, math.pi / 72, 45, candidates)
+        self.assertEqual(actual.call_count, 1)
+        monte_carlo.assert_not_called()
+        self.assertEqual(result["status"], "conditional")
+        self.assertEqual(result["rng_replay"], "snapshot_conditioned")
+        self.assertFalse(result["rng_verified_at_fire"])
+        self.assertTrue(result["seeded_enemy_drowned"])
+        self.assertFalse(result["seeded_ally_drowned"])
+        self.assertNotIn("drown_probability", result)
+        self.assertEqual(result["shard_samples"], 1)
+        self.assertEqual(result["rng_shard_counter_delta"], 40)
+        self.assertIn("NO RNG fire-time lock", result["message"])
+        self.assertIn("angle", result)
+        self.assertIn("taps_up", result)
+
+    def test_seeded_ally_sacrifice_shot_is_still_visible(self):
+        data = drowning_snapshot()
+        data["rng_state"] = {"seed": 8, "counter": 29}
+        solid = Terrain.from_snapshot(data["terrain"])
+        target = Worm("target", 400, 180, 34, 36, 580, True)
+        worms = [Worm.from_snapshot(w, solid) for w in data["worms"]]
+        candidates = [(Impact(400, 190, None, 10, 1), 0.0,
+                       [[100, 150], [400, 190]], target, 20, 45)]
+        with patch("shards.replay_snapshot_seed",
+                   return_value=(True, True, [[400, 180], [400, 240]], 40)):
+            result = shard_assisted_result(data, solid, solid, worms, 1, 50, 90,
+                                          70, 0, 1, math.pi / 72, 45, candidates)
+        self.assertEqual(result["status"], "unsafe")
+        self.assertTrue(result["seeded_ally_drowned"])
+        self.assertIn("taps_down", result)
+
+    def test_snapshot_seed_without_modelled_drowning_is_incomplete(self):
+        data = drowning_snapshot()
+        data["rng_state"] = {"seed": 1, "counter": 0}
+        solid = Terrain.from_snapshot(data["terrain"])
+        target = Worm("target", 400, 180, 34, 36, 580, True)
+        worms = [Worm.from_snapshot(w, solid) for w in data["worms"]]
+        candidates = [(Impact(400, 190, None, 10, 1), 0.0, [], target, 20, 45)]
+        with patch("shards.replay_snapshot_seed", return_value=(False, False, [], 40)):
+            result = shard_assisted_result(data, solid, solid, worms, 1, 50, 90,
+                                          70, 0, 1, math.pi / 72, 45, candidates)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertFalse(result["rng_verified_at_fire"])
+        self.assertIn("NOT a no-shot proof", result["message"])
+
 class BatchTests(unittest.TestCase):
     def test_all_five_impacts_processed_in_parallel_batches(self):
         surface = Terrain.from_snapshot(terrain(512, 240, lambda x, y: False))

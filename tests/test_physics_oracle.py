@@ -54,6 +54,14 @@ class PhysicsOracleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "IDs do not match"):
             compare(snapshot, trace)
 
+    def test_wrong_battle_with_same_snapshot_id_is_rejected_by_rng(self):
+        snapshot = drowning_snapshot()
+        snapshot["rng_state"] = {"seed": 15, "counter": 20}
+        trace = compatible_trace()
+        trace["rng_at_snapshot"] = {"seed": 16, "counter": 20}
+        with self.assertRaisesRegex(ValueError, "RNG anchors disagree"):
+            compare(snapshot, trace)
+
     def test_trace_actual_projectile_motion_is_separately_compared(self):
         snapshot = drowning_snapshot()
         trace = compatible_trace()

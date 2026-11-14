@@ -351,6 +351,36 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                                  snapshot.get("snapshot_id", "?"), len(samples))
                     result = {"version": 2, "id": snapshot.get("snapshot_id"),
                               "status": "trace_saved"}
+                    if getattr(self.server, "snapshot_dir", None) is not None:
+                        # Compare against the actual matching shot snapshot
+                        # automatically, but never let an incomplete trace
+                        # become an engine-verified prediction.
+                        try:
+                            from physics_oracle import _find_snapshot, compare
+                            source = _find_snapshot(
+                                self.server.snapshot_dir,
+                                snapshot.get("snapshot_id"),
+                                snapshot.get("rng_at_snapshot"))
+                            original = json.loads(source.read_text(encoding="utf-8"))
+                            comparison = compare(original, snapshot)
+                            output = self.server.snapshot_dir / (
+                                f"physics-diff-{time.time_ns()}.json")
+                            output.write_text(json.dumps(
+                                comparison, indent=2, allow_nan=False),
+                                encoding="utf-8")
+                            result["physics_diff_saved"] = str(output)
+                            result["physics_verified"] = False
+                            result["prediction_contradicted"] = comparison[
+                                "prediction_contradicted"]
+                            result["main_flight_status"] = comparison[
+                                "subsystems"]["main_flight"]["status"]
+                            LOG.info("game-vs-solver physics diff: %s; "
+                                     "contradiction=%s",
+                                     output, result["prediction_contradicted"])
+                        except (OSError, ValueError, TypeError, KeyError,
+                                ImportError) as error:
+                            LOG.warning("Physics oracle unavailable for trace %s: %s",
+                                        snapshot.get("snapshot_id"), error)
                     reply = json.dumps(result, separators=(",", ":")).encode("utf-8")
                     self.request.sendall(struct.pack(">I", len(reply)) + reply)
                     continue

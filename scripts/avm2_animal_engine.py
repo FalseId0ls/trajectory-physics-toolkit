@@ -46,6 +46,63 @@ class AnimalEngineAPI(GenericCollisionAPI):
         else:
             super_next_state()
 
+    def try_wall_crawl(self, desired_x: int, initial_y: int,
+                       upwards: bool, moving_left: bool) -> bool:
+        """AnimalPhysicModel.tryWallCrawl source-shaped side-step loop.
+
+        First reject blocked vertical terrain at the starting Y. Then
+        step up/down up to crawlHeight pixels; abort at a blocked
+        gobjUpDown probe, or move when side clearance exists AND the
+        downward probe at y+1 finds footing. Both probes use original
+        HitTest pixel shapes; no rectangle approximation.
+        """
+        if self.hit.gobj_up_down(
+                desired_x, initial_y, self.half_height,
+                False, upwards, False):
+            return False
+        y = initial_y
+        for _ in range(1, self.crawl_height + 1):
+            y += -1 if upwards else 1
+            if self.hit.gobj_up_down(
+                    desired_x, y, self.half_height,
+                    False, upwards, False):
+                return False
+            side_free = not self.hit.gobj_left_right(
+                desired_x, y, self.half_height, False, moving_left)
+            below_solid = self.hit.gobj_up_down(
+                desired_x, y + 1, self.half_height, False, False)
+            if side_free and below_solid:
+                self.x = desired_x
+                self.y = y
+                return True
+        return False
+
+    def next_crawl_pos(self, desired_x: int, dispatch_event=None) -> bool:
+        """AnimalPhysicModel.nextCrawlPos with source event positions.
+
+        The decompiled event class has obfuscated static keys '-ez'
+        (blocked wall) and '-2E' (walked off support). The callback
+        receives those exact pcode symbols; full AIR dispatch side
+        effects cannot be invented from a source-only adapter.
+        """
+        left = self.crawling < 0
+        if self.hit.gobj_left_right(
+                desired_x, self.y, self.half_height, False, left):
+            if (self.try_wall_crawl(desired_x, self.y, False, left)
+                    or self.try_wall_crawl(desired_x, self.y, True, left)):
+                return True
+            if dispatch_event is not None:
+                dispatch_event("_-ez")
+            return False
+        if self.try_crawl_down(desired_x, self.y):
+            return True
+        self.stable = False
+        self.x = desired_x
+        self.y = self.y + self.crawl_height - 1
+        if dispatch_event is not None:
+            dispatch_event("_-2E")
+        return False
+
     def try_crawl_down(self, desired_x: int, initial_y: int) -> bool:
         # Increments y BEFORE each test, limits traversal by
         # crawlHeight-1 and the water sink boundary.

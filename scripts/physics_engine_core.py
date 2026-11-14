@@ -43,6 +43,10 @@ def to_phys_precision(angle: float) -> float:
     AVM2 Math.round(x) ties toward +infinity, so floor(x+0.5) is the
     correct translation (Python round() uses ties-to-even).
     """
+    if not math.isfinite(angle):
+        return float(angle)  # AVM2 Math.round(NaN/Infinity) preserves it
+    if angle == 0:
+        return float(angle)  # Preserve signed zero from AVM2 Number
     return math.floor(angle * 10_000_000.0 + 0.5) / 10_000_000.0
 
 

@@ -58,6 +58,39 @@ class GameObjectUtils:
         pass
 
     @staticmethod
+    def update_trace_points_position(
+            points: list, x: int, y: int, angle: float, power: float,
+            forces: list | None = None, segments: int = 10,
+            samples_per_segment: int = 4) -> None:
+        """Original GameObjectUtils.updateTracePointsPosition pcode.
+
+        Per segment: velocity / samples_per_segment, update each
+        existing point if non-null; then x/y advance with AVM2 int()
+        coercion and sum all Force objects in REVERSE vector order.
+        The original accepts zero samples-per-segment, but that
+        would introduce NaN/Infinity in Number division; this pure
+        source adapter requires the usable positive parameter range.
+        """
+        if segments < 0 or samples_per_segment < 1:
+            raise ValueError("invalid trace segment count")
+        vx, vy = float(power) * math.cos(angle), float(power) * math.sin(angle)
+        forces = [] if forces is None else forces
+        px, py = as3_int(x), as3_int(y)
+        for segment in range(segments):
+            step_x = vx / samples_per_segment
+            step_y = vy / samples_per_segment
+            for offset in range(samples_per_segment):
+                item = points[offset + segment * samples_per_segment]
+                if item is not None:
+                    item.x = px + offset * step_x
+                    item.y = py + offset * step_y
+            px = as3_int(px + vx)
+            py = as3_int(py + vy)
+            for force in reversed(forces):
+                vx += force.ax
+                vy += force.ay
+
+    @staticmethod
     def splice_disposed_objects(objects: list | None) -> None:
         # Source loops backwards from length-1, removing NULL or disposed.
         if objects:

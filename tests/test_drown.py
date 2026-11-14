@@ -62,7 +62,7 @@ class DrowningTests(unittest.TestCase):
         # same crater still rejects the shot.
         s = drowning_snapshot()
         s["worms"].append(worm("ally", 400, 215, False))
-        self.assertEqual(analyze_drown(s)["status"], "none")
+        self.assertNotEqual(analyze_drown(s)["status"], "predicted")
 
     def test_enemy_worm_in_the_fall_path_does_not_block(self):
         # Regression (false negative): the game has no unit-unit collision

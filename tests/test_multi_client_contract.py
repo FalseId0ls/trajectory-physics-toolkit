@@ -55,7 +55,7 @@ class ClientContractTests(unittest.TestCase):
         self.assertIn('result.hasOwnProperty("estimated_damage")', MOD)
         self.assertIn('Math.ceil(Number(result.estimated_damage))', MOD)
         self.assertIn('result.hasOwnProperty("analysis_ms")', MOD)
-        self.assertIn('previous aim is STALE', MOD)
+        self.assertIn('previous aim may be STALE', MOD)
         self.assertNotIn('shown = null; FugasDiagnostics.clearPaths();', MOD)
 
     def test_conditional_seed_result_is_distinct_from_random_probability(self):

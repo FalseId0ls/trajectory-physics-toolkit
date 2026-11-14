@@ -48,7 +48,7 @@ SOURCE_PORTED = {
         "method:getGameObjectsInCircle method:isGameObjectsInCircle "
         "method:isGameObjectInZone method:isGameObjectInRectZone "
         "method:getGameObjectsInZone "
-        "method:teleportUnit "
+        "method:teleportUnit method:processEachUnitCollidingUnits "
         "method:getUnitsInCircle method:getGameObjectsInCone "
         "method:girderCheckGameObjectsInCircle method:getGroundDiff "
         "method:getNormalInPoint method:getNormal method:nearestFreePoint "
@@ -100,7 +100,7 @@ SOURCE_PORTED = {
         "method:tryWallCrawl method:nextCrawlPos"),
     "model/UnitPhysicModel.pcode": keys(
         "constructor:UnitPhysicModel method:stopUnit "
-        "method:processUnit method:nextRollPos"),
+        "method:processUnit method:nextRollPos method:processCollision"),
     "model/CatPhysicModel.pcode": keys(
         "constructor:CatPhysicModel method:stopUnit "
         "method:hitTestGround method:nearestGroundPoint"),

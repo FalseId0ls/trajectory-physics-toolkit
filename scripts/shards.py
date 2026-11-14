@@ -255,8 +255,14 @@ def falloff(bx: int, by: int, wx: int, wy: int, radius: float, unit: bool) -> fl
 
 def explode(world: World, bx: int, by: int, crater: int, damage: float,
             damage_radius: float, worms: list[WormState], shards: list[ShardState],
-            victim: str | None = None) -> None:
+            victim: str | None = None, trace_out: dict | None = None,
+            frame_tick: int = -1) -> None:
     """§_-Z1C§.inflictDamage: carve, damage units, pop surviving shards."""
+    if trace_out is not None:
+        trace_out.setdefault("explosions", []).append({
+            "frame": frame_tick, "x": bx, "y": by, "crater_radius": crater,
+            "damage": damage, "damage_radius": damage_radius
+        })
     world.carve(bx, by, crater)
     for worm in worms:
         if worm.state in ("drowned", "dead", "lost"):
@@ -465,17 +471,25 @@ def replay_snapshot_seed(terrain: Terrain, permanent: Terrain, impact, target: W
 def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                worms: list[Worm], gravity: float, main_crater: int,
                main_damage: float, main_damage_radius: float,
-               rng: random.Random):
+               rng: random.Random, trace_out: dict | None = None):
     """Simulate the whole post-blast world once. Returns
     (enemy_drowned, any_ally_drowned, enemy_path)."""
     world = World(terrain, permanent)
     states = [WormState.from_worm(w) for w in worms]
     enemy = next(s for s in states if s.ident == target.id)
     shards = spawn_shards(impact, math.atan2(impact.vy, impact.vx), rng)
+    if trace_out is not None:
+        trace_out["shard_spawns"] = [
+            {"index": i, "x": a.x, "y": a.y, "vx": a.dx, "vy": a.dy,
+             "fuse": a.fuse} for i, a in enumerate(shards)
+        ]
+        if hasattr(rng, "state"):
+            trace_out["rng_after_spawns"] = rng.state()
     # The warhead's inflictDamage runs after the shards are spawned, so its
     # blast pops every shard in addition to damaging the units.
     explode(world, impact.x, impact.y, main_crater, main_damage, main_damage_radius,
-            states, shards, victim=impact.victim)
+            states, shards, victim=impact.victim, trace_out=trace_out,
+            frame_tick=-1)
     for _frame in range(MAX_FRAMES):
         for state in states:
             step_worm(world, state, gravity)
@@ -489,7 +503,22 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                 if shard.fuse <= 0:
                     shard.live = False
                     explode(world, shard.x, shard.y, SHARD_CRATER, SHARD_DAMAGE,
-                            SHARD_DAMAGE_RADIUS, states, shards)
+                            SHARD_DAMAGE_RADIUS, states, shards,
+                            trace_out=trace_out, frame_tick=_frame)
+        if trace_out is not None:
+            trace_out.setdefault("frames", []).append({
+                "tick": _frame,
+                "shards": [
+                    {"index": i, "x": p.x, "y": p.y, "vx": p.dx,
+                     "vy": p.dy, "live": p.live}
+                    for i, p in enumerate(shards)
+                ],
+                "worms": [
+                    {"id": p.ident, "x": p.x, "y": p.y,
+                     "vx": p.dx, "vy": p.dy, "hp": p.hp, "state": p.state}
+                    for p in states
+                ]
+            })
         if not live_shards and all(state.resolved for state in states):
             break
     ally_drowned = any(s.state == "drowned" and not s.enemy for s in states)

@@ -162,9 +162,31 @@ package {
         }
 
         private static function describeUnit(unit:Object, enemy:Boolean):Object {
-            return {id:String(unit.getId()), x:Number(unit.x), y:Number(unit.y),
-                width:Number(unit.width), height:Number(unit.height), hp:Number(unit.hp),
-                speed_x:Number(unit.speedX), speed_y:Number(unit.speedY), enemy:enemy};
+            var result:Object = {
+                id:String(unit.getId()), x:Number(unit.x), y:Number(unit.y),
+                width:Number(unit.width), height:Number(unit.height),
+                hp:Number(unit.hp), speed_x:Number(unit.speedX),
+                speed_y:Number(unit.speedY), enemy:enemy,
+                stable:Boolean(unit.stable),
+                physics_state_valid:false
+            };
+            // The actual UnitPhysicModel publicly exposes rolling,
+            // crawling and rollable. Zero speed alone does not mean
+            // the unit is standing still: nextState() may crawl/roll
+            // without having nonzero speedX or speedY.
+            try {
+                var model:Object = unit.getPhysicModel();
+                if (model != null) {
+                    result.rolling = int(model.rolling);
+                    result.crawling = int(model.crawling);
+                    result.rollable = Boolean(model.rollable);
+                    result.physics_stable = Boolean(model.stable);
+                    result.physics_state_valid = true;
+                }
+            } catch (readError:Error) {
+                result.physics_state_error = String(readError);
+            }
+            return result;
         }
 
         private static function readState():Object {
@@ -351,6 +373,14 @@ package {
             // Gameplay may consume more draws before the actual weapon fires,
             // so this MUST NOT be used to promise exact impact predictions.
             snapshot.rng_state = captureRngState();
+            // This is a read-only source game frame counter, useful for
+            // checking whether the world continued ticking between
+            // analysis and the actual firing. It does not pause gameplay.
+            try {
+                snapshot.scene_frame = int(state.scene.gameObjectProcessor.getFrameCounter());
+            } catch (frameError:Error) {
+                snapshot.scene_frame_error = String(frameError);
+            }
             if (rngAtRequest != null) {
                 snapshot.rng_at_request = rngAtRequest;
                 if (snapshot.rng_state != null)

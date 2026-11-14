@@ -1,0 +1,118 @@
+"""Fail-closed differential tests for original game observation."""
+import copy
+import math
+import unittest
+
+from bridge import Impact, Terrain, Worm, simulate
+from game_rng import GameRNG
+from physics_oracle import compare
+from shards import run_sample
+from test_drown import drowning_snapshot
+from test_shot_validation import shot_trace
+
+
+EXPECTED = {
+    "main_flight", "terrain_collision", "main_explosion_and_crater",
+    "worm_movement_and_knockback", "ten_shards",
+    "shard_collisions_and_explosions", "game_rng", "other_game_events",
+}
+
+
+def compatible_trace():
+    trace = shot_trace()
+    trace["target_id"] = "target"
+    trace["weapon"] = "GroundBreaker"
+    trace["initial_worms"] = [
+        {"id": "shooter", "hp": 580},
+        {"id": "target", "hp": 580},
+    ]
+    for frame in trace["samples"]:
+        for unit in frame.get("units", []):
+            if unit["id"] == "enemy":
+                unit["id"] = "target"
+    return trace
+
+
+class PhysicsOracleTests(unittest.TestCase):
+    def test_all_eight_subsystems_default_to_unverified(self):
+        snapshot = drowning_snapshot()
+        trace = compatible_trace()
+        result = compare(snapshot, trace)
+        self.assertEqual(result["verification"], "NOT_VERIFIED")
+        self.assertEqual(set(result["subsystems"]), EXPECTED)
+        self.assertTrue(all(not item["engine_verified"]
+                            for item in result["subsystems"].values()))
+        self.assertEqual(result["subsystems"]["main_flight"]["status"],
+                         "main_missile_not_observed")
+        self.assertEqual(result["subsystems"]["main_explosion_and_crater"]["status"],
+                         "no_terrain_probes")
+
+    def test_trace_mismatch_ids_fail_closed(self):
+        snapshot = drowning_snapshot()
+        trace = compatible_trace()
+        trace["snapshot_id"] = 999
+        with self.assertRaisesRegex(ValueError, "IDs do not match"):
+            compare(snapshot, trace)
+
+    def test_trace_actual_projectile_motion_is_separately_compared(self):
+        snapshot = drowning_snapshot()
+        trace = compatible_trace()
+        trace["samples"][0]["objects"] = [{
+            "id": "84", "kind": "ru.pragmatix.wormix.weapons.ammo::GroundBreakerMissile",
+            "x": 100, "y": 150, "vx": 45, "vy": 0
+        }]
+        trace["samples"][1]["objects"] = [{
+            "id": "84", "kind": "ru.pragmatix.wormix.weapons.ammo::GroundBreakerMissile",
+            "x": 146, "y": 150, "vx": 45, "vy": 1
+        }]
+        result = compare(snapshot, trace)
+        self.assertEqual(result["subsystems"]["main_flight"]["observed_frames"], 2)
+        self.assertFalse(result["subsystems"]["main_flight"]["engine_verified"])
+
+    def test_object_truncation_does_not_become_verified(self):
+        snapshot = drowning_snapshot()
+        trace = compatible_trace()
+        trace["object_cap_exceeded"] = True
+        trace["events_truncated"] = True
+        result = compare(snapshot, trace)
+        self.assertTrue(result["subsystems"]["other_game_events"]["object_cap_exceeded"])
+        self.assertTrue(result["subsystems"]["other_game_events"]["events_truncated"])
+        self.assertEqual(result["verification"], "NOT_VERIFIED")
+
+    def test_simulator_exposes_main_terrain_collision_for_differential(self):
+        snapshot = drowning_snapshot()
+        t = Terrain.from_snapshot(snapshot["terrain"])
+        shooter = Worm.from_snapshot(snapshot["shooter"], t)
+        units = [Worm.from_snapshot(w, t) for w in snapshot["worms"]]
+        frames = []
+        hit = simulate(t, shooter, units, 0, 45, 1, 0,
+                       frame_states=frames)
+        self.assertIsNotNone(hit)
+        self.assertTrue(frames)
+        self.assertEqual(frames[0]["phase"], "pre_move")
+        self.assertTrue(any(x["phase"] in ("terrain_collision", "worm_collision")
+                            for x in frames))
+
+    def test_one_seeded_post_explosion_records_all_modeled_components(self):
+        snapshot = drowning_snapshot()
+        terrain = Terrain.from_snapshot(snapshot["terrain"])
+        permanent_data = dict(snapshot["terrain"])
+        permanent_data["data"] = snapshot["terrain"]["permanent_data"]
+        permanent = Terrain.from_snapshot(permanent_data)
+        units = [Worm.from_snapshot(w, terrain) for w in snapshot["worms"]]
+        rng = GameRNG(1, 0)
+        detail = {"probe_points": [(400, 200), (400, 210)]}
+        run_sample(terrain, permanent, Impact(400, 190, None, 2, 8),
+                   units[1], units, 1, 69, 50, 90, rng, trace_out=detail)
+        self.assertEqual(len(detail["shard_spawns"]), 10)
+        self.assertEqual(detail["rng_after_spawns"]["counter"], 40)
+        self.assertTrue(detail["frames"])
+        self.assertTrue(detail["explosions"])
+        self.assertIn("events", detail)
+        self.assertEqual(len(detail["final_terrain_probe"]), 2)
+        self.assertTrue(any("worms" in f and "shards" in f
+                            for f in detail["frames"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

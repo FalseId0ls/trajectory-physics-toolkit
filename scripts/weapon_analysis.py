@@ -7,6 +7,7 @@ GroundBreaker and WatermelonBomb use their own launch power limits.
 from __future__ import annotations
 
 import math
+import time
 from bridge import (
     EPSILON, Impact, Terrain, Worm, aim_candidates, expected_damage, integer,
     number, simulate,
@@ -197,13 +198,17 @@ def hellmelon_impact(terrain: Terrain, shooter: Worm, angle: float, power: float
 
 
 def analyze_weapon(snapshot: dict) -> dict:
+    started = time.perf_counter()
     if snapshot.get("version") != 2:
         raise ValueError("unsupported snapshot version")
     if snapshot.get("weapon") == "Mortar":
-        return mortar_aim(snapshot)
-    if snapshot.get("weapon") in ("GroundBreaker", "WatermelonBomb"):
+        result = mortar_aim(snapshot)
+    elif snapshot.get("weapon") in ("GroundBreaker", "WatermelonBomb"):
         from drown_solver import analyze_drown
-        return analyze_drown(snapshot)
-    return {"version": 2, "id": snapshot.get("id"),
-            "status": "unsupported",
-            "message": "Equipped weapon has no supported analysis model."}
+        result = analyze_drown(snapshot)
+    else:
+        result = {"version": 2, "id": snapshot.get("id"),
+                  "status": "unsupported",
+                  "message": "Equipped weapon has no supported analysis model."}
+    result["analysis_ms"] = round(1000 * (time.perf_counter() - started))
+    return result

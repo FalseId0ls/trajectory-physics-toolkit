@@ -92,16 +92,18 @@ class AnimalEngineAPI(GenericCollisionAPI):
             if (self.try_wall_crawl(desired_x, self.y, False, left)
                     or self.try_wall_crawl(desired_x, self.y, True, left)):
                 return True
-            if dispatch_event is not None:
-                dispatch_event("_-ez")
+            if dispatch_event is None:
+                raise RuntimeError("AIR wall collision event dispatcher required")
+            dispatch_event("_-ez")
             return False
         if self.try_crawl_down(desired_x, self.y):
             return True
         self.stable = False
         self.x = desired_x
         self.y = self.y + self.crawl_height - 1
-        if dispatch_event is not None:
-            dispatch_event("_-2E")
+        if dispatch_event is None:
+            raise RuntimeError("AIR ledge fall event dispatcher required")
+        dispatch_event("_-2E")
         return False
 
     def try_crawl_down(self, desired_x: int, initial_y: int) -> bool:

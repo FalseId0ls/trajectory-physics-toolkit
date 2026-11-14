@@ -4,6 +4,7 @@ These tests check individual opcode translations. They do NOT establish
 complete AIR-game parity; that requires recorded live event comparison.
 """
 import math
+import random
 import unittest
 from unittest.mock import patch
 
@@ -11,7 +12,7 @@ from bridge import Terrain
 from physics_engine_core import (
     HIT_BOTTOM, HIT_LEFT, HIT_RIGHT, HIT_TOP, as3_int,
     generic_substep_count, grenade_ground_bounce,
-    source_wind_acceleration,
+    source_wind_acceleration, grenade_perimeter_hit,
 )
 import shards
 from test_bridge import terrain
@@ -43,6 +44,23 @@ class ExactGrenadeOpcodeTests(unittest.TestCase):
                          (4, -3.5))
         self.assertEqual(grenade_ground_bounce(8, -7, 15, 0.5),
                          (4, -3.5))
+
+    def test_all_four_hit_sides_match_decompiled_perimeter(self):
+        # This is a literal loop from GrenadePhysicModel.hitTestGround,
+        # compared to the production optimized 5x5 row-mask routine.
+        rng = random.Random(20261114)
+        filled = {(x, y) for y in range(80) for x in range(80)
+                  if rng.random() < 0.28}
+        surface = Terrain.from_snapshot(
+            terrain(80, 80, lambda x, y: (x, y) in filled))
+        empty = Terrain.from_snapshot(
+            terrain(80, 80, lambda x, y: False))
+        world = shards.World(surface, empty)
+        for y in range(3, 77, 3):
+            for x in range(3, 77, 3):
+                expected = grenade_perimeter_hit(world.solid, x, y)
+                self.assertEqual(shards.shard_box_hit(world, x, y),
+                                 expected, (x, y))
 
     def test_invalid_masks_fail(self):
         with self.assertRaises(ValueError):

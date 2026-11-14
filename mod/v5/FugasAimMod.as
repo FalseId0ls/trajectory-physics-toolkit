@@ -594,6 +594,7 @@ package {
                     initial_worms:previous.state.worms,
                     rng_at_snapshot:previous.rng_state,
                     event_reason:trace.reason,
+                    trigger_elapsed_ms:trace.triggerMs,
                     fire_time_rng_verified:false,
                     samples:trace.samples
                 };

@@ -562,7 +562,9 @@ package {
             pending = {state:state, id:serial, rng_state:snapshot.rng_state};
             capture = null;
             socket.writeUnsignedInt(bytes.length); socket.writeBytes(bytes); socket.flush();
-            deadline = getTimer() + TIMEOUT;
+            // Full-map Mortar scoring covers every legal tap and eight
+            // reproducible multi-projectile RNG scenarios per angle.
+            deadline = getTimer() + (state.weapon == "Mortar" ? 60000 : TIMEOUT);
             FugasDiagnostics.mark("snapshot " + serial + " sent; game RNG " +
                 (snapshot.rng_state == null ? "unavailable" :
                  ("seed " + snapshot.rng_state.seed + ", counter " +

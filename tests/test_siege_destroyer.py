@@ -145,6 +145,23 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertIn("main", out["limitations"].lower())
         self.assertNotIn("expected_damage", out)
 
+    def test_full_attack_event_wiring_is_deterministic(self):
+        d = snapshot()
+        d["mortar_upgrade"]["extra_missiles"] = 1
+        def collide(ammo, world, actors):
+            ammo.live = False
+            worm = next(a for a in actors if a.id == "enemy")
+            return Impact(worm.state.x, worm.state.y, "enemy",
+                          ammo.body.dx, ammo.body.dy)
+        with patch("siege_destroyer._step_ammo", side_effect=collide):
+            a = _shot(d, 0.0, 0, GameRNG(12345, 6))
+            b = _shot(d, 0.0, 0, GameRNG(12345, 6))
+        self.assertEqual(a, b)
+        self.assertEqual(a["shells"], 2)
+        self.assertEqual(a["shards"], 10)
+        self.assertGreater(a["hp_loss"], 0)
+        self.assertLessEqual(a["hp_loss"], 500)
+
     def test_new_mortar_snapshot_dispatches_full_attack(self):
         d = snapshot()
         with patch("siege_destroyer.maximize_mortar_damage",

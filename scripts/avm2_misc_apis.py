@@ -18,6 +18,8 @@ import math
 from typing import Callable, Any
 
 from physics_engine_core import as3_int
+from avm2_generic_api import GenericPhysicModelAPI
+from avm2_phys_params import PhysParams
 
 
 def as3_uint(value: float | int) -> int:
@@ -106,12 +108,17 @@ class GameObjectUtils:
                     units.pop(i)
 
 
-class RopeAPI:
-    """Subset of RopePhysicModel methods that do not run the rope solver."""
+class RopeAPI(GenericPhysicModelAPI):
+    """RopePhysicModel source methods and Generic inherited state."""
 
-    def __init__(self, x: int = 0, y: int = 0):
-        self.x, self.y = as3_int(x), as3_int(y)
+    def __init__(self, x: int = 0, y: int = 0,
+                 params: PhysParams | None = None):
+        # Rope constructor creates joints BEFORE Generic super(params),
+        # then sets keepUnstable and the static MAX_LENGTH=380.
         self.joints: list[Joint] = []
+        super().__init__(params if params is not None else PhysParams(0))
+        self.keep_unstable = True
+        self.x, self.y = as3_int(x), as3_int(y)
         self.last_joint = 0
         self.length = 0
         self.max_length = 380
@@ -202,6 +209,67 @@ class RopeAPI:
             px += dx
             py += dy
         return False
+
+    def work(self) -> int:
+        """RopePhysicModel.work exact vector projection and force order.
+
+        Project predicted x+dx/y+dy onto current rope segment of
+        fixed 'length', calculate residual velocity, add all named
+        forces in insertion order, round PhysParams dx/dy/px/py and
+        assign integer x/y from floor. Returns uint(max of the
+        truncation-toward-zero displacements from old position).
+        """
+        joint = self.joints[self.last_joint]
+        tx = self.x - joint.x + self.phys_params.dx
+        ty = self.y - joint.y + self.phys_params.dy
+        distance = math.hypot(tx, ty)
+        scale = (self.length / distance if distance != 0 else
+                 (math.inf if self.length > 0 else math.nan))
+        nx = joint.x + tx * scale
+        ny = joint.y + ty * scale
+        vx = nx - self.x
+        vy = ny - self.y
+        for force in self.phys_params.forces.values():
+            vx += force.ax
+            vy += force.ay
+        self.phys_params.dx = vx
+        self.phys_params.dy = vy
+        dx = abs(as3_int(nx - self.x))
+        dy = abs(as3_int(ny - self.y))
+        self.phys_params.px = nx
+        self.phys_params.py = ny
+        # The original assigns Math.floor() to int fields.
+        self.phys_params._x = as3_int(math.floor(nx) if math.isfinite(nx) else nx)
+        self.phys_params._y = as3_int(math.floor(ny) if math.isfinite(ny) else ny)
+        return max(dx, dy)
+
+    def render_rope(self, broken_line_factory=None,
+                    add_to_ammo_layer=None) -> None:
+        """RopePhysicModel.renderRope original BrokenLine drawing calls.
+
+        AIR graphics resources are not fabricated. Caller supplies
+        BrokenLine(width=4, color=16448250) constructor and Scene
+        addElementToCertainSortingLayer(line, AMMO_LAYER).
+        """
+        if self.rope_line is None:
+            if broken_line_factory is None or add_to_ammo_layer is None:
+                raise RuntimeError("original BrokenLine factory and AIR Scene callback required")
+            self.rope_line = broken_line_factory(4, 16448250)
+            add_to_ammo_layer(self.rope_line)
+        line = self.rope_line
+        line.clear()
+        joint = self.joints[0]
+        line.begin_draw()
+        line.move_to(joint.x, joint.y)
+        for i in range(self.last_joint):
+            joint = self.joints[i + 1]
+            line.line_to(joint.x, joint.y)
+        joint = self.joints[self.last_joint]
+        angle = math.atan2(joint.y - self.y, joint.x - self.x)
+        tip_x = as3_int(self.x + math.cos(angle) * 15)
+        tip_y = as3_int(self.y + math.sin(angle) * 15)
+        line.line_to(tip_x, tip_y)
+        line.end_draw()
 
     def get_joints(self) -> list[Joint]:
         # Return ORIGINAL array object, not a copy.

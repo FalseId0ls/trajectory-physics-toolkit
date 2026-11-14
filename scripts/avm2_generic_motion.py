@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 import math
 from typing import Callable, Iterable
 
-from physics_engine_core import as3_int
+from physics_engine_core import as3_int, to_phys_precision
+from avm2_forces import Force
 
 
 @dataclass
@@ -27,11 +28,22 @@ class MotionBody:
     disposed: bool = False
     stopped: bool = False
     collides: bool = True
-    # force insertion order is the game's Object enumeration order.
-    forces: list[tuple[float, float]] = field(default_factory=list)
+    # The original PhysParams.forces Object may hold dynamic Force
+    # instances. Tuple acceleration snapshots are supported for existing
+    # bridge snapshots; both paths apply PhysParams precision after update.
+    forces: list[tuple[float, float] | Force] = field(default_factory=list)
     x: int = field(init=False)
     y: int = field(init=False)
     last_travelled_distance: int = 0
+
+    def __setattr__(self, name: str, value) -> None:
+        # All four PhysParams dx/dy/px/py setters call
+        # MathUtil.toPhysPrecision (1e-7) on EVERY assignment.
+        # Applying this only to angle at firing is insufficient:
+        # per-substep precision can change which terrain pixel is hit.
+        if name in ("px", "py", "dx", "dy"):
+            value = to_phys_precision(float(value))
+        object.__setattr__(self, name, value)
 
     def __post_init__(self) -> None:
         self.x = math.floor(self.px)
@@ -136,9 +148,13 @@ def next_state(body: MotionBody, hooks: MotionHooks | None = None,
     body.last_travelled_distance = as3_int(math.hypot(
         body.x - initial_x, body.y - initial_y)) % (1 << 32)
     if not body.stable:
-        for ax, ay in body.forces:
+        for force in body.forces:
+            if isinstance(force, Force):
+                ax, ay = force.ax, force.ay
+            else:
+                ax, ay = force
             if abs(ax) > epsilon:
-                body.dx += ax
+                body.dx += ax  # PhysParams.dx setter quantizes to 1e-7
             if abs(ay) > epsilon:
-                body.dy += ay
+                body.dy += ay  # PhysParams.dy setter quantizes to 1e-7
     return body

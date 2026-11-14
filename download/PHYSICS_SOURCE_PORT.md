@@ -283,6 +283,56 @@ python3 scripts/physics_port_coverage.py 'scripts(2).zip' \
     --output physics-port-coverage-pass3.json
 ```
 
+## Pass IV: 30 additional methods from original bytecode
+
+This pass compares directly with the original user-uploaded
+`scripts(2).zip` and checks that **all thirty** named members were
+`unported` in the pass-III inventory. It implements them with
+source-focused tests; no method receives a live-engine verification flag
+without real AIR differential evidence.
+
+| Pcode class | Methods newly source-translated |
+| --- | ---: |
+| `CollideType`, `Joint` | 2 constructors |
+| `GameObjectUtils` | 3 (constructor and disposed-vector splices) |
+| `HitTest` | 5 (constructor, unit, point, castRayVec, castRay) |
+| `RopePhysicModel` | 7 (normalizeAngle, clear, setLength, reset, totalLength, angle getter, getJoints) |
+| `GrenadePhysicModel` | 3 (stabilityCheck, stabilize, lifeTimeExpired) |
+| `GenericPhysicModel` | 3 (getSinkLevel, hitTestObject, getHitObjects) |
+| `AmmoPhysicModel` | 2 (checkHitObject, initIgnored) |
+| `Physics` | 5 (constructor, nearestObject, nearestObjectToPoint, getGameObjectsInCircle, isGameObjectsInCircle) |
+| **Total** | **30** |
+
+Modules: `avm2_misc_apis.py`, `avm2_hit_test_api.py`,
+`avm2_grenade_events.py`; additions to `avm2_generic_api.py`,
+`avm2_ammo_api.py`, and `avm2_physics_queries.py`.
+Source-grounded tests:
+`test_pcode_pass4_misc.py` and `test_pcode_pass4_physics.py`.
+
+### Source method count after Pass IV
+
+| Status | Pass III | Pass IV |
+| --- | ---: | ---: |
+| Source-translated and unit-tested | 87 | **117** |
+| Partial | 14 | **14** |
+| Unported | 78 | **48** |
+| Total named members in 17 pcode files | 179 | 179 |
+| **Not fully source-translated** | **92 (51.40%)** | **62 (34.64%)** |
+
+This **34.64% is only a count of named physics methods and
+constructors**. It is not a workload/complexity measure or a guarantee
+that 65.36% of game physics is correct. Critical Scene, physics
+listeners, HitTest.gameObject, live unit terrain geometry, hidden AVM2
+closures, frame/event scheduling, and damage dependencies are
+**not included in this denominator**. Some new source-matched methods
+require injected real Scene callbacks and are not yet used in the
+production Fugas, Mortar, or Hellmelon simulator.
+
+The current implementation is **not** proven 100% identical to the AIR
+game. Previously observed false-positive Fugas drowning remains
+unresolved until complete live trajectory, collision, and event
+comparisons succeed.
+
 ## Remaining engine classes, with *unverified* coverage
 
 All of the following have functions still requiring individual

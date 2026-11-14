@@ -78,6 +78,59 @@ class AnimalEngineAPI(GenericCollisionAPI):
                 return True
         return False
 
+    def process_collision(self, other, previous_x: int, previous_y: int,
+                          custom_damage=None) -> None:
+        """AnimalPhysicModel.processCollision with source exact branch order.
+
+        Obstructed previous position triggers original customDamage
+        (explicit callback). Downward, near-vertical/slow impacts with
+        ground below scan up to six pixels, then stop and stabilize or
+        emit stop_moving if keepUnstable. Other hits restore old XY and
+        damp X by -0.3 or -0.6; upward Y rebounds with coefficient -0.8.
+        Finally epsilonSpeedCheck(.001) and stop() run on all ground
+        contacts, not unit-object collisions.
+        """
+        if other is not None:
+            return
+        if self.hit.game_object(previous_x, previous_y,
+                                self.half_height):
+            if custom_damage is None:
+                raise RuntimeError("AIR damage customDamage callback required")
+            custom_damage(
+                previous_x, previous_y, self.half_height + 3)
+        landing = (
+            self.speed_y > 0
+            and (abs(self.speed_x / self.speed_y) < 0.2
+                 or self.speed_x + self.speed_y < 20)
+            and self.hit.game_object(self.x, self.y + 1,
+                                     self.half_height))
+        if landing:
+            rise = 1
+            while (rise <= 6 and
+                   self.hit.game_object(self.x, self.y - rise,
+                                        self.half_height)):
+                rise += 1
+            if 0 < rise < 6:
+                self.y -= rise
+                self.set_speed_xy(0, 0)
+                self.stop()
+                if self.keep_unstable:
+                    self._emit("stop_moving")
+                else:
+                    self.stable = True
+            else:
+                self.x, self.y = previous_x, previous_y
+                self.phys_params.dx *= -0.3
+                if self.phys_params.dy < 0:
+                    self.phys_params.dy *= -0.8
+        else:
+            self.x, self.y = previous_x, previous_y
+            self.phys_params.dx *= -0.6
+            if self.phys_params.dy < 0:
+                self.phys_params.dy *= -0.8
+        self.phys_params.epsilon_speed_check(0.001)
+        self.stop()
+
     def next_crawl_pos(self, desired_x: int, dispatch_event=None) -> bool:
         """AnimalPhysicModel.nextCrawlPos with source event positions.
 

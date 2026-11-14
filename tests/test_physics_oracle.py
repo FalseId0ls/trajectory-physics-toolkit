@@ -59,6 +59,43 @@ class PhysicsOracleTests(unittest.TestCase):
         self.assertFalse(movement["damage_comparison_verified"])
         self.assertEqual(report["verification"], "NOT_VERIFIED")
 
+    def test_real_groundbreaker_shards_confirm_correct_aim_impact(self):
+        from physics_oracle import _recommended_impact_confirmed_by_shards
+        # Original AIR battle: snapshot 2, seed/counter 6326/8.
+        # These launch positions and velocities are from the actual SWF.
+        state = {"rng_state": {"seed": 6326, "counter": 8}}
+        trace = {"predicted_impact": [1497, 915]}
+        flight = [(7770, {"vx": 19.2984331, "vy": 2.8227775})]
+        originals = [
+            (1488, 910, -7.7198829, 15.1460691),
+            (1488, 919, -9.1996196, 17.7585753),
+            (1495, 905, -12.7990373, 2.2769811),
+            (1487, 914, 0.494965, 17.9931934),
+            (1487, 913, -1.9942705, 16.8826208),
+            (1488, 920, -6.6607737, 9.9816879),
+            (1491, 906, -16.6990413, 11.0064536),
+            (1496, 905, 14.9954864, 0.3679507),
+            (1488, 920, 6.7351678, 9.9316421),
+            (1497, 905, 15.9626453, -1.0926831),
+        ]
+        parts = {
+            str(12 + i): [(7796, dict(zip(("x", "y", "vx", "vy"), v)))]
+            for i, v in enumerate(originals)
+        }
+        got = _recommended_impact_confirmed_by_shards(
+            state, trace, parts, flight)
+        self.assertIsNotNone(got)
+        self.assertEqual((got.x, got.y), (1497, 915))
+        # The oracle's older rounded-sample impact (1496, 914) must NOT
+        # be misidentified as the original explosion point.
+        trace["predicted_impact"] = [1496, 914]
+        self.assertIsNone(_recommended_impact_confirmed_by_shards(
+            state, trace, parts, flight))
+        trace["predicted_impact"] = [1497, 915]
+        parts["12"][0][1]["vx"] += 0.01
+        self.assertIsNone(_recommended_impact_confirmed_by_shards(
+            state, trace, parts, flight))
+
     def test_trace_mismatch_ids_fail_closed(self):
         snapshot = drowning_snapshot()
         trace = compatible_trace()

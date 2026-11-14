@@ -79,6 +79,51 @@ def _num(data, key):
     return float(value)
 
 
+def _recommended_impact_confirmed_by_shards(snapshot, trace, pieces, main):
+    """Use the original recommended impact ONLY when all ten original
+    shard initial XY/velocity pairs match deterministic source RNG.
+
+    Physics-oracle missile reconstruction starts from a ROUNDED sampled
+    integer XY (not original PhysParams.px/py), which can change impact
+    by a pixel and thereby change shard terrain contacts and HP.
+    A successful 10/10 shard match independently validates the original
+    recommendation's exact explosion pixel and impact flight angle.
+    """
+    from shards import SHARDS_COUNT, spawn_shards
+
+    predicted = trace.get("predicted_impact")
+    if (not isinstance(predicted, list) or len(predicted) != 2
+            or not all(isinstance(a, int) and not isinstance(a, bool)
+                       for a in predicted)
+            or len(pieces) != SHARDS_COUNT or not main
+            or not isinstance(snapshot.get("rng_state"), dict)):
+        return None
+    try:
+        last_projectile = main[-1][1]
+        vx, vy = _num(last_projectile, "vx"), _num(last_projectile, "vy")
+        candidate = Impact(predicted[0], predicted[1], None, vx, vy)
+        rng = GameRNG.from_snapshot(snapshot)
+        generated = spawn_shards(candidate, math.atan2(vy, vx), rng)
+        actual = [rows[0][1] for rows in pieces.values() if rows]
+        if len(actual) != SHARDS_COUNT:
+            return None
+        # Multiset match rather than guessing how game object IDs map to
+        # fragment spawn indices; repeated spawn pixels are permitted.
+        for launched in generated:
+            match = next((i for i, observed in enumerate(actual)
+                          if int(_num(observed, "x")) == launched.x
+                          and int(_num(observed, "y")) == launched.y
+                          and abs(_num(observed, "vx") - launched.dx) < .0001
+                          and abs(_num(observed, "vy") - launched.dy) < .0001),
+                         None)
+            if match is None:
+                return None
+            actual.pop(match)
+        return candidate
+    except (ValueError, TypeError, OverflowError, KeyError):
+        return None
+
+
 def compare(snapshot: dict, trace: dict) -> dict:
     if snapshot.get("version") != 2 or trace.get("type") != "shot_trace":
         raise ValueError("expected v2 snapshot and shot_trace")
@@ -271,6 +316,20 @@ def compare(snapshot: dict, trace: dict) -> dict:
                         _num(game_main_collision, "physics_vy"))
                 except (ValueError, TypeError):
                     pass
+            # Prefer the aim's explosion pixel only if ALL TEN original
+            # shard launch positions AND velocities independently prove it.
+            # Otherwise retain the provisional sampled-missile reconstruction.
+            observed_impact = _recommended_impact_confirmed_by_shards(
+                snapshot, trace, pieces, observed_main)
+            impact_source = "sampled_integer_missile_reconstruction"
+            if observed_impact is not None:
+                impact = observed_impact
+                impact_source = "aim_impact_confirmed_by_ten_original_shards"
+            components["ten_shards"]["postblast_impact_source"] = impact_source
+            components["ten_shards"]["postblast_impact"] = [
+                impact.x, impact.y]
+            components["ten_shards"]["aim_impact_matches_all_ten_shards"] = (
+                observed_impact is not None)
             model_trace = {}
             if probes:
                 model_trace["probe_points"] = _probe_points(

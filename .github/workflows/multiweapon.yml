@@ -1,5 +1,10 @@
 name: Validate multiweapon and build SWF
 
+# Only build the latest revision of each PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches:

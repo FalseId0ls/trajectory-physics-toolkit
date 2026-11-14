@@ -137,5 +137,45 @@ class SourceRopeMethodTests(unittest.TestCase):
         self.assertFalse(r.test_joint(joint, 0, 0, lambda *_: False))
 
 
+class SourceUnitProcessTests(unittest.TestCase):
+    def _new(self):
+        from avm2_unit_engine import UnitEngineAPI
+        from avm2_hit_test_api import HitTestAPI
+        from avm2_generic_collisions import SceneState
+        from types import SimpleNamespace
+        hit = HitTestAPI(lambda *_: False, lambda *_: False)
+        source = UnitEngineAPI(PhysParams(0), hit, SceneState(500, 400))
+        target = UnitEngineAPI(PhysParams(0), hit, SceneState(500, 400))
+        other = SimpleNamespace(
+            stable=True, get_physic_model=lambda: target)
+        return source, target, other
+
+    def test_process_unit_transfers_90_percent_rolling_and_retains_40(self):
+        source, target, other = self._new()
+        source.rolling = 11
+        self.assertFalse(source.process_unit(other))
+        self.assertTrue(source.has_unit_collision)
+        self.assertFalse(other.stable)
+        self.assertTrue(target.rollable)
+        self.assertEqual(target.rolling, 9)  # int(11*.9)=9
+        self.assertEqual(source.rolling, 4)  # int(11*.4)=4
+
+    def test_active_unit_is_never_destabilized_or_given_roll_impulse(self):
+        source, target, other = self._new()
+        source.rolling = 10
+        self.assertFalse(source.process_unit(other, active_unit=other))
+        self.assertTrue(source.has_unit_collision)
+        self.assertTrue(other.stable)
+        self.assertEqual(target.rolling, 0)
+        self.assertEqual(source.rolling, 10)
+
+    def test_negative_rolling_uses_avm2_int_truncation(self):
+        source, target, other = self._new()
+        source.rolling = -11
+        source.process_unit(other)
+        self.assertEqual(target.rolling, -9)
+        self.assertEqual(source.rolling, -4)
+
+
 if __name__ == "__main__":
     unittest.main()

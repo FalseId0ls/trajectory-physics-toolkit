@@ -165,6 +165,10 @@ def worm_collide(solid, old_x: int, old_y: int, x: int, y: int,
     else:
         y = old_y
         stopped = True
+        # Original UnitPhysicModel.stopUnit() calls setSpeedXY(0, 0)
+        # BEFORE the common -0.3 horizontal bounce tail. A standing
+        # worm cannot carry residual impulse velocity into later blasts.
+        dx = dy = 0.0
     dx *= -0.3
     if abs(dx) < 0.001:
         dx = 0.0

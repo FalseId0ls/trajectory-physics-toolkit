@@ -65,6 +65,15 @@ class WallBounceTests(unittest.TestCase):
         out = worm_collide(solid, 100, 182, 100, 182, 0.2, 3.0)
         self.assertTrue(out[4])
 
+    def test_stopped_worm_velocity_is_zeroed_before_bounce_tail(self):
+        # Original UnitPhysicModel.processCollision calls stopUnit when
+        # downward support is present and the bounce cannot move below.
+        def solid(x, y):
+            return y >= 195
+        out = worm_collide(solid, 100, 180, 101, 180, 2.0, -2.0)
+        self.assertTrue(out[4])
+        self.assertEqual(out[2:4], (0.0, 0.0))
+
     def test_side_contact_bounces_and_keeps_falling(self):
         solid = lambda x, y: (x >= 300 and 150 <= y <= 190)
         # Clipping the ledge's left column while falling past it.

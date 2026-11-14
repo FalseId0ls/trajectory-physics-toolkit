@@ -125,6 +125,54 @@ class CatEngineAPI(UnitEngineAPI):
                     else max_step)
         return moved
 
+    def process_collision(self, other, previous_x: int,
+                          previous_y: int, custom_damage=None,
+                          get_normal=None) -> None:
+        """CatPhysicModel.processCollision original positional priority.
+
+        If previous circle is solid, only source customDamage fires;
+        otherwise test the eight foot/side/ceiling neighboring circles
+        in original order. Position and next attachment are chosen,
+        slopeAngle is replaced with Physics.getNormal(...,20,old),
+        then Unit.stopUnit, Generic.stop, and finally attachment are
+        applied, in that order. No guessed terrain contact behavior.
+        """
+        if other is not None:
+            return
+        self.phys_params.epsilon_speed_check()
+        if self.hit.circle(previous_x, previous_y):
+            if custom_damage is None:
+                raise RuntimeError("original Cat customDamage callback required")
+            custom_damage(self.x, self.y, 19)
+            return
+        # First matching terrain circle wins. The last four diagonal
+        # tests adjust only the axis shown by the AVM2 opcodes.
+        probes = (
+            ((previous_x, previous_y + 1), (previous_x, previous_y, 0)),
+            ((previous_x - 1, previous_y), (previous_x, previous_y, 2)),
+            ((previous_x + 1, previous_y), (previous_x, previous_y, 3)),
+            ((previous_x, previous_y - 1), (previous_x, previous_y, 1)),
+            ((previous_x - 1, previous_y + 1), (previous_x - 1, previous_y, 0)),
+            ((previous_x + 1, previous_y + 1), (previous_x + 1, previous_y, 0)),
+            ((previous_x - 1, previous_y - 1), (previous_x, previous_y - 1, 2)),
+            ((previous_x + 1, previous_y - 1), (previous_x, previous_y - 1, 3)),
+        )
+        pos_x, pos_y, attach = previous_x, previous_y, 0
+        for (px, py), (nx, ny, side) in probes:
+            if self.hit.circle(px, py, False):
+                pos_x, pos_y, attach = nx, ny, side
+                break
+        self.x, self.y = pos_x, pos_y
+        if get_normal is None:
+            from avm2_physics_queries import get_normal as source_normal
+            get_normal = lambda x, y, r, a: source_normal(
+                x, y, self.hit._point, radius=r, default_angle=a)
+        self.slope_angle = float(get_normal(
+            self.x, self.y, 20, self.slope_angle))
+        self.stop_unit()
+        self.stop()
+        self.attach = attach
+
     def hit_test_ground(self, previous_x: int, previous_y: int) -> bool:
         dx = self.x - previous_x
         dy = self.y - previous_y

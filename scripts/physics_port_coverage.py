@@ -48,6 +48,7 @@ SOURCE_PORTED = {
         "method:getGameObjectsInCircle method:isGameObjectsInCircle "
         "method:isGameObjectInZone method:isGameObjectInRectZone "
         "method:getGameObjectsInZone "
+        "method:teleportUnit "
         "method:getUnitsInCircle method:getGameObjectsInCone "
         "method:girderCheckGameObjectsInCircle method:getGroundDiff "
         "method:getNormalInPoint method:getNormal method:nearestFreePoint "
@@ -95,10 +96,11 @@ SOURCE_PORTED = {
         "getter:moveLimit setter:moveLimit"),
     "model/AnimalPhysicModel.pcode": keys(
         "constructor:AnimalPhysicModel method:hitTestGround "
-        "method:nextState method:tryCrawlDown"),
+        "method:nextState method:tryCrawlDown "
+        "method:tryWallCrawl method:nextCrawlPos"),
     "model/UnitPhysicModel.pcode": keys(
         "constructor:UnitPhysicModel method:stopUnit "
-        "method:processUnit"),
+        "method:processUnit method:nextRollPos"),
     "model/CatPhysicModel.pcode": keys(
         "constructor:CatPhysicModel method:stopUnit "
         "method:hitTestGround method:nearestGroundPoint"),

@@ -153,7 +153,8 @@ package {
             var right:int = Math.min(state.width - 1, (int(nearest.x) + TERRAIN_RADIUS) | 7);
             var top:int = Math.max(0, int(nearest.y) - TERRAIN_RADIUS);
             var bottom:int = Math.min(state.height - 1, int(nearest.y) + TERRAIN_RADIUS);
-            state.roi = {left:left, right:right, top:top, bottom:bottom};
+            state.roi = {left:left, right:right, top:top, bottom:bottom,
+                         cx:int(nearest.x), cy:int(nearest.y), radius:TERRAIN_RADIUS};
             state.key = JSON.stringify([state.turn, state.width, state.height, state.water_y,
                 state.shooter, worms, state.direction, state.power, state.angle_step,
                 state.wind_power, state.gravity, state.wind_ax, state.damage, state.damage_radius, state.explosion_radius]);
@@ -188,14 +189,21 @@ package {
                 permanentBytes.length = stride * state.height;
                 capture = {scene:state.scene, key:state.key, x:roi.left, y:roi.top,
                     left:roi.left, right:roi.right, top:roi.top, bottom:roi.bottom,
+                    cx:roi.cx, cy:roi.cy, radius:roi.radius,
                     stride:stride, value:0, permanent:0,
                     bits:0, bytes:bytes, permanentBytes:permanentBytes};
             }
             var began:int = getTimer();
             var count:int = 0;
             while (capture.y <= capture.bottom && count < 32768) {
-                capture.value = (capture.value << 1) | (state.scene.hitTestPoint(capture.x, capture.y) ? 1 : 0);
-                capture.permanent = (capture.permanent << 1) | (state.scene.hitTestPermanent(capture.x, capture.y) ? 1 : 0);
+                var relX:int = capture.x - capture.cx;
+                var relY:int = capture.y - capture.cy;
+                var inside:Boolean = relX * relX + relY * relY <=
+                                     capture.radius * capture.radius;
+                capture.value = (capture.value << 1) |
+                    (inside && state.scene.hitTestPoint(capture.x, capture.y) ? 1 : 0);
+                capture.permanent = (capture.permanent << 1) |
+                    (inside && state.scene.hitTestPermanent(capture.x, capture.y) ? 1 : 0);
                 capture.x++; capture.bits++; count++;
                 if (capture.bits == 8 || capture.x > capture.right) {
                     // x begins on an eight-pixel boundary.
@@ -226,7 +234,8 @@ package {
                 encoding:"zlib-base64-bitset-msb", data:encode(capture.bytes),
                 permanent_data:encode(capture.permanentBytes),
                 roi:{left:capture.left, right:capture.right,
-                     top:capture.top, bottom:capture.bottom}};
+                     top:capture.top, bottom:capture.bottom,
+                     cx:capture.cx, cy:capture.cy, radius:capture.radius}};
             var bytes:ByteArray = new ByteArray();
             bytes.writeUTFBytes(JSON.stringify(snapshot));
             if (bytes.length > 8 * 1024 * 1024) throw new Error("snapshot too large");

@@ -65,7 +65,9 @@ class DecompiledForceTests(unittest.TestCase):
         f.y_neg = 7
         self.assertEqual(f.ax, 5)
         self.assertEqual(f.ay, -4)
-        self.assertEqual(len(observed), 6)  # ax, ay, clamped ay
+        # Recalc re-applies x clamping even if the final x value is
+        # unchanged: ax, ay, clamped ax, clamped ay => four more events.
+        self.assertEqual(len(observed), 7)
         f.x_neg = 8
         self.assertEqual(f.ax, -1)
         self.assertEqual(f.ay, -4)

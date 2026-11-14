@@ -280,8 +280,8 @@ package {
                         result.shard_explosion_radius >= 0;
                 }
             } catch (e1:Error) { result.secondary_error = String(e1); }
-            // Without clever shards there is no secondary-ammo dependency.
-            if (!result.clever_shards) result.shard_params_valid = true;
+            // Both normal and clever variants ALWAYS spawn five Shards;
+            // their collision damage uses the protected paramSetEx.
             return result;
         }
 

@@ -1,0 +1,160 @@
+"""Source-derived Siege Destroyer total-damage regression coverage."""
+import copy
+import math
+from unittest import TestCase
+from unittest.mock import patch
+
+from game_rng import GameRNG
+from siege_destroyer import (
+    _barrel, _check_profile, _clever_shards, _evaluate,
+    _seed_variants, _shot, maximize_mortar_damage,
+    ENSEMBLE_SIZE, SHELL_POWER, SHARDS_PER_SHELL,
+)
+from bridge import Impact
+from test_multi_weapon import MultiWeaponTests
+from weapon_analysis import analyze_weapon
+
+
+def upgrade():
+    return {
+        "valid": True, "barrel_geometry_valid": True,
+        "barrel_center": [100, 150], "barrel_x": 0, "barrel_y": 0,
+        "clever_shards": True, "extra_missiles": 2,
+        "shard_params_valid": True, "shard_damage": 12,
+        "shard_damage_radius": 65, "shard_explosion_radius": 30,
+    }
+
+
+def stats(armor=0):
+    return {
+        "valid": True, "level": 30, "max_level": 30,
+        "attack": 0, "armor": armor, "penetration_percent": 0,
+        "offensive_buff_active": False, "offensive_buff_capture_valid": True,
+        "hp_dodge_mode": False, "hp_dodge_capture_valid": True,
+        "physical_block_buff_active": False,
+        "physical_block_capture_valid": True,
+    }
+
+
+def snapshot():
+    d = MultiWeaponTests().mortar_snapshot()
+    d["mortar_upgrade"] = upgrade()
+    d["rng_state"] = {"seed": 12345, "counter": 6}
+    d["terrain"]["permanent_data"] = d["terrain"]["data"]
+    # Empty fixture's permanent layer must be empty, as its data is.
+    for w in d["worms"]:
+        w["damage_stats"] = stats()
+    d["shooter"]["damage_stats"] = stats()
+    return d
+
+
+class SiegeDestroyerPortTests(TestCase):
+    def test_mortar_source_constants(self):
+        self.assertEqual(SHELL_POWER, 30)
+        self.assertEqual(SHARDS_PER_SHELL, 5)
+        self.assertEqual(ENSEMBLE_SIZE, 8)
+
+    def test_exact_offgrid_barrel_geometry(self):
+        d = upgrade()
+        d.update(barrel_center=[300, 200], barrel_x=21, barrel_y=7)
+        angle = 0.147
+        x, y = _barrel(angle, d, -1)
+        self.assertAlmostEqual(x, 300 + 21*math.cos(angle)
+                               + 7*math.sin(angle))
+        self.assertAlmostEqual(y, 200 + 21*math.sin(angle)
+                               - 7*math.cos(angle))
+
+    def test_clever_shards_use_first_in_radius_not_arbitrary_target(self):
+        # AIR MathUtil.PI_ONE_48 = PI/48 and RNG.getNumInRange
+        # spans (hi-lo+1), even for floating angle ranges.
+        from siege_destroyer import _Actor
+        from shards import WormState
+        near = _Actor(WormState("first", True, 100, 10, 20, 10, 20), 34, 36)
+        other = _Actor(WormState("second", True, 100, 20, 10, 20, 10), 34, 36)
+        a = GameRNG(12345, 6)
+        b = GameRNG(12345, 6)
+        hit = Impact(10, 10, None, 0, 0)
+        darts = _clever_shards(hit, 0, True, [near, other], 90, a, 0)
+        self.assertEqual(len(darts), 5)
+        self.assertEqual(a.counter - b.counter, 10)
+        for dart in darts:
+            generated = b.get_num_in_range(math.pi/2-math.pi/48,
+                                           math.pi/2+math.pi/48)
+            self.assertAlmostEqual(dart.angle, generated)
+            self.assertAlmostEqual(math.hypot(dart.body.dx, dart.body.dy), 15, places=5)
+
+    def test_fixed_scenario_seed_set_is_repeatable_and_does_not_mutate_capture(self):
+        d = snapshot()
+        original = copy.deepcopy(d["rng_state"])
+        a = [(g.seed, g.counter) for g in _seed_variants(d)]
+        b = [(g.seed, g.counter) for g in _seed_variants(d)]
+        self.assertEqual(a, b)
+        self.assertEqual(len(set(a)), ENSEMBLE_SIZE)
+        self.assertEqual(d["rng_state"], original)
+        self.assertEqual(a[0], (12345., 6))
+
+    def test_secondary_ammo_cannot_be_guessed_from_main(self):
+        d = snapshot()
+        d["mortar_upgrade"]["shard_params_valid"] = False
+        self.assertEqual(maximize_mortar_damage(d)["status"], "incomplete")
+        self.assertIn("secondary ammo", maximize_mortar_damage(d)["message"])
+        self.assertRaises(ValueError, _check_profile, d)
+
+    def test_selected_enemy_uses_source_level_and_armor(self):
+        d = snapshot()
+        for w in d["worms"]:
+            w["damage_stats"]["armor"] = 35
+        from game_damage import adjust_physical_damage
+        result = adjust_physical_damage(30, d["shooter"]["damage_stats"],
+                                         d["worms"][1]["damage_stats"])
+        self.assertLess(result.power, 30)
+        self.assertTrue(result.stats_verified)
+
+    def test_deterministic_optimizer_selects_one_max_mean_damage(self):
+        d = snapshot()
+        # Constrain legal tap angles using the fixture origins only: the
+        # mocked candidate evaluator returns complete results for those.
+        def mocked(args):
+            _, angle, taps = args
+            score = 75 if taps == 0 else 25
+            return {
+                "complete": True, "taps": taps, "angle": angle,
+                "mean_damage": score, "minimum_damage": score-5,
+                "maximum_damage": score+5, "snapshot_seed_damage": score,
+            }
+        with patch("siege_destroyer._evaluate", side_effect=mocked), \
+                patch("siege_destroyer.aim_candidates",
+                      return_value=[0.0]), \
+                patch("siege_destroyer.simulate", create=True,
+                      return_value=None):
+            a = maximize_mortar_damage(d)
+            b = maximize_mortar_damage(d)
+        self.assertEqual(a, b)
+        self.assertEqual(a["expected_damage"], 75)
+        self.assertEqual(a["angle"], 0)
+        self.assertEqual(a["status"], "predicted")
+        self.assertEqual(a["total_damage_scenarios"], ENSEMBLE_SIZE)
+        self.assertFalse(a["physics_verified"])
+        self.assertFalse(a["fire_time_rng_verified"])
+        self.assertIsInstance(a["trajectory"], list)
+
+    def test_old_mortar_snapshot_still_uses_explicit_main_shell_fallback(self):
+        d = MultiWeaponTests().mortar_snapshot()
+        out = analyze_weapon(d)
+        self.assertEqual(out["status"], "predicted")
+        self.assertIn("main", out["limitations"].lower())
+        self.assertNotIn("expected_damage", out)
+
+    def test_new_mortar_snapshot_dispatches_full_attack(self):
+        d = snapshot()
+        with patch("siege_destroyer.maximize_mortar_damage",
+                   return_value={"status":"predicted","version":2,"id":8,
+                                 "expected_damage":45.5}) as calc:
+            out = analyze_weapon(d)
+        calc.assert_called_once()
+        self.assertEqual(out["expected_damage"], 45.5)
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()

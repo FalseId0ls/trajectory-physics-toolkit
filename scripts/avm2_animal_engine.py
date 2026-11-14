@@ -69,9 +69,10 @@ class AnimalEngineAPI(GenericCollisionAPI):
                 return False
             side_free = not self.hit.gobj_left_right(
                 desired_x, y, self.half_height, False, moving_left)
-            below_solid = self.hit.gobj_up_down(
-                desired_x, y + 1, self.half_height, False, False)
-            if side_free and below_solid:
+            # Source short-circuits: it does NOT sample the lower foot
+            # if the side is blocked.
+            if side_free and self.hit.gobj_up_down(
+                    desired_x, y + 1, self.half_height, False, False):
                 self.x = desired_x
                 self.y = y
                 return True

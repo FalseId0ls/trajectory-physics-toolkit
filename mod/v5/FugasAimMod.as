@@ -375,7 +375,7 @@ package {
             var bytes:ByteArray = new ByteArray();
             bytes.writeUTFBytes(JSON.stringify(snapshot));
             if (bytes.length > 8 * 1024 * 1024) throw new Error("snapshot too large");
-            pending = {state:state, id:serial};
+            pending = {state:state, id:serial, rng_state:snapshot.rng_state};
             capture = null;
             socket.writeUnsignedInt(bytes.length); socket.writeBytes(bytes); socket.flush();
             deadline = getTimer() + TIMEOUT;
@@ -401,6 +401,15 @@ package {
             }
             if (result.hasOwnProperty("analysis_ms"))
                 prefix += " | " + int(result.analysis_ms) + "ms";
+            if (result.rng_replay == "snapshot_conditioned" &&
+                shown != null && shown.rng_state != null) {
+                var liveRng:Object = captureRngState();
+                if (liveRng == null || liveRng.seed != shown.rng_state.seed ||
+                    liveRng.counter != shown.rng_state.counter)
+                    prefix = "RNG CHANGED SINCE CAPTURE! " + prefix;
+            } else if (result.rng_replay == "monte_carlo") {
+                prefix = "RNG NOT CAPTURED: MONTE CARLO | " + prefix;
+            }
             if (result.status == "unsafe") prefix = "ALLY DROWNING RISK! " + prefix;
             if (result.status == "conditional")
                 prefix = "CAPTURED-SEED MODEL (NOT FIRE-VERIFIED) | " + prefix;
@@ -430,7 +439,8 @@ package {
                     // Unsafe, low-confidence and conditional outcomes still
                     // provide modeled aiming instructions. Never present
                     // captured-send-time RNG as verified fire-time RNG.
-                    shown = {state:state, result:result};
+                    shown = {state:state, result:result, rng_state:pending.rng_state,
+                             mismatchFrames:0};
                     FugasDiagnostics.mark(result.status + " " + pending.state.weapon +
                         " shot: target " + result.target);
                     var firstTaps:int = int(Math.round((Number(result.angle) - state.current_angle) /

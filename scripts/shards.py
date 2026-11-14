@@ -412,16 +412,12 @@ def step_shard(world: World, shard: ShardState, gravity: float,
                     break
                 # Bounce: reflect away from the hit sides, halve the speed,
                 # restore the previous pixel, end this tick's substeps.
-                if hit_side & HIT_TOP:
-                    shard.dy = abs(shard.dy) * 1.0
-                if hit_side & HIT_BOTTOM:
-                    shard.dy = -abs(shard.dy)
-                if hit_side & HIT_LEFT:
-                    shard.dx = abs(shard.dx) * 1.0
-                if hit_side & HIT_RIGHT:
-                    shard.dx = -abs(shard.dx)
-                shard.dx *= BOUNCE_COEFF
-                shard.dy *= BOUNCE_COEFF
+                # Port the original GrenadePhysicModel.processCollision
+                # sign accumulation exactly: opposing faces cancel instead
+                # of applying two reflections in succession.
+                from physics_engine_core import grenade_ground_bounce
+                shard.dx, shard.dy = grenade_ground_bounce(
+                    shard.dx, shard.dy, hit_side, BOUNCE_COEFF)
                 shard.x, shard.y = old_x, old_y
                 shard.px, shard.py = float(old_x), float(old_y)
                 break

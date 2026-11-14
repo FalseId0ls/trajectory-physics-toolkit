@@ -256,30 +256,68 @@ package {
                 result.valid = true;
             } catch (e:Error) { result.error = String(e); }
             try {
-                // Weapon.paramSetEx is a PROTECTED trait, not the
-                // primary-ammo public getter. Look it up with the exact
-                // namespace encoded in the original AVM2 trait.
-                var ns:Namespace = new Namespace(
-                    "ru.pragmatix.wormix.weapons:Weapon");
-                var secondary:Object = weapon[
-                    new QName(ns, "paramSetEx")];
-                if (secondary == null) {
-                    // No fallback to main ammo: Shard explicitly receives
-                    // paramSetEx, so primary damage could overestimate hits.
-                    result.secondary_error = "paramSetEx unavailable";
+                // SOURCE: ru.pragmatix.wormix.model.items.§_-V1l§
+                // .getWeapon() reads the PUBLIC item field §_-G4§ and
+                // calls Weapon.§_-i1B§(§_-G4§), assigning the protected
+                // Weapon.paramSetEx. A forged Namespace/QName cannot
+                // reliably access an AVM2 ProtectedNamespace trait.
+                //
+                // Use the exact item by the equipped weapon's recordId.
+                // §_-O12§.getWeaponById() is a public static function.
+                var registry:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.model.items::_-O12");
+                var weaponId:int = int(weapon.recordId.value);
+                var item:Object = registry.getWeaponById(weaponId);
+                if (item == null)
+                    throw new Error("weapon item " + weaponId + " not in registry");
+                if (item.getWeaponClass() !==
+                    getDefinitionByName(getQualifiedClassName(weapon)))
+                    throw new Error("item class does not match equipped weapon");
+                var sourcePrimary:Object = item.ammoParams;
+                if (sourcePrimary != null) {
+                    // Reject a template whose actual main ammo differs
+                    // from the live equipped weapon: secondary stats may
+                    // also be modified by upgrades, buffs or events.
+                    var mainDamage:Number = Number(primary.damage.value);
+                    var mainRadius:Number = Number(primary.damageRadius.value);
+                    var mainCrater:Number = Number(primary.explosionRadius.value);
+                    if (Math.abs(Number(sourcePrimary.damage.value) -
+                                 mainDamage) > 0.00001 ||
+                        Math.abs(Number(sourcePrimary.damageRadius.value) -
+                                 mainRadius) > 0.00001 ||
+                        Math.abs(Number(sourcePrimary.explosionRadius.value) -
+                                 mainCrater) > 0.00001)
+                        throw new Error("item main-ammo values differ from active weapon");
+                    result.item_primary_matches = true;
                 } else {
-                    result.shard_damage = Number(secondary.damage.value);
-                    result.shard_damage_radius = Number(secondary.damageRadius.value);
-                    result.shard_explosion_radius = Number(secondary.explosionRadius.value);
-                    result.shard_params_valid =
-                        isFinite(result.shard_damage) &&
-                        isFinite(result.shard_damage_radius) &&
-                        isFinite(result.shard_explosion_radius) &&
-                        result.shard_damage >= 0 &&
-                        result.shard_damage_radius > 0 &&
-                        result.shard_explosion_radius >= 0;
+                    result.item_primary_matches = false;
                 }
-            } catch (e1:Error) { result.secondary_error = String(e1); }
+                var secondary:Object = item["_-G4"];
+                if (secondary == null)
+                    throw new Error("registered weapon has no secondaryParams");
+                result.shard_damage = Number(secondary.damage.value);
+                result.shard_damage_radius = Number(secondary.damageRadius.value);
+                result.shard_explosion_radius = Number(secondary.explosionRadius.value);
+                result.shard_params_valid =
+                    isFinite(result.shard_damage) &&
+                    isFinite(result.shard_damage_radius) &&
+                    isFinite(result.shard_explosion_radius) &&
+                    result.shard_damage >= 0 &&
+                    result.shard_damage_radius > 0 &&
+                    result.shard_explosion_radius >= 0;
+                if (!result.shard_params_valid)
+                    throw new Error("registered secondaryParams are nonfinite or invalid");
+                result.secondary_source = "weapon_item_record";
+                result.secondary_item_id = weaponId;
+                // Exact item record is confirmed by ID and class; the
+                // main ammo values additionally match when provided.
+                // Runtime parity of independently modified secondary
+                // stats remains unverified without an original-game hit.
+                result.secondary_runtime_verified = false;
+            } catch (e1:Error) {
+                result.shard_params_valid = false;
+                result.secondary_error = String(e1);
+            }
             // Both normal and clever variants ALWAYS spawn five Shards;
             // their collision damage uses the protected paramSetEx.
             return result;

@@ -93,6 +93,16 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertEqual(d["rng_state"], original)
         self.assertEqual(a[0], (12345., 6))
 
+    def test_swf_captures_public_item_secondary_not_protected_trait(self):
+        from pathlib import Path
+        client = (Path(__file__).parents[1] / "mod/v5/FugasAimMod.as").read_text()
+        self.assertIn('getDefinitionByName(\\n                    "ru.pragmatix.wormix.model.items::_-O12")', client)
+        self.assertIn('registry.getWeaponById(weaponId)', client)
+        self.assertIn('item.getWeaponClass()', client)
+        self.assertIn('item["_-G4"]', client)
+        self.assertNotIn('new QName(ns, "paramSetEx")', client)
+        self.assertIn('result.secondary_error = String(e1)', client)
+
     def test_secondary_ammo_cannot_be_guessed_from_main(self):
         d = snapshot()
         d["mortar_upgrade"]["shard_params_valid"] = False

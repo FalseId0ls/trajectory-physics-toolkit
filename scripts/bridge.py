@@ -424,6 +424,19 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                 reply = json.dumps(result, allow_nan=False, separators=(",", ":")).encode("utf-8")
                 self.request.sendall(struct.pack(">I", len(reply)) + reply)
                 LOG.info("snapshot %s: %s", snapshot.get("id", "?"), result.get("status") if isinstance(result, dict) else result)
+                if isinstance(result, dict) and result.get("status") == "incomplete":
+                    LOG.warning("snapshot %s incomplete: %s",
+                                snapshot.get("id", "?"),
+                                result.get("message", "unspecified cause"))
+                    capture = snapshot.get("mortar_upgrade")
+                    if isinstance(capture, dict):
+                        LOG.warning("Mortar capture: valid=%s geometry=%s secondary=%s "
+                                    "source=%s error=%s",
+                                    capture.get("valid"),
+                                    capture.get("barrel_geometry_valid"),
+                                    capture.get("shard_params_valid"),
+                                    capture.get("secondary_source"),
+                                    capture.get("secondary_error"))
         except (OSError, EOFError, ValueError, KeyError, TypeError, OverflowError, zlib.error, binascii.Error) as error:
             LOG.info("client disconnected: %s", error)
 

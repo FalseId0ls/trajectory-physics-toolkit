@@ -487,11 +487,21 @@ def analyze_drown(snapshot: dict) -> dict:
     for profile in raw_profiles:
         charge = integer(profile["charge"], "charge", 0, 20)
         power = number(profile["power"], "power", 1, 45)
-        expected = ((15 + 30 * charge / 20) if weapon == "GroundBreaker"
-                    else (5 + 30 * charge / 20))
-        # Weapon._-U1W returns a uint (truncation of fractional power).
-        if power != math.floor(expected) or charge in seen_charges:
-            raise ValueError("shot profile does not match equipped weapon")
+        if weapon == "GroundBreaker":
+            # Empirical quick click from two AIR shots, NOT the theoretical
+            # zero-charge power. Accept older SWFs' legacy (0,15) alias.
+            if (charge, power) == (0, 15):
+                charge, power = 2, 18
+            if (charge, power) not in ((2, 18), (20, 45)):
+                raise ValueError("GroundBreaker supports only calibrated "
+                                 "one-tap (2,18) or full charge (20,45)")
+        else:
+            expected = 5 + 30 * charge / 20
+            # Weapon._-U1W returns uint (truncates fractional power).
+            if power != math.floor(expected):
+                raise ValueError("shot profile does not match equipped weapon")
+        if charge in seen_charges:
+            raise ValueError("duplicate shot profile")
         seen_charges.add(charge)
         profiles.append((charge, power))
     if weapon == "WatermelonBomb" and any(charge != 0 for charge, _ in profiles):

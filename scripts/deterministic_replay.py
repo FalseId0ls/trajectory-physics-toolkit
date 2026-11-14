@@ -141,9 +141,16 @@ class ReplayPlan:
         for item in raw:
             charge = integer(item["charge"], "charge", 0, 20)
             power = number(item["power"], "power", 1, 45)
-            if (charge in seen or power != math.floor(
-                    15 + 30 * charge / 20)):
-                raise ValueError("shot profile contradicts GroundBreaker source")
+            # Old SWF reports charge 0 / power 15 as "one tap", but the
+            # original crosshair starts at charge 1. Two actual quick-tap
+            # shots measured charge 2 / power 18. Keep exactly two options.
+            if (charge, power) == (0, 15):
+                charge, power = 2, 18
+            if (charge, power) not in ((2, 18), (20, 45)):
+                raise ValueError("GroundBreaker supports only calibrated one-tap "
+                                 "charge 2/power 18 and full charge 20/power 45")
+            if charge in seen:
+                raise ValueError("duplicate GroundBreaker profile")
             seen.add(charge)
             profiles.append((charge, power))
         origins = snapshot.get("launch_origins", {})

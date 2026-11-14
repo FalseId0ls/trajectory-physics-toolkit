@@ -19,6 +19,8 @@ package {
         // Hard-coded 15% radius of the 2800-pixel map.
         private static const TERRAIN_RADIUS:int = 420;
         private static const TIMEOUT:int = 15000;
+        // Empirical two-shot quick-click calibration, not a fixed hardware guarantee.
+        private static const GROUNDBREAKER_QUICK_TAP_CHARGE:int = 2;
         private static var initialized:Boolean;
         private static var singletons:Object;
         private static var force:Object;
@@ -207,7 +209,8 @@ package {
             if (className == "ru.pragmatix.wormix.weapons::GroundBreaker") {
                 weaponName = "GroundBreaker";
                 displayName = "Fugas";
-                profiles = [{charge:0, power:Number(weapon["_-U1W"](0))},
+                profiles = [{charge:GROUNDBREAKER_QUICK_TAP_CHARGE,
+                             power:Number(weapon["_-U1W"](GROUNDBREAKER_QUICK_TAP_CHARGE))},
                             {charge:20, power:Number(weapon["_-U1W"](20))}];
             } else if (className == "ru.pragmatix.wormix.weapons::Mortar") {
                 weaponName = "Mortar";
@@ -426,7 +429,10 @@ package {
 
         private static function shotSummary(state:Object, result:Object, taps:int):String {
             var powerText:String = state.weapon == "Mortar" ? "FIXED POWER 30" :
-                (int(result.charge) == 0 ? "ONE-TAP" : "FULL CHARGE");
+                (state.weapon == "GroundBreaker" ?
+                 (int(result.charge) == 20 ? "FULL CHARGE" :
+                  "ONE-TAP (CALIBRATED POWER " + int(result.power) + ")") :
+                 (int(result.charge) == 0 ? "ONE-TAP" : "FULL CHARGE"));
             var prefix:String = String(state.weapon_display) + " | UP " +
                 Math.max(0, -taps) + " / DOWN " + Math.max(0, taps) +
                 " | " + powerText;
@@ -762,6 +768,7 @@ package {
                     predicted_angle:previous.result.angle,
                     predicted_impact:previous.result.impact,
                     predicted_charge:previous.result.charge,
+                     predicted_power:previous.result.power,
                     predicted_seeded_enemy_drowned:previous.result.seeded_enemy_drowned,
                     predicted_ally_drowned:previous.result.seeded_ally_drowned,
                     water_y:previous.state.water_y,

@@ -40,6 +40,21 @@ class DeterministicReplayTests(unittest.TestCase):
         self.assertFalse(first["game_physics_verified"])
         self.assertTrue(first["seeded_model_deterministic"])
 
+    def test_only_two_physical_groundbreaker_charge_profiles(self):
+        payload = seeded_snapshot()
+        payload["shot_profiles"] = [{"charge": 0, "power": 15},
+                                    {"charge": 20, "power": 45}]
+        plan = ReplayPlan.from_snapshot(payload)
+        self.assertEqual(plan.profiles, ((2, 18), (20, 45)))
+        self.assertEqual({charge for _, charge, power in plan.candidate_inputs()},
+                         {2, 20})
+        payload["shot_profiles"][0] = {"charge": 2, "power": 18}
+        self.assertEqual(ReplayPlan.from_snapshot(payload).profiles,
+                         ((2, 18), (20, 45)))
+        payload["shot_profiles"][0] = {"charge": 1, "power": 16}
+        with self.assertRaisesRegex(ValueError, "only calibrated one-tap"):
+            ReplayPlan.from_snapshot(payload)
+
     def test_one_shot_models_ten_shards_and_exact_forty_counter_steps(self):
         payload = seeded_snapshot()
         plan = ReplayPlan.from_snapshot(payload)

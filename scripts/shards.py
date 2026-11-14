@@ -106,6 +106,7 @@ class World:
         self.height = terrain.height
         self.water_y = terrain.water_y
         self.roi = terrain.roi
+        self.circle = terrain.circle
         stride = (terrain.width + 7) // 8
         self.rows = []
         self.perm = []
@@ -130,7 +131,12 @@ class World:
         if self.roi is None:
             return True
         left, top, right, bottom = self.roi
-        return left <= x - margin and x + margin <= right and top <= y - margin and y + margin <= bottom
+        inside = left <= x - margin and x + margin <= right and top <= y - margin and y + margin <= bottom
+        if not inside or self.circle is None:
+            return inside
+        cx, cy, radius = self.circle
+        r = radius - margin
+        return r >= 0 and (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 
     def solid(self, x: int, y: int) -> bool:
         if y < 0 or y >= self.height or x < 0 or x >= self.width:

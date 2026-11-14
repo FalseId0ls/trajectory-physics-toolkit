@@ -143,7 +143,7 @@ class DrowningTests(unittest.TestCase):
 
     def test_directly_above_blast_retains_stronger_upward_impulse(self):
         target = Worm("2", 241, 1063, 34, 36, 580, True)
-        vx, vy = knockback(Impact(241, 1047), target, 50, 90)
+        vx, vy = knockback(Impact(241, 1047, "2"), target, 50, 90)
         self.assertAlmostEqual(vx, 0.2)
         self.assertAlmostEqual(vy, -50 / 6)
 

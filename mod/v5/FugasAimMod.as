@@ -29,6 +29,7 @@ package {
         private static var capture:Object;
         private static var pending:Object;
         private static var shown:Object;
+        private static var selectedTarget:String = "";
 
         public static function bootstrap():void {
             if (initialized) return;
@@ -39,7 +40,7 @@ package {
                 FugasDiagnostics.setAction(requestAnalysis);
                 initialized = true;
                 FugasDiagnostics.mark("analysis button ready");
-                FugasDiagnostics.setStatus("Select Fugas in a stable local turn, then tap Drown shot.");
+                FugasDiagnostics.setStatus("Select a supported weapon, tap Aim menu, then choose an enemy HP.");
             } catch (error:Error) { FugasDiagnostics.report(error); }
         }
 
@@ -51,13 +52,36 @@ package {
             try {
                 var state:Object = readState();
                 if (!state) {
-                    FugasDiagnostics.setStatus("Select Fugas during your turn and wait for the scene to stop moving.");
+                    FugasDiagnostics.setStatus("Choose GroundBreaker, Mortar or Hellmelon in a stable turn.");
+                    return;
+                }
+                // Choose the target before scanning any terrain or networking.
+                FugasDiagnostics.showTargets(state.worms, state.weapon, onTargetSelected);
+                FugasDiagnostics.setStatus("Choose enemy by HP (ID disambiguates duplicates).");
+            } catch (error:Error) { fail(error); }
+        }
+
+        private static function onTargetSelected(id:String):void {
+            try {
+                selectedTarget = id;
+                var state:Object = readState();
+                var found:Boolean = false;
+                if (state) {
+                    for each (var candidate:Object in state.worms) {
+                        if (candidate.enemy && candidate.id == id && candidate.hp > 0) {
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                if (!found) {
+                    FugasDiagnostics.setStatus("Target or battle changed. Open Aim menu again.");
                     return;
                 }
                 requested = true;
                 capture = null; shown = null;
                 FugasDiagnostics.clearPaths();
-                FugasDiagnostics.mark("Drown shot requested");
+                FugasDiagnostics.mark("analysis requested: target " + id + " / " + state.weapon);
                 if (!socket || !socket.connected) connect();
             } catch (error:Error) { fail(error); }
         }
@@ -118,7 +142,30 @@ package {
             var unit:Object = master.activeUnit;
             if (!unit || unit.disposed || !unit.stable || !unit.weapon) return null;
             var weapon:Object = unit.weapon;
-            if (getQualifiedClassName(weapon) != "ru.pragmatix.wormix.weapons::GroundBreaker") return null;
+            var className:String = getQualifiedClassName(weapon);
+            var weaponName:String;
+            var modeName:String = "drown";
+            var profiles:Array = [];
+            var ammoName:String = "";
+            if (className == "ru.pragmatix.wormix.weapons::GroundBreaker") {
+                weaponName = "GroundBreaker";
+                profiles = [{charge:0, power:Number(weapon["_-U1W"](0))},
+                            {charge:20, power:Number(weapon["_-U1W"](20))}];
+            } else if (className == "ru.pragmatix.wormix.weapons::Mortar") {
+                weaponName = "Mortar";
+                modeName = "hit";
+                profiles = [{charge:0, power:30}];
+            } else if (className == "ru.pragmatix.wormix.weapons::WatermelonBomb" ||
+                       className == "ru.pragmatix.wormix.weapons::WatermelonBombExplodable") {
+                weaponName = "WatermelonBomb";
+                try { ammoName = String(weapon.getProperty("ammoClass")); }
+                catch (ignore:Error) { ammoName = ""; }
+                if (ammoName.indexOf("FoulWatermelon") < 0) {
+                    FugasDiagnostics.setStatus("Choose Hellmelon (FoulWatermelon upgrade).");
+                    return null;
+                }
+                profiles = [{charge:0, power:Number(weapon["_-U1W"](0))}];
+            } else return null;
             var crosshair:Object = weapon.getCurrentCrosshair();
             if (!crosshair || !crosshair.isActive() || crosshair["_-q1G"]()) return null;
             var enemies:Object = master.getEnemies(unit);
@@ -132,20 +179,25 @@ package {
                 shooter:describeUnit(unit, false), worms:worms, direction:int(unit.direction),
                 current_angle:Number(crosshair.getAngle()), angle_step:Number(crosshair.getAngleDelta()),
                 gravity:Number(force.GRAVITY.ay), wind_power:int(force.getWindPower()), wind_ax:Number(force.WIND.ax),
-                weapon:"GroundBreaker", charge:20, power:Number(weapon["_-U1W"](20)),
+                weapon:weaponName, mode:modeName, ammo_name:ammoName,
+                shot_profiles:profiles, charge:int(profiles[0].charge), power:Number(profiles[0].power),
                 damage:Number(ammo.damage.value), damage_radius:Number(ammo.damageRadius.value),
                 explosion_radius:Number(ammo.explosionRadius.value)};
             if (state.width <= 0 || state.height <= 0 || Number(state.width) * state.height > LIMIT ||
                 !isFinite(state.current_angle) || !isFinite(state.angle_step) || state.angle_step <= 0 ||
-                (state.direction != 1 && state.direction != -1) || state.power != 45) return null;
-            // Nearest enemy to the current shooter defines the scan area.
-            // Other enemies inside it are considered; outside is unknown.
+                (state.direction != 1 && state.direction != -1) ||
+                !isFinite(state.power) || state.power <= 0) return null;
+            // Before opening the menu, use the nearest enemy. Once chosen,
+            // only the selected enemy defines the 420px scan circle.
             var nearest:Object = null;
             var nearestDist:Number = Number.POSITIVE_INFINITY;
             for each (var subject:Object in worms) {
                 if (!subject.enemy || subject.hp <= 0) continue;
                 var distance:Number = Math.pow(subject.x - unit.x, 2) +
                                       Math.pow(subject.y - unit.y, 2);
+                if (selectedTarget != "" && subject.id == selectedTarget) {
+                    nearest = subject; break;
+                }
                 if (distance < nearestDist) { nearest = subject; nearestDist = distance; }
             }
             if (!nearest) return null;
@@ -156,8 +208,10 @@ package {
             state.roi = {left:left, right:right, top:top, bottom:bottom,
                          cx:int(nearest.x), cy:int(nearest.y), radius:TERRAIN_RADIUS};
             state.key = JSON.stringify([state.turn, state.width, state.height, state.water_y,
-                state.shooter, worms, state.direction, state.power, state.angle_step,
-                state.wind_power, state.gravity, state.wind_ax, state.damage, state.damage_radius, state.explosion_radius]);
+                state.shooter, worms, state.direction, state.weapon, state.mode,
+                state.shot_profiles, selectedTarget, state.angle_step,
+                state.wind_power, state.gravity, state.wind_ax, state.damage,
+                state.damage_radius, state.explosion_radius]);
             return state;
         }
 
@@ -226,10 +280,28 @@ package {
         private static function send(state:Object):void {
             var snapshot:Object = {};
             for each (var key:String in ["turn", "shooter", "worms", "direction", "current_angle", "angle_step",
-                "weapon", "charge", "power", "damage", "damage_radius", "explosion_radius", "gravity", "wind_power", "wind_ax"]) {
+                "weapon", "charge", "power", "shot_profiles", "ammo_name", "damage",
+                "damage_radius", "explosion_radius", "gravity", "wind_power", "wind_ax"]) {
                 snapshot[key] = state[key];
             }
-            snapshot.version = 2; snapshot.mode = "drown"; snapshot.id = ++serial;
+            snapshot.version = 2; snapshot.mode = state.mode;
+            snapshot.target_id = selectedTarget; snapshot.id = ++serial;
+            // Mortar uses a muzzle spawn offset that depends on the angle.
+            // Send exact getBarrelPoint(angle) positions, not a guessed offset.
+            if (state.weapon == "Mortar") {
+                var origins:Object = {};
+                var lower:Number = state.direction == 1 ? -Math.PI / 2 : Math.PI / 2;
+                var upper:Number = state.direction == 1 ? Math.PI / 2 : 3 * Math.PI / 2;
+                var minTap:int = Math.ceil((lower - state.current_angle - .000001) / state.angle_step);
+                var maxTap:int = Math.floor((upper - state.current_angle + .000001) / state.angle_step);
+                for (var tap:int = minTap; tap <= maxTap; tap++) {
+                    var angle:Number = state.current_angle + tap * state.angle_step;
+                    var point:Point = state.unit.weapon.getBarrelPoint(angle);
+                    origins[String(int(Math.round(tap / state.direction)))] =
+                        [Number(point.x), Number(point.y)];
+                }
+                snapshot.launch_origins = origins;
+            }
             snapshot.terrain = {width:state.width, height:state.height, water_y:state.water_y,
                 encoding:"zlib-base64-bitset-msb", data:encode(capture.bytes),
                 permanent_data:encode(capture.permanentBytes),
@@ -244,7 +316,7 @@ package {
             socket.writeUnsignedInt(bytes.length); socket.writeBytes(bytes); socket.flush();
             deadline = getTimer() + TIMEOUT;
             FugasDiagnostics.mark("snapshot " + serial + " sent");
-            FugasDiagnostics.setStatus("Searching for a clear-fall drowning shot...");
+            FugasDiagnostics.setStatus("Analyzing " + state.weapon + " versus enemy " + selectedTarget + "...");
         }
 
         private static function onData(event:ProgressEvent):void {
@@ -264,9 +336,12 @@ package {
                 } else if (result.status == "predicted") {
                     if (!isFinite(Number(result.angle)) || !(result.trajectory is Array) || !(result.fall_path is Array)) throw new Error("invalid trajectory");
                     shown = {state:state, result:result};
-                    FugasDiagnostics.mark("predicted drowning shot: target " + result.target);
-                    FugasDiagnostics.setStatus("Predicted drown | UP " + result.taps_up + " / DOWN " + result.taps_down +
-                        " | full power\nCyan: shot, green: fall, orange: crater. Aim and fire manually.");
+                    FugasDiagnostics.mark("predicted " + pending.state.weapon + " shot: target " + result.target);
+                    var chargeLabel:String = pending.state.weapon == "Mortar" ?
+                        "FIXED POWER 30" : (result.charge == 0 ? "ONE-TAP" : "FULL CHARGE");
+                    FugasDiagnostics.setStatus(pending.state.weapon + " | target " + result.target +
+                        " | UP " + result.taps_up + " / DOWN " + result.taps_down +
+                        " | " + chargeLabel + "\n" + String(result.message));
                     render();
                 } else {
                     FugasDiagnostics.mark(String(result.message));
@@ -318,13 +393,16 @@ package {
                 if (shown) {
                     if (!state || state.scene !== shown.state.scene || state.key != shown.state.key) {
                         shown = null; FugasDiagnostics.clearPaths();
-                        FugasDiagnostics.setStatus("Battle changed. Tap Drown shot for a fresh trajectory.");
+                        FugasDiagnostics.setStatus("Battle changed. Open Aim menu for a fresh trajectory.");
                     } else {
                         shown.state.current_angle = state.current_angle;
                         var taps:int = int(Math.round((Number(shown.result.angle) - state.current_angle) /
                             (state.direction * state.angle_step)));
-                        FugasDiagnostics.setStatus("Predicted drown | UP " + Math.max(0, -taps) + " / DOWN " + Math.max(0, taps) +
-                            " | full power\nCyan: shot, green: fall, orange: crater. Aim and fire manually.");
+                        var chargeLabel:String = shown.state.weapon == "Mortar" ?
+                            "FIXED POWER 30" : (shown.result.charge == 0 ? "ONE-TAP" : "FULL CHARGE");
+                        FugasDiagnostics.setStatus(shown.state.weapon + " | UP " +
+                            Math.max(0, -taps) + " / DOWN " + Math.max(0, taps) +
+                            " | " + chargeLabel + "\n" + String(shown.result.message));
                         render();
                     }
                 }

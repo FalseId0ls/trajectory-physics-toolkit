@@ -309,6 +309,36 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                     raise ValueError("request length exceeds limit")
                 frame = recv_exact(self.request, size)
                 snapshot = json.loads(frame)
+                if (isinstance(snapshot, dict) and snapshot.get("type") == "shot_trace"):
+                    # Diagnostic-only telemetry from an observed live shot.
+                    # It never affects physics, a saved snapshot or the
+                    # game's current RNG state.
+                    if snapshot.get("version") != 2:
+                        raise ValueError("unsupported shot trace protocol")
+                    samples = snapshot.get("samples")
+                    if not isinstance(samples, list) or len(samples) > 360:
+                        raise ValueError("shot trace samples must be a list <= 360")
+                    for sample in samples:
+                        if not isinstance(sample, dict) or not isinstance(
+                                sample.get("elapsed_ms"), (int, float)):
+                            raise ValueError("invalid trace frame")
+                    if getattr(self.server, "snapshot_dir", None) is not None:
+                        filename = self.server.snapshot_dir / (
+                            f"shot-trace-{time.time_ns()}.json")
+                        with filename.open("xb") as saved:
+                            saved.write(frame)
+                        LOG.info("saved post-shot trace %s with %d frames: %s",
+                                 snapshot.get("snapshot_id", "?"),
+                                 len(samples), filename)
+                    else:
+                        LOG.info("post-shot trace %s with %d frames (use "
+                                 "--dump-snapshots to save it)",
+                                 snapshot.get("snapshot_id", "?"), len(samples))
+                    result = {"version": 2, "id": snapshot.get("snapshot_id"),
+                              "status": "trace_saved"}
+                    reply = json.dumps(result, separators=(",", ":")).encode("utf-8")
+                    self.request.sendall(struct.pack(">I", len(reply)) + reply)
+                    continue
                 if getattr(self.server, "snapshot_dir", None) is not None:
                     filename = self.server.snapshot_dir / f"snapshot-{time.time_ns()}.json"
                     with filename.open("xb") as saved:

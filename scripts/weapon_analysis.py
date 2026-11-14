@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from bridge import (
-    EPSILON, Terrain, Worm, aim_candidates, expected_damage, integer,
+    EPSILON, Impact, Terrain, Worm, aim_candidates, expected_damage, integer,
     number, simulate,
 )
 

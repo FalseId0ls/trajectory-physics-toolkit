@@ -11,6 +11,7 @@ on:
       - fix/target-roi-shard-diagnostics
       - feat/targeted-multiweapon-analysis
       - fix/visible-unsafe-shots-exhaustive-search
+      - feat/mac-air-rng-replay-diagnostics
   workflow_dispatch:
 
 jobs:

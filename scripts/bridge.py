@@ -161,8 +161,13 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
     """
     px, py = start if start is not None else (shooter.x, shooter.y)
     x, y = math.floor(px), math.floor(py)
-    dx, dy = (initial_velocity if initial_velocity is not None
-              else (math.cos(angle) * power, math.sin(angle) * power))
+    if initial_velocity is not None:
+        dx, dy = initial_velocity
+    else:
+        # GenericPhysicModel.setSpeedVector rounds the angle to 1e-7
+        # radians BEFORE multiplying cos/sin by launch power.
+        from physics_engine_core import source_set_speed_vector
+        dx, dy = source_set_speed_vector(angle, power)
     if path is not None:
         path.append([x, y])
     if not terrain.covered(x, y):

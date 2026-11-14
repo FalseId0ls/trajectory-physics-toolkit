@@ -319,6 +319,8 @@ def step_worm(world: World, worm: WormState, gravity: float,
     def bounds(state: MotionBody) -> None:
         if not world.covered(state.x, state.y, margin=18):
             worm.state = "lost"  # unknown world outside sampled ROI
+            if trace_out is not None:
+                trace_out["incomplete_roi"] = True
             raise _Resolved
         if state.y > world.water_y:
             worm.state = "drowned"
@@ -423,8 +425,12 @@ def step_shard(world: World, shard: ShardState, gravity: float,
     hit_side = 0
 
     def bounds(state: MotionBody) -> None:
-        if (not world.covered(state.x, state.y, margin=SHARD_HALF)
-                or state.y > world.height
+        if not world.covered(state.x, state.y, margin=SHARD_HALF):
+            shard.live = False
+            if trace_out is not None:
+                trace_out["incomplete_roi"] = True
+            raise _Gone
+        if (state.y > world.height
                 or state.y < -1.2 * world.height
                 or state.x < -world.width
                 or state.x > 2 * world.width):

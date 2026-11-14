@@ -174,16 +174,23 @@ def compare(snapshot: dict, trace: dict) -> dict:
                       for a, b in zip(samples, samples[1:])
                       if b.get("elapsed_ms", 0) > a.get("elapsed_ms", 0)]
             frame_ms = statistics.median(deltas) if deltas else 16.67
-            mismatch = None
-            compared = 0
+            # ENTER_FRAME samples at ~60 Hz but the projectile advances
+            # at ~30 Hz. Compare deduplicated game physics states to
+            # sequential model ticks, not milliseconds/render_frame_ms.
+            unique = []
             for elapsed, actual in main:
-                tick = round((elapsed - first_ms) / frame_ms)
-                options = [x for x in states if x["phase"] == "pre_move"
-                           and abs(x["tick"] - tick) <= 1]
+                signature = (actual["x"], actual["y"],
+                             actual["vx"], actual["vy"])
+                if not unique or signature != unique[-1][2]:
+                    unique.append((elapsed, actual, signature))
+            pre_move = [s for s in states if s["phase"] == "pre_move"]
+            mismatch, compared, cursor = None, 0, 0
+            for elapsed, actual, _ in unique:
+                options = pre_move[cursor:cursor + 3]
                 if not options:
                     break
-                best = min(options, key=lambda x: _vector_diff(
-                    (x["x"], x["y"]), (actual["x"], actual["y"])))
+                best = min(options, key=lambda s: _vector_diff(
+                    (s["x"], s["y"]), (actual["x"], actual["y"])))
                 error = _vector_diff(
                     (best["x"], best["y"]), (actual["x"], actual["y"]))
                 compared += 1
@@ -191,15 +198,18 @@ def compare(snapshot: dict, trace: dict) -> dict:
                     mismatch = {"elapsed_ms": elapsed, "game": actual,
                                 "model": best, "distance_pixels": round(error, 3)}
                     break
+                cursor = pre_move.index(best) + 1
             components["main_flight"] = _component(
                 "first_divergence" if mismatch else
                 "sampled_positions_agree" if compared >= 3 else
                 "insufficient_samples",
-                observed_frames=len(main), compared_frames=compared,
+                observed_frames=len(main),
+                unique_physics_states=len(unique), compared_frames=compared,
                 first_mismatch=mismatch,
                 model_impact=([modeled_impact.x, modeled_impact.y]
                               if modeled_impact else None),
-                note="Matched frame samples do NOT establish every substep or collision.")
+                note="Unique physics states are compared by update order; "
+                     "unobserved substeps and engine events remain unverified.")
         except (ValueError, TypeError, OverflowError) as exc:
             components["main_flight"] = _component(
                 "not_comparable", error=str(exc))
@@ -271,7 +281,7 @@ def compare(snapshot: dict, trace: dict) -> dict:
                 _num(snapshot, "gravity"),
                 max(0, math.floor(_num(snapshot, "explosion_radius")) - 1),
                 _num(snapshot, "damage"), _num(snapshot, "damage_radius"),
-                rng, trace_out=model_trace)
+                rng, trace_out=model_trace, shooter=shooter)
             model_trace["predicted_drowned"] = drowned
             model_trace["predicted_ally_drowned"] = ally_drowned
             model_trace["conditional_game_seed"] = captured
@@ -334,7 +344,14 @@ def compare(snapshot: dict, trace: dict) -> dict:
                 "sampled_final_state_agrees",
                 game=observed_last, model=final,
                 hp_error=hp_delta, position_error_px=pos_delta,
-                note="This does not validate intermediate knockback/contacts.")
+                damage_inputs_captured=model_trace.get("damage_inputs_captured", False),
+                damage_stats_verified=bool(model_trace.get("damage_events")) and
+                    all(e["stats_verified"] for e in model_trace["damage_events"]),
+                modeled_target_damage=[
+                    e for e in model_trace.get("damage_events", [])
+                    if e["worm"] == target_id],
+                note="Observed HP is ground truth; older snapshots lack "
+                     "attacker level/attack and defender armor inputs.")
         else:
             components["worm_movement_and_knockback"] = _component(
                 "model_target_missing")

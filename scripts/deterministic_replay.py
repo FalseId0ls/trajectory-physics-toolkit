@@ -231,7 +231,8 @@ class ReplayPlan:
             drowned, ally_drowned, path = run_sample(
                 self.terrain, self.permanent, impact, self.target,
                 list(self.worms), self.gravity, self.crater,
-                self.damage, self.damage_radius, rng, trace_out=detail)
+                self.damage, self.damage_radius, rng, trace_out=detail,
+                shooter=self.shooter)
             counter_delta = (rng.counter - before) % (1 << 32)
             if counter_delta != 4 * SHARDS_COUNT:
                 # Fail closed on any unnoticed random-call-order change.
@@ -253,6 +254,10 @@ class ReplayPlan:
                 "seeded_ally_drowned": bool(ally_drowned),
                 "rng_shard_counter_delta": counter_delta,
                 "rng_after_replay": rng.state(),
+                "damage_inputs_captured": detail.get("damage_inputs_captured", False),
+                "damage_event_count": len(detail.get("damage_events", [])),
+                "damage_stats_verified": bool(detail.get("damage_events")) and
+                    all(e["stats_verified"] for e in detail["damage_events"]),
                 "impact": [impact.x, impact.y],
                 "impact_velocity": [impact.vx, impact.vy],
                 "trajectory": trajectory, "fall_path": path,

@@ -177,5 +177,39 @@ class SourceUnitProcessTests(unittest.TestCase):
         self.assertEqual(source.rolling, -4)
 
 
+class SourcePhysicsTeleportTests(unittest.TestCase):
+    def test_original_teleport_unit_orders_callback_speed_clip_event_stability(self):
+        from avm2_physics_queries import teleport_unit
+        events = []
+        class Unit:
+            x, y, stable = 10, 20, True
+            def set_speed_xy(self, vx, vy):
+                events.append(("speed", vx, vy, self.x, self.y))
+            def set_clip_pos(self):
+                events.append(("clip", self.x, self.y))
+            def dispatch_event(self, event):
+                events.append(("event", event))
+        unit = Unit()
+        def maker(old, new):
+            events.append(("factory", old.x, old.y, new.x, new.y))
+            return ("teleport", (old.x, old.y), (new.x, new.y))
+        teleport_unit(
+            unit, 35, -11, callback=lambda: events.append("callback"),
+            make_event=maker)
+        self.assertEqual((unit.x, unit.y, unit.stable), (35, -11, False))
+        self.assertEqual(events, [
+            "callback", ("speed", 0, 0, 35, -11),
+            ("clip", 35, -11),
+            ("factory", 10, 20, 35, -11),
+            ("event", ("teleport", (10, 20), (35, -11)))
+        ])
+
+    def test_teleport_requires_original_event_factory(self):
+        from avm2_physics_queries import teleport_unit
+        from types import SimpleNamespace as Obj
+        with self.assertRaisesRegex(RuntimeError, "event factory"):
+            teleport_unit(Obj(x=1,y=2), 5, 6)
+
+
 if __name__ == "__main__":
     unittest.main()

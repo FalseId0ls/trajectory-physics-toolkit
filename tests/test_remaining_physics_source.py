@@ -374,5 +374,77 @@ class SourcePhysicsUnitCollisionScanTests(unittest.TestCase):
         self.assertEqual(seen,[units[0]])
 
 
+class SourceUnitCollisionResponseTests(unittest.TestCase):
+    def _unit(self, hit):
+        from avm2_unit_engine import UnitEngineAPI
+        from avm2_generic_collisions import SceneState
+        from avm2_hit_test_api import HitTestAPI
+        if not hasattr(hit, "_point"):
+            hit._point = lambda *_: False
+        return UnitEngineAPI(PhysParams(0), hit, SceneState(500,400))
+
+    def test_main_ground_contact_stands_if_slow_and_short_pop_free(self):
+        class H:
+            def unit(self,x,y): return (x,y)==(100,102)
+            def gobj_up_down(self,*args): return True
+        u=self._unit(H())
+        u.x,u.y=100,101
+        u.set_speed_xy(.5,2)
+        u.process_collision(None,100,100)
+        self.assertEqual((u.x,u.y),(100,100))
+        self.assertTrue(u.stable)
+        self.assertTrue(u.is_stoped)
+        self.assertEqual((u.speed_x,u.speed_y),(0,0))
+
+    def test_nonlanding_side_contact_bounces_and_ends_tick(self):
+        class H:
+            def unit(self,x,y): return False
+            def gobj_up_down(self,*args): return False
+        u=self._unit(H());u.x,u.y=101,100
+        u.set_speed_xy(10,-4)
+        u.process_collision(None,100,99)
+        self.assertEqual((u.x,u.y),(100,100))
+        self.assertAlmostEqual(u.speed_x,-3)
+        self.assertAlmostEqual(u.speed_y,2)
+        self.assertTrue(u.is_stoped)
+
+    def test_unit_previous_terrain_requires_original_custom_damage(self):
+        class H:
+            def unit(self,x,y): return True
+            def gobj_up_down(self,*args): return False
+        u=self._unit(H())
+        u.x,u.y=100,100
+        with self.assertRaisesRegex(RuntimeError,"customDamage"):
+            u.process_collision(None,100,100)
+        calls=[]
+        u.process_collision(None,100,100,
+                            custom_damage=lambda x,y,r:calls.append((x,y,r)))
+        self.assertEqual(calls,[(100,100,19)])
+
+    def test_fast_rollable_unit_uses_original_normal_callback(self):
+        class H:
+            def unit(self,x,y):
+                return (x,y)==(100,102)
+            def gobj_up_down(self,*args): return False
+        u=self._unit(H());u.x,u.y=100,101
+        u.rollable=True
+        u.set_speed_xy(4,2)
+        normals=[]
+        u.process_collision(None,100,100,ground_normal=lambda x,y:
+                            normals.append((x,y)) or .5)
+        self.assertEqual(normals,[(100,u.y+u.half_height)])
+        self.assertNotEqual(u.rolling,0)
+        self.assertEqual((u.speed_x,u.speed_y),(0,0))
+        self.assertTrue(u.is_stoped)
+
+    def test_object_collision_base_ignores_nonnull_other(self):
+        class H:
+            def unit(self,*args): self_outer.fail("terrain test for object")
+        self_outer=self
+        u=self._unit(H())
+        u.process_collision(object(),10,10)
+        self.assertFalse(u.is_stoped)
+
+
 if __name__ == "__main__":
     unittest.main()

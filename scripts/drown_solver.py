@@ -350,13 +350,13 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
             "shard_samples": n, "shard_count": shards.SHARDS_COUNT,
             "shard_impacts_checked": len(ranked),
             "message": (
-                "Shard simulation: enemy drown %.0f%%, ally drown %.0f%% "
+                "Shard simulation: enemy drown chance %.0f%%, ally drown chance %.0f%% "
                 "over %d outcomes per impact (%d impacts checked). %s" %
                 (probability * 100, ally_probability * 100, n,
                  len(ranked),
                  "ALLY RISK: shot may sacrifice a teammate."
                  if status == "unsafe" else
-                 "Below confidence threshold." if status == "low_confidence"
+                 "Below the 50% reporting threshold." if status == "low_confidence"
                  else "Modeled shot meets the probability threshold.")
             ),
             "limitations": (

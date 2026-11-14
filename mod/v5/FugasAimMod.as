@@ -6,6 +6,7 @@ package {
     import flash.geom.Point;
     import flash.net.Socket;
     import flash.utils.ByteArray;
+    import flash.utils.Dictionary;
     import flash.utils.Endian;
     import flash.utils.getDefinitionByName;
     import flash.utils.getQualifiedClassName;
@@ -34,6 +35,9 @@ package {
         private static var traceSocket:Socket;
         private static var tracePendingBytes:ByteArray;
         private static var traceReplyLength:int = -1;
+        // Keys are real AIR physics model instances, not Python guesses.
+        private static var watchedPhysics:Dictionary = new Dictionary(true);
+        private static var watchedObjectIds:Dictionary = new Dictionary(true);
 
         public static function bootstrap():void {
             if (initialized) return;
@@ -448,7 +452,8 @@ package {
                              mismatchFrames:0, shotTrace:{
                                  startMs:getTimer(), samples:[], triggerMs:-1,
                                  reason:"", sawCrosshair:false, unstableFrames:0,
-                                 sent:false
+                                 sent:false, events:[], ammo_seen:{},
+                                 object_cap_exceeded:false
                              }};
                     FugasDiagnostics.mark(result.status + " " + pending.state.weapon +
                         " shot: target " + result.target);
@@ -505,12 +510,135 @@ package {
          * not an atomic hook into the weapon's fire method. This trace
          * is diagnostic evidence; it cannot certify exact fire-time RNG.
          */
+        /**
+         * Read real engine objects, including the main GroundBreaker missile
+         * and BouncingShard instances, before their disposed flags erase them.
+         * This is a state sample, not a fabricated collision event.
+         */
+        private static function sampleGameObjects(trace:Object, sample:Object):void {
+            sample.objects = [];
+            try {
+                var processor:Object = shown.state.scene.gameObjectProcessor;
+                var source:Object = processor.getAllObjects();
+                var recorded:int = 0;
+                for each (var gameObject:Object in source) {
+                    if (!gameObject || Boolean(gameObject.disposed)) continue;
+                    var name:String = getQualifiedClassName(gameObject);
+                    if (name.indexOf("weapons.ammo::") < 0 &&
+                        name.indexOf("watermelon::") < 0) continue;
+                    var ident:String = String(gameObject.getId());
+                    if (recorded >= 64) {
+                        trace.object_cap_exceeded = true;
+                        break;
+                    }
+                    var entry:Object = {
+                        id:ident, kind:name,
+                        x:Number(gameObject.x), y:Number(gameObject.y),
+                        vx:Number(gameObject.speedX), vy:Number(gameObject.speedY),
+                        stable:Boolean(gameObject.stable)
+                    };
+                    sample.objects.push(entry);
+                    recorded++;
+                    trace.ammo_seen[ident] = name;
+                    // Subscribe only to the original engine's real physics
+                    // dispatchers; do not modify game object's physics state.
+                    try {
+                        var model:Object = gameObject.getPhysicModel();
+                        if (model && watchedPhysics[model] !== true) {
+                            watchedPhysics[model] = true;
+                            watchedObjectIds[model] = ident;
+                            model.addEventListener("bounce", onGamePhysicsEvent);
+                            model.addEventListener("hit_wall", onGamePhysicsEvent);
+                            model.addEventListener("stop_moving", onGamePhysicsEvent);
+                        }
+                    } catch (ignoredModel:Error) { }
+                }
+            } catch (objectsError:Error) {
+                if (!trace.hasOwnProperty("object_sample_error"))
+                    trace.object_sample_error = String(objectsError);
+            }
+        }
+
+        // This callback is dispatched by the actual AIR physics object.
+        // Hooked event names were checked against the game's §_-61b§ class.
+        private static function onGamePhysicsEvent(event:*):void {
+            if (!shown || !shown.shotTrace) return;
+            var trace:Object = shown.shotTrace;
+            try {
+                var physics:Object = event.currentTarget;
+                trace.events.push({
+                    elapsed_ms:getTimer() - int(trace.startMs),
+                    type:String(event.type),
+                    object_id:watchedObjectIds[physics],
+                    rng:captureRngState(),
+                    physics_x:Number(physics.x),
+                    physics_y:Number(physics.y),
+                    physics_vx:Number(physics.speedX),
+                    physics_vy:Number(physics.speedY)
+                });
+                if (trace.events.length > 2000) {
+                    trace.events.shift();
+                    trace.events_truncated = true;
+                }
+            } catch (eventError:Error) {
+                trace.event_capture_error = String(eventError);
+            }
+        }
+
+        private static function stopWatchingPhysics():void {
+            for (var model:Object in watchedPhysics) {
+                try {
+                    model.removeEventListener("bounce", onGamePhysicsEvent);
+                    model.removeEventListener("hit_wall", onGamePhysicsEvent);
+                    model.removeEventListener("stop_moving", onGamePhysicsEvent);
+                } catch (ignored:Error) { }
+            }
+            watchedPhysics = new Dictionary(true);
+            watchedObjectIds = new Dictionary(true);
+        }
+
+        /**
+         * Sparse terrain probes around the predicted crater and selected
+         * enemy: records *actual* AIR hitTestPoint results after any crater
+         * updates, without a full-map scan every frame.
+         */
+        private static function sampleTerrainProbes(trace:Object, sample:Object):void {
+            if (!shown || !shown.result || !shown.result.impact) return;
+            var elapsed:int = int(sample.elapsed_ms);
+            if (elapsed % 5 != 0 && trace.samples.length % 5 != 0) return;
+            var centers:Array = [shown.result.impact];
+            for each (var w:Object in shown.state.worms) {
+                if (String(w.id) == String(shown.result.target)) {
+                    centers.push([Number(w.x), Number(w.y)]);
+                    break;
+                }
+            }
+            sample.terrain_probes = [];
+            for each (var center:Array in centers) {
+                var cx:int = int(center[0]);
+                var cy:int = int(center[1]);
+                var bits:String = "";
+                try {
+                    for (var yy:int = -2; yy <= 2; yy++)
+                        for (var xx:int = -2; xx <= 2; xx++)
+                            bits += shown.state.scene.hitTestPoint(
+                                cx + xx * 25, cy + yy * 25) ? "1" : "0";
+                    sample.terrain_probes.push({
+                        cx:cx, cy:cy, spacing:25, bits:bits
+                    });
+                } catch (probeError:Error) {
+                    sample.terrain_probe_error = String(probeError);
+                }
+            }
+        }
+
         private static function observeShotFrame():Boolean {
             if (!shown || !shown.shotTrace) return false;
             var trace:Object = shown.shotTrace;
             if (trace.sent) return true;
             var elapsed:int = getTimer() - int(trace.startMs);
             if (elapsed > 30000 && int(trace.triggerMs) < 0) {
+                stopWatchingPhysics();
                 shown.shotTrace = null;
                 FugasDiagnostics.mark("No firing transition detected within 30s.");
                 return false;
@@ -543,6 +671,8 @@ package {
                     });
                 }
             } catch (ignoredUnits:Error) { }
+            sampleGameObjects(trace, sample);
+            sampleTerrainProbes(trace, sample);
             trace.samples.push(sample);
             if (trace.samples.length > 360) trace.samples.shift();
 
@@ -575,6 +705,7 @@ package {
             // after the original missile explosion.
             if (int(trace.triggerMs) >= 0 && elapsed - int(trace.triggerMs) >= 6000) {
                 trace.sent = true;
+                stopWatchingPhysics();
                 sendShotTrace(shown, trace);
                 shown = null;
                 FugasDiagnostics.clearPaths();
@@ -605,11 +736,17 @@ package {
                     event_reason:trace.reason,
                     trigger_elapsed_ms:trace.triggerMs,
                     fire_time_rng_verified:false,
-                    samples:trace.samples
+                    samples:trace.samples,
+                    physics_events:trace.events,
+                    ammo_seen:trace.ammo_seen,
+                    object_cap_exceeded:trace.object_cap_exceeded,
+                    event_capture_error:trace.event_capture_error,
+                    object_sample_error:trace.object_sample_error,
+                    events_truncated:trace.events_truncated
                 };
                 var frame:ByteArray = new ByteArray();
                 frame.writeUTFBytes(JSON.stringify(payload));
-                if (frame.length > 512 * 1024) {
+                if (frame.length > 8 * 1024 * 1024) {
                     FugasDiagnostics.mark("Shot trace too large to send.");
                     return;
                 }

@@ -515,7 +515,7 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                     explode(world, shard.x, shard.y, SHARD_CRATER, SHARD_DAMAGE,
                             SHARD_DAMAGE_RADIUS, states, shards,
                             trace_out=trace_out, frame_tick=_frame)
-        if trace_out is not None:
+        if trace_out is not None and trace_out.get("include_frames", True):
             trace_out.setdefault("frames", []).append({
                 "tick": _frame,
                 "shards": [
@@ -531,6 +531,17 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
             })
         if not live_shards and all(state.resolved for state in states):
             break
+    if trace_out is not None:
+        # A compact deterministic shot summary is returned without
+        # allocating 250 frames × ten shard dictionaries per angle.
+        # The full per-frame oracle format is still the default.
+        trace_out["simulation_frames"] = _frame + 1
+        trace_out["explosion_count"] = len(trace_out.get("explosions", ()))
+        trace_out["final_worms"] = [
+            {"id": p.ident, "x": p.x, "y": p.y,
+             "vx": p.dx, "vy": p.dy, "hp": p.hp, "state": p.state}
+            for p in states
+        ]
     if trace_out is not None and trace_out.get("probe_points") is not None:
         trace_out["final_terrain_probe"] = [
             world.solid(int(point[0]), int(point[1]))

@@ -315,7 +315,7 @@ def analyze_drown(snapshot: dict) -> dict:
         # crater edges are fully erased. Permanent terrain is never erased.
         crater = Crater(terrain, permanent, impact.x, impact.y, max(0, math.floor(radius) - 1))
         for target in worms:
-            if not target.enemy or target.y >= terrain.water_y or target.hp <= math.ceil(expected_damage(impact, target, damage, damage_radius)):
+            if not target.enemy or target.y >= terrain.water_y or target.hp <= expected_damage(impact, target, damage, damage_radius):
                 continue
             if math.hypot(target.x - impact.x, target.y - impact.y) > radius + 18:
                 # Beyond the blast damage band only the shards can reach.
@@ -330,7 +330,7 @@ def analyze_drown(snapshot: dict) -> dict:
                 continue
             # Do not suggest a shot that opens the same drowning fall for an
             # ally; a blast-killed ally cannot fall at all.
-            if any(not w.enemy and w.hp > math.ceil(expected_damage(impact, w, damage, damage_radius))
+            if any(not w.enemy and w.hp > expected_damage(impact, w, damage, damage_radius)
                    and clear_fall(crater, w, worms, gravity,
                                   *knockback(impact, w, damage, damage_radius)) is not None
                    for w in worms):

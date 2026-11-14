@@ -111,6 +111,17 @@ class DrowningTests(unittest.TestCase):
         s["terrain"]["permanent_data"] = terrain(900, 300, lambda x, y: False)["data"]
         self.assertEqual(analyze_drown(s)["status"], "predicted")
 
+    def test_fractional_damage_does_not_count_as_lethal(self):
+        # A one-HP enemy survives a 0.1-damage explosion and can drown.
+        # Ceil(damage) incorrectly classified the blast as a kill, returning
+        # 'none' even when the main crater opens a complete fall to water.
+        s = drowning_snapshot()
+        s["worms"][1]["hp"] = 1
+        s["damage"] = 0.1
+        result = analyze_drown(s)
+        self.assertEqual(result["status"], "predicted")
+        self.assertEqual(result["target"], "target")
+
     def test_moving_units_are_not_predicted(self):
         s = drowning_snapshot()
         s["worms"][1]["speed_x"] = 1

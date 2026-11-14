@@ -400,6 +400,8 @@ package {
                 prefix += " | main shell ~" + Math.ceil(Number(result.estimated_damage)) +
                     " HP before armor";
             }
+            if (result.physics_verified === false)
+                prefix = "PHYSICS NOT VALIDATED | " + prefix;
             if (result.hasOwnProperty("analysis_ms"))
                 prefix += " | " + int(result.analysis_ms) + "ms";
             if (result.rng_replay == "snapshot_conditioned" &&

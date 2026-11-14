@@ -135,11 +135,13 @@ class GenericMotionNextStateTests(unittest.TestCase):
         self.assertEqual(body.x, 14)
 
     def test_epsilon_force_threshold_exactly_matches_strict_greater_than(self):
+        # Physics.EPSILON is exactly 0.000001 in Physics.pcode.
         body = MotionBody(0, 0, 0, 0,
-                          forces=[(0.001, -0.001), (0.001001, -0.001001)])
+                          forces=[(0.000001, -0.000001),
+                                  (0.000001001, -0.000001001)])
         next_state(body)
-        self.assertAlmostEqual(body.dx, .001001)
-        self.assertAlmostEqual(body.dy, -.001001)
+        self.assertAlmostEqual(body.dx, .000001001)
+        self.assertAlmostEqual(body.dy, -.000001001)
 
     def test_stable_body_does_not_move_or_receive_force(self):
         body = MotionBody(5, 8, 7, 9, stable=True, forces=[(3, 4)])

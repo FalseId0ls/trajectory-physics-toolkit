@@ -5,11 +5,12 @@ physics read from the decompiled game (download/scripts.zip). The movement
 order and projectile side live in bridge.simulate; this module owns the
 post-explosion worm fall:
 
-- Knockback (§_-219§.defaultOnDamaged): a worm that takes non-lethal damage
-  is set to speed (+0.2, -2): speedY is forced to -2 and speedX becomes
-  Math2.sign(speedX)*0.2, and Math2.sign returns 1 for 0 (it is
-  `value < 0 ? -1 : 1`), so a stationary worm always pops up and drifts
-  RIGHT. A worm that only loses ground is merely destabilized and falls
+- Knockback (GameObject.defaultOnDamaged followed by §_-219§ override):
+  a damaged worm first receives an impulse directed away from the explosion
+  (speed max(2, damage/6)). The worm then enforces only minimum vertical
+  speed -2 and horizontal speed magnitude 0.2, preserving stronger radial
+  velocities. This matters on slopes: the impulse can push a worm off a
+  ledge while the old fixed (+0.2,-2) model falsely predicted a landing. A worm that only loses ground is merely destabilized and falls
   from rest. The snapshot validation guarantees every worm is stationary,
   so both cases are deterministic; no nudge fan-out is needed. (In practice
   the from-rest case barely exists for the GroundBreaker: the damage radius
@@ -208,10 +209,23 @@ def clear_fall(crater: Crater, target: Worm, worms: list[Worm], gravity: float,
 
 
 def knockback(impact, worm: Worm, damage: float, damage_radius: float) -> tuple[float, float]:
-    """Post-explosion velocity: (+0.2, -2) when damaged, rest when not."""
-    if expected_damage(impact, worm, damage, damage_radius) > EPSILON:
-        return (0.2, -2.0)
-    return (0.0, 0.0)
+    """Base radial explosion impulse, followed by worm-specific minimum speeds."""
+    power = expected_damage(impact, worm, damage, damage_radius)
+    if power <= EPSILON:
+        return (0.0, 0.0)
+    # GameObject.defaultOnDamaged adds a radial impulse BEFORE the
+    # worm-specific override. Default powerReduceFactor is 6, not 4.
+    ix, iy = int(worm.x - impact.x), int(worm.y - impact.y)
+    angle = math.atan2(iy, ix) if ix else -math.pi / 2
+    angle = math.floor(angle * 1e7 + 0.5) / 1e7  # MathUtil.toPhysPrecision
+    impulse = max(2.0, power / 6.0)
+    vx, vy = math.cos(angle) * impulse, math.sin(angle) * impulse
+    # §_-219§.defaultOnDamaged preserves larger radial velocities.
+    if vy > -2.0 + EPSILON:
+        vy = -2.0
+    if abs(vx) < 0.2 + EPSILON:
+        vx = -0.2 if vx < 0 else 0.2
+    return (vx, vy)
 
 
 def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,

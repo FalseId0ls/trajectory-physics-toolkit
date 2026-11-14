@@ -16,6 +16,7 @@ on:
       - fix/fugas-shot-validation-trace
       - feat/full-physics-oracle-traces
       - feat/physics-pcode-port
+      - feat/physics-pcode-port-pass2
   workflow_dispatch:
 
 jobs:

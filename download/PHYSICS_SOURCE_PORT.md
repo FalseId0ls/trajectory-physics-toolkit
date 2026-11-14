@@ -150,6 +150,72 @@ where original mutable AIR state is needed. They are **not** substitutes
 for complete scene, unit, damage and event systems. Synthetic
 opcode-level tests verify control flow only, not real shot parity.
 
+## Pass II: source-ported Force, PhysParams, and Physics queries
+
+This phase adds full source-defined scalar and callable behavior for
+55 named methods/accessors/constructors, counting methods only when
+their pcode-defined behavior is translated and source-derived Python
+tests exist. The complete original AIR game has **not** been replayed
+or exhaustively verified.
+
+- `scripts/avm2_forces.py` — `Force` and `ComponentForce`
+  constructors and property setters; original FORCE_CHANGED notification
+  order; repeated clamping events; and wind power state.
+- `scripts/avm2_phys_params.py` — collision-type masks, movement
+  precision setters, force table, ground-shift compensation, sinkable,
+  disposed and epsilon speed logic.
+- `scripts/avm2_generic_motion.py` — positional and velocity
+  assignments now invoke the actual `MathUtil.toPhysPrecision`
+  rounding to 1e−7 on **each substep and force update** rather than
+  only when the missile is launched. The bridge's main Fugas
+  trajectory already uses this shared model.
+- `scripts/avm2_physics_queries.py` — seven spatial queries from
+  `Physics.pcode`, including object-extent-aware broadphase,
+  inclusive radius test, strict rectangle bounds, optional unit
+  vertical-edge clamp and ground-shift tests.
+- `scripts/avm2_ammo_motion.py` — the live Fugas collision
+  candidate selector now applies the game's
+  `Physics.getGameObjectsInZone` body-overlap test, replacing an
+  incorrect center-only inclusion test.
+- `scripts/physics_source_inventory.py` — corrected nested QName
+  parsing to identify private methods by their **actual names**
+  rather than obfuscated namespace numbers.
+- `scripts/physics_port_coverage.py` — repeatable source-method
+  coverage report using the exact original ZIP and explicit
+  source-port, partial and missing declarations.
+
+To regenerate the ledger locally:
+
+```sh
+python3 physics_port_coverage.py 'scripts(2).zip' \
+  --output physics-port-coverage.json
+```
+
+### Auditable port percentage after this pass
+
+| Status | Named physics source entries |
+| --- | ---: |
+| Source behavior implemented and Python source-unit-tested | 55 |
+| Partially implemented (missing dependencies/branches) | 16 |
+| Unported | 108 |
+| Total | 179 |
+
+**124 / 179 = 69.27% of named physics methods are not fully
+source-ported.** This is a method-count metric, **not 69.27% of all
+game physics instructions or gameplay mechanics**. Simple getters
+and complex event handlers are counted equally. Additional weapon,
+object, terrain and event classes and anonymous ABC methods are
+outside this denominator. `physics_port_coverage.py` marks
+**zero methods verified against live AIR**, because no complete
+game-versus-Python method replay suite exists.
+
+The most important remaining dependencies for drowning accuracy are
+`AnimalPhysicModel`, `UnitPhysicModel.nextRollPos`,
+`NotStuckingPhysicModel`, full crater/damage listener ordering,
+original `Scene` and `GameObject` collision caching, and the
+`GroundBreakerMissile`/secondary-shard anonymous event methods.
+The prior false-positive shot has not yet been matched frame by frame.
+
 ## Remaining engine classes, with *unverified* coverage
 
 All of the following have functions still requiring individual

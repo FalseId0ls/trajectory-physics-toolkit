@@ -105,7 +105,10 @@ def mortar_aim(snapshot: dict) -> dict:
         if best is None or rank > best[0]:
             best = (rank, {
                 "version": 2, "id": snapshot.get("id"), "status": "predicted",
-                "message": "Siege Destroyer: best estimated main-shell hit. Fixed power 30; aim and fire manually.",
+                "message": ("Siege Destroyer: estimated main-shell HP loss ~%d "
+                            "(%.1f raw damage, before armor/buffs); fixed power 30. "
+                            "Extra upgrade projectiles are not modeled." %
+                            (math.ceil(hit), hit)),
                 "angle": angle, "angle_degrees": math.degrees(angle),
                 "power": 30, "charge": 0, "target": target.id,
                 "estimated_damage": hit, "taps_up": max(0, -taps),

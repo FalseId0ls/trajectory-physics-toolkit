@@ -591,6 +591,15 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
     explode(world, impact.x, impact.y, main_crater, main_damage, main_damage_radius,
             states, shards, victim=impact.victim, trace_out=trace_out,
             frame_tick=-1, attacker_stats=attacker_stats)
+    # Source: BouncingShard registers onFrame during the main collision.
+    # The current scene FRAME dispatch runs after this spawn/warhead
+    # callback, decrementing clock once BEFORE any shard physics update.
+    # Previously the Python replay counted only movement frames, making
+    # EVERY shard detonate one movement frame late. AIR snapshot 2 proves
+    # the original first fuse 40 explodes after 39 movement updates:
+    # (1460,1096), not Python's old (1458,1099).
+    for shard in shards:
+        shard.fuse -= 1
     for _frame in range(MAX_FRAMES):
         for state in states:
             step_worm(world, state, gravity, trace_out, _frame)

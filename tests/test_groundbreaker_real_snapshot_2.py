@@ -36,6 +36,11 @@ class GroundBreakerRealObservationTests(TestCase):
         model = ReplayPlan.from_snapshot(captured).replay(
             math.radians(-35), 1, 16, include_frames=True)
         self.assertEqual(tuple(model["impact"]), REAL_IMPACT)
+        # Source onFrame runs on the spawning scene frame. The first
+        # shard's 40-frame fuse ends after 39 movement updates.
+        self.assertEqual(model["explosions"][1]["frame"], 38)
+        self.assertEqual((model["explosions"][1]["x"],
+                          model["explosions"][1]["y"]), (1460, 1096))
         self.assertEqual(model["rng_shard_counter_delta"], 40)
         self.assertFalse(model["game_physics_verified"])
         self.assertTrue(model["damage_inputs_captured"])

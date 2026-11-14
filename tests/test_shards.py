@@ -115,6 +115,19 @@ class WallBounceTests(unittest.TestCase):
 class ShardMechanicsTests(unittest.TestCase):
     """The 10 BouncingShards every GroundBreaker explosion spawns."""
 
+    def test_shard_world_applies_radial_impulse_and_ceiled_hp_damage(self):
+        # GameObject.defaultOnDamaged uses divisor 6, while HP rounds up
+        # fractional damage (AttributeHitPoint.onDamaged).
+        empty = Terrain.from_snapshot(terrain(128, 100, lambda x, y: False))
+        world = shards_mod.World(empty, empty)
+        target = Worm("t", 45, 50, 34, 36, 10, True)
+        state = shards_mod.WormState.from_worm(target)
+        shards_mod.explode(world, 60, 50, 0, 0.1, 90, [state], [])
+        self.assertEqual(state.hp, 9)
+        self.assertLess(state.dx, -1.9)
+        self.assertEqual(state.dy, -2.0)
+        self.assertEqual(state.state, "falling")
+
     def test_shard_keeps_flying_underwater(self):
         # Shards are not sinkable either: below the water line they keep
         # moving (the fuse, not the water, ends them).

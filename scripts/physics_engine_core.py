@@ -37,6 +37,21 @@ def source_wind_acceleration(wind_power: int) -> float:
     return float(wind_power) / 1000.0
 
 
+def to_phys_precision(angle: float) -> float:
+    """MathUtil.toPhysPrecision from the user's decompiled game.
+
+    AVM2 Math.round(x) ties toward +infinity, so floor(x+0.5) is the
+    correct translation (Python round() uses ties-to-even).
+    """
+    return math.floor(angle * 10_000_000.0 + 0.5) / 10_000_000.0
+
+
+def source_set_speed_vector(angle: float, power: float) -> tuple[float, float]:
+    """GenericPhysicModel.setSpeedVector rounds ANGLE before cos/sin."""
+    a = to_phys_precision(angle)
+    return math.cos(a) * power, math.sin(a) * power
+
+
 def generic_substep_count(dx: float, dy: float) -> int:
     """Exact cast in GenericPhysicModel.nextState for finite velocities."""
     longest = max(abs(dx), abs(dy))

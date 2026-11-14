@@ -84,6 +84,10 @@ def compare(snapshot: dict, trace: dict) -> dict:
         raise ValueError("expected v2 snapshot and shot_trace")
     if str(snapshot.get("id")) != str(trace.get("snapshot_id")):
         raise ValueError("snapshot/trace IDs do not match")
+    if (isinstance(snapshot.get("rng_state"), dict)
+            and isinstance(trace.get("rng_at_snapshot"), dict)
+            and snapshot["rng_state"] != trace["rng_at_snapshot"]):
+        raise ValueError("snapshot/trace RNG anchors disagree: likely files from different battles")
     if snapshot.get("weapon") != "GroundBreaker" or trace.get("weapon") != "GroundBreaker":
         raise ValueError("this oracle currently supports only GroundBreaker")
     observed = outcome_report(trace)
@@ -357,16 +361,23 @@ def compare(snapshot: dict, trace: dict) -> dict:
     }
 
 
-def _find_snapshot(folder: Path, shot_id) -> Path:
+def _find_snapshot(folder: Path, shot_id, rng_anchor=None) -> Path:
+    # Snapshot IDs restart with the AIR process. Matching ID alone can
+    # silently pair shots from different sessions and fabricate a physics
+    # mismatch. Match the captured RNG anchor whenever it is available.
     for candidate in sorted(folder.glob("snapshot-*.json"), reverse=True):
         try:
             with candidate.open(encoding="utf-8") as infile:
                 data = json.load(infile)
-            if str(data.get("id")) == str(shot_id):
-                return candidate
+            if str(data.get("id")) != str(shot_id):
+                continue
+            if rng_anchor is not None and data.get("rng_state") != rng_anchor:
+                continue
+            return candidate
         except (OSError, ValueError, TypeError):
             continue
-    raise FileNotFoundError(f"cannot find snapshot ID {shot_id} in {folder}")
+    raise FileNotFoundError(
+        f"cannot find matching snapshot ID {shot_id} with RNG anchor in {folder}")
 
 
 def main():
@@ -379,7 +390,8 @@ def main():
     try:
         trace = json.loads(args.trace.read_text(encoding="utf-8"))
         snap_path = args.snapshot or _find_snapshot(
-            args.trace.parent, trace["snapshot_id"])
+            args.trace.parent, trace["snapshot_id"],
+            trace.get("rng_at_snapshot"))
         snapshot = json.loads(snap_path.read_text(encoding="utf-8"))
         result = compare(snapshot, trace)
     except (OSError, KeyError, TypeError, ValueError) as exc:

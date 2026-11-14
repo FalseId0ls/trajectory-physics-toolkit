@@ -80,8 +80,8 @@ ALLY_DROWN_LIMIT = 0.25
 MIN_SAMPLES = 16
 MAX_SAMPLES = 48
 MAX_FRAMES = 250
-SHARD_REACH = 250
-MAX_CANDIDATES = 4
+SHARD_REACH = 420  # same 420px modeled-area radius; never infer a hard physical range
+MAX_CANDIDATES = 8  # broader search; still bounded by the 15s mobile response deadline
 
 HIT_LEFT, HIT_TOP, HIT_RIGHT, HIT_BOTTOM = 1, 2, 4, 8
 
@@ -105,6 +105,7 @@ class World:
         self.width = terrain.width
         self.height = terrain.height
         self.water_y = terrain.water_y
+        self.roi = terrain.roi
         stride = (terrain.width + 7) // 8
         self.rows = []
         self.perm = []
@@ -125,9 +126,17 @@ class World:
         # Reverse the bit order (MSB-first pixel x -> LSB-first) at C speed.
         return int(f"{mask:0{bits}b}"[::-1], 2)
 
+    def covered(self, x: int, y: int, margin: int = 0) -> bool:
+        if self.roi is None:
+            return True
+        left, top, right, bottom = self.roi
+        return left <= x - margin and x + margin <= right and top <= y - margin and y + margin <= bottom
+
     def solid(self, x: int, y: int) -> bool:
         if y < 0 or y >= self.height or x < 0 or x >= self.width:
             return False
+        if not self.covered(x, y):
+            return True  # unknown terrain cannot be assumed empty
         return bool((self.rows[y] | self.perm[y]) >> (x + PAD) & 1)
 
     def row_or(self, y: int) -> int:
@@ -265,6 +274,9 @@ def step_worm(world: World, worm: WormState, gravity: float) -> None:
     UnitPhysicModel.processCollision via drown_solver.worm_collide)."""
     if worm.state != "falling":
         return
+    if not world.covered(worm.x, worm.y, margin=18):
+        worm.state = "lost"
+        return
     longest = max(abs(worm.dx), abs(worm.dy))
     if longest:
         sx, sy = worm.dx / longest, worm.dy / longest
@@ -273,6 +285,9 @@ def step_worm(world: World, worm: WormState, gravity: float) -> None:
             worm.px += sx
             worm.py += sy
             worm.x, worm.y = math.floor(worm.px), math.floor(worm.py)
+            if not world.covered(worm.x, worm.y, margin=18):
+                worm.state = "lost"
+                return
             if worm.y > world.water_y:
                 worm.state = "drowned"
                 worm.path.append([worm.x, worm.y])
@@ -325,6 +340,9 @@ def step_shard(world: World, shard: ShardState, gravity: float) -> None:
     """One physics frame of a shard (GrenadePhysicModel)."""
     if not shard.live:
         return
+    if not world.covered(shard.x, shard.y, margin=SHARD_HALF):
+        shard.live = False
+        return
     longest = max(abs(shard.dx), abs(shard.dy))
     if longest:
         sx, sy = shard.dx / longest, shard.dy / longest
@@ -333,6 +351,9 @@ def step_shard(world: World, shard: ShardState, gravity: float) -> None:
             shard.px += sx
             shard.py += sy
             shard.x, shard.y = math.floor(shard.px), math.floor(shard.py)
+            if not world.covered(shard.x, shard.y, margin=SHARD_HALF):
+                shard.live = False
+                return
             # checkBounds: shards are not sinkable, only the scene edges
             # dispose them (no explosion - the fuse dies with the shard).
             if shard.y > world.height or shard.y < -1.2 * world.height \

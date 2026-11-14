@@ -18,6 +18,7 @@ on:
       - feat/physics-pcode-port
       - feat/physics-pcode-port-pass2
       - feat/physics-pcode-port-pass4
+      - feat/physics-pcode-port-pass5
   workflow_dispatch:
 
 jobs:

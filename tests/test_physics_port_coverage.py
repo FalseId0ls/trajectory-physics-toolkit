@@ -49,14 +49,14 @@ class PhysicsCoverageTests(unittest.TestCase):
         with zipfile.ZipFile(self._fixture()) as archive:
             result = coverage(archive)
         stats = result["port_coverage"]
-        self.assertEqual(stats["source_ported_members"], 117)
-        self.assertEqual(stats["partially_ported_members"], 14)
+        self.assertEqual(stats["source_ported_members"], 149)
+        self.assertEqual(stats["partially_ported_members"], 7)
         self.assertEqual(stats["unported_members"], 1)
-        self.assertEqual(stats["not_fully_source_ported_members"], 15)
-        self.assertEqual(stats["denominator_named_physics_members"], 132)
+        self.assertEqual(stats["not_fully_source_ported_members"], 8)
+        self.assertEqual(stats["denominator_named_physics_members"], 157)
         self.assertFalse(stats["full_game_logic_percentage_is_known"])
         self.assertEqual(stats["live_engine_verification"], "NOT VERIFIED")
-        self.assertEqual(stats["still_to_port_pct"], round(100 * 15 / 132, 2))
+        self.assertEqual(stats["still_to_port_pct"], round(100 * 8 / 157, 2))
 
     def test_coverage_entries_cannot_claim_live_game_verification(self):
         with zipfile.ZipFile(self._fixture()) as archive:

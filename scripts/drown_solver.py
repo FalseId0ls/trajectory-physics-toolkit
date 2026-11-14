@@ -407,7 +407,12 @@ def analyze_drown(snapshot: dict) -> dict:
     if shooter.enemy or shooter not in worms:
         raise ValueError("invalid shooter")
     if terrain.roi is not None:
-        result["message"] = "No modeled drowning shot inside the captured 420px target region."
+        result["message"] = (
+            "No MAIN-EXPLOSION-only drowning shot inside the 420px region; "
+            "Hellmelon's six secondary fragments are NOT modeled."
+            if weapon == "WatermelonBomb" else
+            "No modeled drowning shot inside the captured 420px target region."
+        )
         if not terrain.covered(math.floor(shooter.x), math.floor(shooter.y)):
             return {**result, "status": "unsupported",
                     "message": "Shooter is outside the 420px captured target region; projectile path cannot be checked."}
@@ -577,4 +582,13 @@ def analyze_drown(snapshot: dict) -> dict:
                 return unsafe_main
             shard_result["angles_checked"] = angles_checked
             return shard_result
-    return unsafe_main if unsafe_main is not None else result
+    if unsafe_main is not None:
+        return unsafe_main
+    if weapon == "WatermelonBomb" and result["status"] == "none":
+        result["status"] = "incomplete"
+        if "fragments" not in result["message"]:
+            result["message"] += (
+                " Hellmelon's six secondary fragments are not simulated; "
+                "the real weapon may still drown the target."
+            )
+    return result

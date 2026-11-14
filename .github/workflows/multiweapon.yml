@@ -1,0 +1,67 @@
+name: Validate multiweapon and build SWF
+
+on:
+  push:
+    branches:
+      - feat/targeted-multiweapon-analysis
+  workflow_dispatch:
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run Python regression tests
+        run: python -m unittest discover -s tests -v
+
+  compile-swf:
+    runs-on: ubuntu-latest
+    needs: python-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Obtain pinned AS3 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fLsS -o dmd.tar.xz https://downloads.dlang.org/releases/2.x/2.109.0/dmd.2.109.0.linux.tar.xz
+          echo "968cb7b23744447eb1a9654780c1edbe8248a696b132d3cd49abc2c6a1aad090  dmd.tar.xz" | sha256sum -c -
+          tar -xf dmd.tar.xz
+          curl -fLsS -o flex.tar.gz https://archive.apache.org/dist/flex/4.16.1/binaries/apache-flex-sdk-4.16.1-bin.tar.gz
+          echo "17fda7ac8d3e476cad3127f345455ef316acfb87c6f4322e5897bd8d9b09388e  flex.tar.gz" | sha256sum -c -
+          mkdir -p flex
+          tar -xzf flex.tar.gz -C flex
+          curl -fLsS -o playerglobal.swc https://raw.githubusercontent.com/nexussays/playerglobal/master/11.1/playerglobal.swc
+          echo "2bbd5ffff3bb20c117db7206080079479b04c4b55d68dd21ab31b6566c99fb6b  playerglobal.swc" | sha256sum -c -
+          curl -fLsS -o rabcdasm.zip https://codeload.github.com/CyberShadow/RABCDAsm/zip/8ed623a3225ec9947f75f50bc78f5d2412a0802d
+          echo "57f933f39edcef53d65fd9b162816d819dfc6ee0a45a10094100360e0f6cbaf5  rabcdasm.zip" | sha256sum -c -
+          unzip -q rabcdasm.zip
+          mv RABCDAsm-8ed623a3225ec9947f75f50bc78f5d2412a0802d rabcdasm
+          python "$GITHUB_WORKSPACE/scripts/patch_rabcdasm.py" "$RUNNER_TEMP/rabcdasm"
+          export PATH="$RUNNER_TEMP/dmd2/linux/bin64:$PATH"
+          cd "$RUNNER_TEMP/rabcdasm"
+          rdmd build_rabcdasm.d rabcasm rabcdasm abcexport abcreplace
+
+      - name: Compile modified game SWF
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/build_v5.py \
+            --rabcdasm "$RUNNER_TEMP/rabcdasm" \
+            --flex "$RUNNER_TEMP/flex" \
+            --playerglobal "$RUNNER_TEMP/playerglobal.swc"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multiweapon-swf
+          path: |
+            download/v5/wormix-mobile-patched-cws.swf
+            download/v5/wormix-mobile-patched.swf
+            download/v5/BUILD_VERIFICATION.json

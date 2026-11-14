@@ -301,6 +301,12 @@ def analyze_drown(snapshot: dict) -> dict:
     result = {"version": 2, "id": snapshot.get("id"), "status": "none",
               "message": "No modeled drowning shot found at the available launch powers."}
     weapon = snapshot.get("weapon")
+    if weapon == "WatermelonBomb":
+        result["message"] = (
+            "No main-explosion drowning shot was modeled for Hellmelon. "
+            "Its six secondary fragment explosions are not yet simulated, "
+            "so a shard-assisted drowning shot may still exist."
+        )
     if weapon not in ("GroundBreaker", "WatermelonBomb") or snapshot.get("mode") != "drown":
         raise ValueError("unsupported analysis mode/weapon")
     terrain_data = snapshot["terrain"]

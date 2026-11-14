@@ -82,6 +82,18 @@ class ClientContractTests(unittest.TestCase):
         self.assertNotIn("rng.getRandom()", MOD)
         self.assertNotIn("rng.getIntInRange(", MOD)
 
+    def test_real_shot_rng_trace_is_nonmutating_and_separately_sent(self):
+        self.assertIn("private static function observeShotFrame()", MOD)
+        self.assertIn("private static function sendShotTrace(", MOD)
+        self.assertIn('type:"shot_trace"', MOD)
+        self.assertIn("fire_time_rng_verified:false", MOD)
+        self.assertIn("trigger_elapsed_ms:trace.triggerMs", MOD)
+        self.assertIn("rng:captureRngState()", MOD)
+        self.assertIn("event_reason:trace.reason", MOD)
+        self.assertIn("elapsed - int(trace.triggerMs) >= 6000", MOD)
+        self.assertIn('SNAPSHOT-SEED AIM INVALIDATED before observed shot.', MOD)
+        self.assertIn("FugasDiagnostics.clearPaths()", MOD)
+
     def test_power_profiles(self):
         self.assertIn('weapon["_-U1W"](0)', MOD)
         self.assertIn('weapon["_-U1W"](20)', MOD)

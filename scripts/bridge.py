@@ -43,6 +43,16 @@ class Terrain:
     height: int
     water_y: float
     bits: bytes
+    # None means the legacy full-map snapshot; otherwise unscanned pixels
+    # are UNKNOWN and no trajectory may leave this rectangle.
+    roi: tuple[int, int, int, int] | None = None
+
+    def covered(self, x: int, y: int, margin: int = 0) -> bool:
+        if self.roi is None:
+            return True
+        left, top, right, bottom = self.roi
+        return (left <= x - margin and x + margin <= right and
+                top <= y - margin and y + margin <= bottom)
 
     @classmethod
     def from_snapshot(cls, data: dict) -> Terrain:
@@ -59,11 +69,22 @@ class Terrain:
         bits = decoder.decompress(compressed, expected + 1)
         if len(bits) != expected or not decoder.eof or decoder.unused_data:
             raise ValueError("terrain length or zlib stream mismatch")
-        return cls(width, height, water, bits)
+        region = data.get("roi")
+        if region is None:
+            return cls(width, height, water, bits)
+        if not isinstance(region, dict):
+            raise ValueError("terrain.roi must be a rectangle")
+        left = integer(region["left"], "roi.left", 0, width - 1)
+        top = integer(region["top"], "roi.top", 0, height - 1)
+        right = integer(region["right"], "roi.right", left, width - 1)
+        bottom = integer(region["bottom"], "roi.bottom", top, height - 1)
+        return cls(width, height, water, bits, (left, top, right, bottom))
 
     def solid(self, x: int, y: int) -> bool:
         if x < 0 or x >= self.width or y < 0 or y >= self.height:
             return False
+        if not self.covered(x, y):
+            return True  # fail closed; unscanned terrain is not empty
         return bool(self.bits[y * ((self.width + 7) // 8) + (x >> 3)] & (128 >> (x & 7)))
 
 
@@ -122,10 +143,14 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
     dx, dy = math.cos(angle) * power, math.sin(angle) * power
     if path is not None:
         path.append([x, y])
+    if not terrain.covered(x, y):
+        return None
     ignored = {worm.id for worm in worms if worm.contains(x, y)}
     for _tick in range(MAX_TICKS):
         ignored = {worm.id for worm in worms if worm.id in ignored and worm.contains(x, y)}
-        if y > terrain.height or y < -1.2 * terrain.height or x < -terrain.width or x > 2 * terrain.width:
+        if (y > terrain.height or y < -1.2 * terrain.height or
+                x < -terrain.width or x > 2 * terrain.width or
+                not terrain.covered(x, y)):
             return None
         longest = max(abs(dx), abs(dy))
         if longest:
@@ -134,7 +159,9 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
                 px += sx
                 py += sy
                 x, y = math.floor(px), math.floor(py)
-                if y > terrain.height or y < -1.2 * terrain.height or x < -terrain.width or x > 2 * terrain.width:
+                if (y > terrain.height or y < -1.2 * terrain.height or
+                        x < -terrain.width or x > 2 * terrain.width or
+                        not terrain.covered(x, y)):
                     return None
                 if terrain.solid(x, y):
                     # GroundBreaker's synchronous collision listener explodes

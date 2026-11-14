@@ -13,6 +13,7 @@ from physics_engine_core import (
     HIT_BOTTOM, HIT_LEFT, HIT_RIGHT, HIT_TOP, as3_int,
     generic_substep_count, grenade_ground_bounce,
     source_wind_acceleration, grenade_perimeter_hit,
+    source_set_speed_vector, to_phys_precision,
 )
 import shards
 from test_bridge import terrain
@@ -78,6 +79,19 @@ class ExactGrenadeOpcodeTests(unittest.TestCase):
 
 
 class DecompiledScalarTests(unittest.TestCase):
+    def test_generic_model_rounds_launch_angle_before_cos_sin(self):
+        angle = 0.123456789
+        expected_angle = 0.1234568
+        self.assertAlmostEqual(to_phys_precision(angle), expected_angle, places=12)
+        vx, vy = source_set_speed_vector(angle, 45)
+        self.assertAlmostEqual(vx, 45 * math.cos(expected_angle), places=13)
+        self.assertAlmostEqual(vy, 45 * math.sin(expected_angle), places=13)
+        self.assertNotEqual(vx, 45 * math.cos(angle))
+
+    def test_negative_half_tie_uses_as3_math_round_not_python_round(self):
+        self.assertEqual(to_phys_precision(-0.00000005), 0.0)
+        self.assertEqual(to_phys_precision(0.00000005), 0.0000001)
+
     def test_force_setwind_divides_by_1000(self):
         self.assertEqual(source_wind_acceleration(-392), -0.392)
         self.assertEqual(source_wind_acceleration(250), 0.25)

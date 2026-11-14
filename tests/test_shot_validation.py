@@ -63,6 +63,50 @@ class ShotTraceTests(unittest.TestCase):
         self.assertEqual(result["observed_assessment"],
                          "target_not_present_at_last_frame_unknown_cause")
 
+    def test_bridge_automatically_saves_fail_closed_physics_comparison(self):
+        from test_drown import drowning_snapshot
+        original = drowning_snapshot()
+        original["rng_state"] = {"seed": 100, "counter": 12}
+        trace = shot_trace()
+        trace["target_id"] = "target"
+        trace["initial_worms"] = [{"id": "target", "hp": 580}]
+        for frame in trace["samples"]:
+            for unit in frame["units"]:
+                if unit["id"] == "enemy":
+                    unit["id"] = "target"
+        frame = json.dumps(trace).encode("utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "snapshot-before-shot.json").write_text(
+                json.dumps(original), encoding="utf-8")
+            with BridgeServer(("127.0.0.1", 0), BridgeHandler) as server:
+                server.snapshot_dir = Path(tmp)
+                server.print_snapshots = False
+                worker = threading.Thread(target=server.serve_forever, daemon=True)
+                worker.start()
+                try:
+                    with socket.create_connection(server.server_address, timeout=6) as conn:
+                        conn.settimeout(6)
+                        conn.sendall(struct.pack(">I", len(frame)) + frame)
+                        header = conn.recv(4)
+                        self.assertEqual(len(header), 4)
+                        count = struct.unpack(">I", header)[0]
+                        payload = b""
+                        while len(payload) < count:
+                            payload += conn.recv(count - len(payload))
+                        result = json.loads(payload)
+                    self.assertEqual(result["status"], "trace_saved")
+                    self.assertTrue(result["prediction_contradicted"])
+                    self.assertFalse(result["physics_verified"])
+                    saved = list(Path(tmp).glob("physics-diff-*.json"))
+                    self.assertEqual(len(saved), 1)
+                    comparison = json.loads(saved[0].read_text())
+                    self.assertEqual(comparison["verification"], "NOT_VERIFIED")
+                    self.assertTrue(all(not part["engine_verified"]
+                                        for part in comparison["subsystems"].values()))
+                finally:
+                    server.shutdown()
+                    worker.join(timeout=6)
+
     def test_bridge_saves_trace_without_invoking_solver(self):
         data = shot_trace()
         frame = json.dumps(data).encode("utf-8")

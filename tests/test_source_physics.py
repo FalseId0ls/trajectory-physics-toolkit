@@ -1,0 +1,76 @@
+"""Source-grounded tests from scripts(2).zip physics pcode.
+
+These tests check individual opcode translations. They do NOT establish
+complete AIR-game parity; that requires recorded live event comparison.
+"""
+import math
+import unittest
+from unittest.mock import patch
+
+from bridge import Terrain
+from physics_engine_core import (
+    HIT_BOTTOM, HIT_LEFT, HIT_RIGHT, HIT_TOP, as3_int,
+    generic_substep_count, grenade_ground_bounce,
+    source_wind_acceleration,
+)
+import shards
+from test_bridge import terrain
+
+
+class ExactGrenadeOpcodeTests(unittest.TestCase):
+    def test_top_contact_reflects_downward_then_applies_coefficient_to_both_axes(self):
+        vx, vy = grenade_ground_bounce(8, -7, HIT_TOP, 0.5)
+        self.assertEqual((vx, vy), (4, 3.5))
+
+    def test_bottom_contact_reflects_upward(self):
+        self.assertEqual(grenade_ground_bounce(-8, 7, HIT_BOTTOM, 0.5),
+                         (-4, -3.5))
+
+    def test_left_contact_reflects_to_right(self):
+        self.assertEqual(grenade_ground_bounce(-8, 7, HIT_LEFT, 0.5),
+                         (4, 3.5))
+
+    def test_right_contact_reflects_to_left(self):
+        self.assertEqual(grenade_ground_bounce(8, -7, HIT_RIGHT, 0.5),
+                         (-4, -3.5))
+
+    def test_simultaneous_opposite_faces_cancel_the_axis(self):
+        # GrenadePhysicModel.pcode computes TOP-BOTTOM and LEFT-RIGHT
+        # as signed sums. Previous port applied successive reflections.
+        self.assertEqual(grenade_ground_bounce(8, -7, HIT_TOP | HIT_BOTTOM, 0.5),
+                         (4, -3.5))
+        self.assertEqual(grenade_ground_bounce(8, -7, HIT_LEFT | HIT_RIGHT, 0.5),
+                         (4, -3.5))
+        self.assertEqual(grenade_ground_bounce(8, -7, 15, 0.5),
+                         (4, -3.5))
+
+    def test_invalid_masks_fail(self):
+        with self.assertRaises(ValueError):
+            grenade_ground_bounce(1, 2, 16, 0.5)
+
+    def test_shard_integrates_pcode_bounce_in_real_solver(self):
+        surface = Terrain.from_snapshot(terrain(80, 80, lambda x, y: False))
+        world = shards.World(surface, surface)
+        state = shards.ShardState(35., 35., 35, 35, 8, -7, 12)
+        with patch("shards.shard_box_hit",
+                   return_value=shards.HIT_TOP | shards.HIT_BOTTOM):
+            shards.step_shard(world, state, 1.0)
+        self.assertGreater(state.dx, 0)
+        self.assertLess(state.dy, 0)  # both faces cancel; dy retains negative direction
+
+
+class DecompiledScalarTests(unittest.TestCase):
+    def test_force_setwind_divides_by_1000(self):
+        self.assertEqual(source_wind_acceleration(-392), -0.392)
+        self.assertEqual(source_wind_acceleration(250), 0.25)
+
+    def test_generic_substep_count_uses_as3_int_conversion(self):
+        self.assertEqual(generic_substep_count(3.99, -2), 3)
+        self.assertEqual(generic_substep_count(-4.01, 0), 4)
+        self.assertEqual(as3_int(-0.9), 0)
+        self.assertEqual(as3_int(-2.7), -2)
+        self.assertEqual(as3_int(2**32 + 3), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

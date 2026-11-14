@@ -92,7 +92,7 @@ class ShardExplanationTests(unittest.TestCase):
         self.worms = [Worm("ally", 200, 180, 34, 36, 593, False),
                       Worm("enemy", 186, 180, 34, 36, 593, True)]
         self.candidates = [(Impact(200, 190, None, 12, 7), 0.0,
-                            [[200, 150], [200, 190]], self.worms[1])]
+                            [[200, 150], [200, 190]], self.worms[1], 20, 45)]
 
     def run_case(self, enemy, ally):
         with patch("shards.sample_impact", return_value=(enemy, ally, 16,

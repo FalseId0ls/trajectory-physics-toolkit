@@ -29,7 +29,7 @@ EXTRA_SOURCES = (
     "scripts/ru/pragmatix/wormix/objects/GameObject.pcode",
     "scripts/ru/pragmatix/wormix/Scene.pcode",
 )
-METHOD = re.compile(r'trait (method|getter|setter) QName\([^,]+,"([^"]+)"\)')
+METHOD = re.compile(r'trait\s+(method|getter|setter)\s+QName\((?:[^()]|\([^()]*\))*?,\s*"([^"]+)"\)')
 ANONYMOUS = re.compile(r'\bnewfunction\s+(\d+)')
 CONSTRUCTOR = re.compile(r'^\s*public function ([^ (]+)\(', re.M)
 

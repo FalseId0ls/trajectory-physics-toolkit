@@ -111,16 +111,24 @@ class DrowningTests(unittest.TestCase):
         s["terrain"]["permanent_data"] = terrain(900, 300, lambda x, y: False)["data"]
         self.assertEqual(analyze_drown(s)["status"], "predicted")
 
-    def test_fractional_damage_does_not_count_as_lethal(self):
-        # A one-HP enemy survives a 0.1-damage explosion and can drown.
-        # Ceil(damage) incorrectly classified the blast as a kill, returning
-        # 'none' even when the main crater opens a complete fall to water.
+    def test_game_hp_damage_rounds_fractional_hits_up(self):
+        # AttributeHitPoint.onDamaged applies Math.ceil(power) before HP loss.
         s = drowning_snapshot()
         s["worms"][1]["hp"] = 1
         s["damage"] = 0.1
-        result = analyze_drown(s)
-        self.assertEqual(result["status"], "predicted")
-        self.assertEqual(result["target"], "target")
+        self.assertEqual(analyze_drown(s)["status"], "none")
+
+    def test_side_contact_tapers_at_both_ends_of_the_leading_edge(self):
+        # scripts.zip: physics/HitTest.pcode gobjLeftRight (ofs002b-007a).
+        # The horizontal offset advances from 0 to 4, remains at 4 around
+        # the center, then reverses to 0 by y+18.
+        for left, sign in ((False, 1), (True, -1)):
+            points = side_points(100, 100, left)
+            self.assertEqual(len(points), 37)
+            for offset in (-18, -17, -14, -13, 0, 13, 14, 17, 18):
+                self.assertIn((100 + sign * min(4, 18 - abs(offset)),
+                               100 + offset), points)
+            self.assertNotIn((100 + sign * 4, 118), points)
 
     def test_moving_units_are_not_predicted(self):
         s = drowning_snapshot()

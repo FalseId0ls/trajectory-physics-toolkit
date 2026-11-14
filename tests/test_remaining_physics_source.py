@@ -268,5 +268,79 @@ class SourceUnitRollPositionTests(unittest.TestCase):
             unit.next_roll_pos(101, None, None)
 
 
+class SourceAnimalCrawlTests(unittest.TestCase):
+    def _animal(self, hit):
+        from avm2_animal_engine import AnimalEngineAPI
+        from avm2_generic_collisions import SceneState
+        return AnimalEngineAPI(
+            PhysParams(0), hit, SceneState(500, 400),
+            crawl_height=5, half_height=15)
+
+    def test_try_wall_crawl_uses_directional_probes_and_first_footing(self):
+        calls = []
+        class FakeHit:
+            def gobj_up_down(self, x, y, half, permanent, up,
+                             full_sweep=True):
+                calls.append(("vertical", x, y, up, full_sweep))
+                return bool(full_sweep and y == 102)
+            def gobj_left_right(self, x, y, half, permanent, left):
+                calls.append(("side", x, y, left))
+                return False
+        animal = self._animal(FakeHit())
+        animal.x, animal.y = 100, 100
+        self.assertTrue(animal.try_wall_crawl(101, 100, False, False))
+        self.assertEqual((animal.x, animal.y), (101, 101))
+        self.assertEqual(calls[:4], [
+            ("vertical",101,100,False,False),
+            ("vertical",101,101,False,False),
+            ("side",101,101,False),
+            ("vertical",101,102,False,True),
+        ])
+
+    def test_try_wall_crawl_stops_at_blocking_vertical_probe(self):
+        class FakeHit:
+            def gobj_up_down(self, x, y, h, p, up, full_sweep=True):
+                return y == 99
+            def gobj_left_right(self, *args):
+                self_outer.fail("side should not run after blocking vertical")
+        self_outer = self
+        animal = self._animal(FakeHit())
+        animal.x, animal.y = 100, 100
+        self.assertFalse(animal.try_wall_crawl(101, 100, True, False))
+        self.assertEqual((animal.x, animal.y), (100, 100))
+
+    def test_next_crawl_pos_wall_climb_order_then_blocked_event(self):
+        class FakeHit:
+            def gobj_left_right(self, *args): return True
+        animal = self._animal(FakeHit())
+        animal.x, animal.y = 100, 100
+        animal.crawling = 1
+        calls, events = [], []
+        def wall(x,y,up,left):
+            calls.append((up,left))
+            return up
+        animal.try_wall_crawl = wall
+        self.assertTrue(animal.next_crawl_pos(
+            101, dispatch_event=events.append))
+        self.assertEqual(calls, [(False,False),(True,False)])
+        self.assertEqual(events, [])
+        animal.try_wall_crawl = lambda *_: False
+        self.assertFalse(animal.next_crawl_pos(
+            101, dispatch_event=events.append))
+        self.assertEqual(events, ["_-ez"])
+
+    def test_next_crawl_pos_walk_off_ledge_updates_xy_and_event(self):
+        class FakeHit:
+            def gobj_left_right(self,*args): return False
+        animal = self._animal(FakeHit())
+        animal.x, animal.y = 100, 100
+        animal.try_crawl_down = lambda *_: False
+        events = []
+        self.assertFalse(animal.next_crawl_pos(
+            101, dispatch_event=events.append))
+        self.assertEqual((animal.x,animal.y), (101,104))
+        self.assertEqual(events, ["_-2E"])
+
+
 if __name__ == "__main__":
     unittest.main()

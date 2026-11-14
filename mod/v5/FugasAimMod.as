@@ -664,8 +664,25 @@ package {
                         shown.state.current_angle = state.current_angle;
                         var taps:int = int(Math.round((Number(shown.result.angle) - state.current_angle) /
                             (state.direction * state.angle_step)));
-                        FugasDiagnostics.setStatus(shotSummary(shown.state, shown.result, taps));
-                        render();
+                        var rngChanged:Boolean = false;
+                        if (shown.result.rng_replay == "snapshot_conditioned" &&
+                            shown.rng_state != null) {
+                            var liveRng:Object = captureRngState();
+                            rngChanged = liveRng == null ||
+                                Number(liveRng.seed) != Number(shown.rng_state.seed) ||
+                                int(liveRng.counter) != int(shown.rng_state.counter);
+                        }
+                        if (rngChanged) {
+                            // Never keep a seed-conditioned aim painted as
+                            // usable once the real generator has advanced.
+                            FugasDiagnostics.clearPaths();
+                            FugasDiagnostics.setStatus(
+                                "SNAPSHOT-SEED AIM INVALIDATED before observed shot.\n" +
+                                shotSummary(shown.state, shown.result, taps));
+                        } else {
+                            FugasDiagnostics.setStatus(shotSummary(shown.state, shown.result, taps));
+                            render();
+                        }
                     }
                 }
                 if (!requested) return;

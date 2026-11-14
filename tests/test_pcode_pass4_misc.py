@@ -149,9 +149,12 @@ class HitTestSourceMethodsTests(unittest.TestCase):
                              calls.append((x, y, extent, perm)) or True))
         self.assertTrue(hit.unit(100, -20, True))
         self.assertEqual(calls, [(100, -20, 18, True)])
-        missing = HitTestAPI(lambda *_: False, lambda *_: False)
-        with self.assertRaisesRegex(RuntimeError, "gameObject"):
-            missing.unit(0, 0)
+        # HitTest.gameObject is now ported, so unit() can delegate to
+        # real source-defined pixel geometry without a test stub.
+        source_hit = HitTestAPI(
+            lambda x, y: (x, y) == (0, 0), lambda *_: False)
+        self.assertTrue(source_hit.unit(0, 0))
+        self.assertFalse(source_hit.unit(50, 50))
 
     def test_cast_ray_detects_first_occupied_pixel_after_step(self):
         hit = HitTestAPI(lambda x, y: x >= 4, lambda *_: False)

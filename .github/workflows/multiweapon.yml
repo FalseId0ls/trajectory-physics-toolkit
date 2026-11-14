@@ -17,6 +17,7 @@ on:
       - feat/full-physics-oracle-traces
       - feat/physics-pcode-port
       - feat/physics-pcode-port-pass2
+      - feat/physics-pcode-port-pass4
   workflow_dispatch:
 
 jobs:

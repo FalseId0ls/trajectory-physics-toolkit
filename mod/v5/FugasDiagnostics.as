@@ -15,6 +15,8 @@ package {
         private static var nativeStage:Stage;
         private static var layer:Sprite;
         private static var button:Sprite;
+        private static var targetPanel:Sprite;
+        private static var targetCallback:Function;
         private static var label:TextField;
         private static var status:TextField;
         private static var boot:TextField;
@@ -50,13 +52,16 @@ package {
             button.graphics.drawRoundRect(0, 0, 180, 48, 12);
             button.graphics.endFill();
             label = field(21, 0xFFFFFF);
-            label.text = "Drown shot";
+            label.text = "Aim menu";
             label.width = 176;
             label.height = 36;
             label.x = 10; label.y = 9;
             button.addChild(label);
             button.addEventListener(MouseEvent.CLICK, onClick);
             layer.addChild(button);
+            targetPanel = new Sprite();
+            targetPanel.visible = false;
+            layer.addChild(targetPanel);
             status = field(17, 0xFFFFFF);
             status.background = true;
             status.backgroundColor = 0x20242A;
@@ -77,6 +82,10 @@ package {
             boot.x = 12; boot.y = 12;
             boot.width = Math.max(180, nativeStage.stageWidth - 24);
             button.x = 16; button.y = Math.max(94, nativeStage.stageHeight - 66);
+            if (targetPanel) {
+                targetPanel.x = button.x;
+                targetPanel.y = Math.max(84, button.y - targetPanel.height - 6);
+            }
             status.x = 208; status.y = Math.max(94, nativeStage.stageHeight - 78);
             status.width = Math.max(120, nativeStage.stageWidth - 224);
         }
@@ -95,6 +104,59 @@ package {
         }
 
         public static function setAction(callback:Function):void { action = callback; }
+
+        /**
+         * HP is the visible label; the unit ID remains the unique key even
+         * when several enemies have the same health.
+         */
+        public static function showTargets(enemies:Array, weapon:String,
+                                           onSelect:Function):void {
+            if (!targetPanel) return;
+            targetCallback = onSelect;
+            while (targetPanel.numChildren) targetPanel.removeChildAt(0);
+            var title:TextField = field(18, 0xFFE082);
+            title.text = weapon + " | Choose enemy HP";
+            title.x = 8; title.y = 6; title.width = 296; title.height = 28;
+            targetPanel.addChild(title);
+            var i:int = 0;
+            for each (var enemy:Object in enemies) {
+                if (!enemy.enemy || Number(enemy.hp) <= 0) continue;
+                var item:Sprite = new Sprite();
+                item.name = String(enemy.id);
+                item.buttonMode = true;
+                item.graphics.beginFill(0x29648B, .98);
+                item.graphics.drawRoundRect(4, 34 + i * 42, 284, 38, 8);
+                item.graphics.endFill();
+                var titleText:TextField = field(18, 0xFFFFFF);
+                titleText.text = "HP " + int(enemy.hp) + "  (ID " + enemy.id + ")";
+                titleText.x = 13; titleText.y = 39 + i * 42;
+                titleText.width = 268; titleText.height = 30;
+                item.addChild(titleText);
+                item.addEventListener(MouseEvent.CLICK, onTargetClick);
+                targetPanel.addChild(item);
+                i++;
+                if (i >= 8) break;
+            }
+            targetPanel.graphics.clear();
+            targetPanel.graphics.beginFill(0x20242A, .96);
+            targetPanel.graphics.drawRoundRect(0, 0, 296, 42 + i * 42, 8);
+            targetPanel.graphics.endFill();
+            targetPanel.visible = true;
+            layout();
+        }
+
+        private static function onTargetClick(event:MouseEvent):void {
+            var selected:String = Sprite(event.currentTarget).name;
+            hideTargets();
+            if (targetCallback != null) {
+                try { targetCallback(selected); } catch (error:Error) { report(error); }
+            }
+        }
+
+        public static function hideTargets():void {
+            if (targetPanel) targetPanel.visible = false;
+            targetCallback = null;
+        }
 
         public static function setStatus(message:String):void {
             if (status) status.text = message;

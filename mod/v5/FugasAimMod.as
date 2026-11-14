@@ -513,7 +513,11 @@ package {
             }
             var sample:Object = {elapsed_ms:elapsed, rng:captureRngState(),
                                  units:[], crosshair_active:null, angle:null,
-                                 shooter_stable:null};
+                                 shooter_stable:null, scene_stable:null};
+            try {
+                sample.scene_stable = Boolean(
+                    shown.state.scene.gameObjectProcessor.isSceneStable());
+            } catch (ignoredScene:Error) { }
             try {
                 var active:Object = shown.state.unit;
                 sample.shooter_stable = Boolean(active.stable);
@@ -544,11 +548,12 @@ package {
                 if (trace.sawCrosshair && sample.crosshair_active === false) {
                     trace.triggerMs = elapsed;
                     trace.reason = "crosshair_deactivated";
-                } else if (sample.shooter_stable === false) {
+                } else if (sample.shooter_stable === false ||
+                           sample.scene_stable === false) {
                     trace.unstableFrames = int(trace.unstableFrames) + 1;
                     if (int(trace.unstableFrames) >= 4) {
                         trace.triggerMs = elapsed;
-                        trace.reason = "shooter_unstable_4_frames";
+                        trace.reason = "scene_or_shooter_unstable_4_frames";
                     }
                 } else {
                     trace.unstableFrames = 0;

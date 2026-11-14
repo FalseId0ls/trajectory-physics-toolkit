@@ -152,11 +152,26 @@ def _step_ammo(ammo: _Ammo, world: World, units: list[_Actor]) -> Impact | None:
     ammo.tracker.prepare(body.x, body.y, body.dx, body.dy, live)
 
     def bounds(s: MotionBody) -> None:
-        if not world.covered(s.x, s.y, margin=0):
-            raise _Unknown("projectile exited 420px terrain scan")
-        if (s.x < 0 or s.x >= world.width
-                or s.y < -world.height or s.y >= world.height):
-            raise _Unknown("projectile outside captured game world")
+        # The AIR engine allows ballistic flight above/outside the
+        # terrain bitmap; only much larger scene-limit excursions
+        # terminate a projectile. Never treat the sky as solid ground.
+        if (s.y > world.height or s.y < -1.2 * world.height
+                or s.x < -world.width or s.x > 2 * world.width):
+            ammo.live = False
+            raise _Stop(None)
+        inside_bitmap = (0 <= s.x < world.width
+                         and 0 <= s.y < world.height)
+        if inside_bitmap:
+            if not world.covered(s.x, s.y):
+                raise _Unknown("projectile entered uncaptured terrain")
+        else:
+            # Outside the bitmap is known empty only if the complete
+            # battlefield was sampled; partial-ROI traces are UNKNOWN.
+            r = world.roi
+            full = r is None or r == (0, 0, world.width - 1,
+                                     world.height - 1)
+            if not full:
+                raise _Unknown("projectile exited partial terrain scan")
 
     def ground(s: MotionBody, _x: int, _y: int) -> bool:
         if world.solid(s.x, s.y):
@@ -372,6 +387,12 @@ def maximize_mortar_damage(snapshot: dict) -> dict:
                 "angles_checked": len(jobs),
                 "message": "No fully covered Siege Destroyer trajectory. "
                            "Expand the captured terrain or correct missing ammo data."}
+    if all(r["mean_damage"] <= 0 for r in complete):
+        return {**base, "status": "unreachable",
+                "angles_checked": len(jobs),
+                "angles_fully_modeled": len(complete),
+                "message": "No positive modeled enemy HP damage across "
+                           "the fully captured Siege Destroyer trajectories."}
     chosen = max(complete, key=lambda r: (
         round(r["mean_damage"], 6), r["minimum_damage"], -abs(r["taps"]),
         -r["taps"]))

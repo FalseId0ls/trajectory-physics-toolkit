@@ -600,5 +600,70 @@ class SourceAnimalCollisionResponseTests(unittest.TestCase):
         self.assertFalse(a.is_stoped)
 
 
+class SourceCatContactAndCrawlTests(unittest.TestCase):
+    def _cat(self, predicate):
+        from avm2_cat_engine import CatEngineAPI
+        from avm2_hit_test_api import HitTestAPI
+        from avm2_generic_collisions import SceneState
+        return CatEngineAPI(PhysParams(0),HitTestAPI(predicate,predicate),
+                            SceneState(500,400))
+
+    def test_next_crawl_step_ground_moves_1_when_footing_continues(self):
+        cat=self._cat(lambda x,y:y>=112)
+        cat.x,cat.y=100,100
+        self.assertTrue(cat.next_crawl_step(1))
+        self.assertEqual((cat.x,cat.y,cat.attach),(101,100,0))
+
+    def test_next_crawl_step_drops_to_unstable_if_no_ground_below(self):
+        cat=self._cat(lambda *_:False)
+        cat.x,cat.y=100,100
+        cat.stable=True
+        self.assertFalse(cat.next_crawl_step(1))
+        self.assertFalse(cat.stable)
+
+    def test_crawl_recursion_depth_bound_always_terminates(self):
+        cat=self._cat(lambda *_:True)
+        cat.x,cat.y=100,100
+        self.assertFalse(cat.next_crawl_step(1,depth=5))
+        self.assertFalse(cat.stable)
+
+    def test_cat_collision_priority_first_down_probe_wins(self):
+        # Dummy terrain probes allow us to verify AVM2 order, rather
+        # than relying on generated semicircle contours.
+        cat=self._cat(lambda *_:False)
+        cat.x,cat.y=105,105
+        probes=[]
+        def circle(x,y,only_edge=True):
+            probes.append((x,y,only_edge))
+            return (x,y)==(100,101) or (x,y)==(99,100)
+        cat.hit.circle=circle
+        normals=[]
+        cat.process_collision(
+            None,100,100,get_normal=lambda x,y,r,angle:
+                normals.append((x,y,r)) or .6)
+        self.assertEqual(probes[:2],[(100,100,True),(100,101,False)])
+        self.assertEqual((cat.x,cat.y,cat.attach),(100,100,0))
+        self.assertEqual(normals,[(100,100,20)])
+        self.assertTrue(cat.is_stoped)
+
+    def test_cat_obstructed_prior_position_dispatches_damage_and_returns(self):
+        cat=self._cat(lambda *_:False)
+        cat.x,cat.y=102,103
+        cat.hit.circle=lambda *_:True
+        calls=[]
+        cat.process_collision(
+            None,100,100,custom_damage=lambda x,y,r:calls.append((x,y,r)))
+        self.assertEqual(calls,[(102,103,19)])
+        self.assertFalse(cat.is_stoped)
+
+    def test_cat_angle_motion_requires_source_dependencies_not_guessed(self):
+        cat=self._cat(lambda *_:False)
+        cat.x,cat.y=100,100
+        self.assertFalse(cat.next_crawl_pos(
+            101,next_step=lambda d:False,
+            get_normal=lambda *args:0.0))
+        self.assertAlmostEqual(cat.slope_angle,math.pi/2-math.pi/16)
+
+
 if __name__ == "__main__":
     unittest.main()

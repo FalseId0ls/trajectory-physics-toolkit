@@ -42,8 +42,10 @@ class UnitEngineAPI(AnimalEngineAPI):
         are supplied as callbacks until their implementations are
         ported, not guessed.
         """
-        if process_collisions is None or try_wall_crawl is None:
-            raise RuntimeError("real unit collision and wall-crawl callbacks required")
+        if process_collisions is None:
+            raise RuntimeError("original unit-collision callback required")
+        if try_wall_crawl is None:
+            try_wall_crawl = self.try_wall_crawl
         self.has_unit_collision = False
         process_collisions(self)
         if self.has_unit_collision:

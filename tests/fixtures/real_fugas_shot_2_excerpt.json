@@ -1,0 +1,72 @@
+{
+  "version": 2,
+  "type": "shot_trace",
+  "snapshot_id": 2,
+  "weapon": "GroundBreaker",
+  "target_id": "1",
+  "predicted_status": "predicted",
+  "predicted_impact": [
+    903,
+    1164
+  ],
+  "predicted_charge": 20,
+  "water_y": 1302,
+  "rng_at_snapshot": {
+    "seed": 110785,
+    "counter": 6
+  },
+  "initial_worms": [
+    {
+      "id": "1",
+      "x": 883,
+      "y": 1185,
+      "hp": 494
+    }
+  ],
+  "event_reason": "scene_or_shooter_unstable_4_frames",
+  "fire_time_rng_verified": false,
+  "samples": [
+    {
+      "elapsed_ms": 2831,
+      "rng": {
+        "seed": 110785,
+        "counter": 6
+      },
+      "units": [
+        {
+          "id": "1",
+          "x": 883,
+          "y": 1185,
+          "hp": 494,
+          "speed_x": 0,
+          "speed_y": 0
+        }
+      ]
+    },
+    {
+      "elapsed_ms": 3123,
+      "rng": {
+        "seed": 122205,
+        "counter": 46
+      },
+      "units": [
+        {
+          "id": "1",
+          "x": 883,
+          "y": 1185,
+          "hp": 460,
+          "speed_x": -3.8231201,
+          "speed_y": -2
+        }
+      ]
+    },
+    {
+      "elapsed_ms": 9013,
+      "rng": {
+        "seed": 75686,
+        "counter": 8
+      },
+      "units": []
+    }
+  ]
+}

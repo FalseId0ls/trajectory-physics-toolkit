@@ -117,6 +117,74 @@ def mortar_aim(snapshot: dict) -> dict:
             "message": "Siege Destroyer: no modeled angle reaches or damages the selected enemy."}
 
 
+
+def hellmelon_impact(terrain: Terrain, shooter: Worm, angle: float, power: float,
+                     gravity: float, path: list, start=None):
+    """Approximate FoulWatermelon main explosion after two ground contacts.
+
+    GrenadePhysicModel has a 5x5 perimeter test; WatermelonBomb specifies a
+    bounce factor of 0.7, and FoulWatermelon.onCollide explodes on contact #2.
+    Its watermelon pieces and status effects are NOT modeled by this helper.
+    """
+    px, py = start if start is not None else (shooter.x, shooter.y)
+    dx, dy = math.cos(angle) * power, math.sin(angle) * power
+    path.append([math.floor(px), math.floor(py)])
+    if not terrain.covered(math.floor(px), math.floor(py), margin=2):
+        return None
+    contacts = 0
+
+    def hit_sides(cx: int, cy: int) -> int:
+        sides = 0
+        for row in range(cy - 2, cy + 3):
+            if terrain.solid(cx - 2, row):
+                sides |= 1
+            if terrain.solid(cx + 2, row):
+                sides |= 4
+        for col in range(cx - 2, cx + 3):
+            if terrain.solid(col, cy - 2):
+                sides |= 2
+            if terrain.solid(col, cy + 2):
+                sides |= 8
+        return sides
+
+    for tick in range(250):
+        longest = max(abs(dx), abs(dy))
+        for _ in range(int(longest)):
+            old_x, old_y = math.floor(px), math.floor(py)
+            px += dx / longest
+            py += dy / longest
+            x, y = math.floor(px), math.floor(py)
+            if not terrain.covered(x, y, margin=2):
+                return None
+            if x < -terrain.width or x > 2 * terrain.width or y > terrain.height:
+                return None
+            sides = hit_sides(x, y)
+            if sides:
+                contacts += 1
+                if path[-1] != [x, y]:
+                    path.append([x, y])
+                if contacts >= 2:
+                    return Impact(x, y, None, dx, dy)
+                horizontal = int(bool(sides & 1)) - int(bool(sides & 4))
+                vertical = int(bool(sides & 2)) - int(bool(sides & 8))
+                if horizontal:
+                    dx = abs(dx) * (1 if horizontal > 0 else -1)
+                if vertical:
+                    dy = abs(dy) * (1 if vertical > 0 else -1)
+                dx *= 0.7
+                dy *= 0.7
+                px, py = float(old_x), float(old_y)
+                break
+            if path[-1] != [x, y]:
+                path.append([x, y])
+        dy += gravity
+        if tick >= 89:
+            x, y = math.floor(px), math.floor(py)
+            return (Impact(x, y, None, dx, dy)
+                    if terrain.covered(x, y, margin=2) else None)
+    return None
+
+
 def analyze_weapon(snapshot: dict) -> dict:
     if snapshot.get("version") != 2:
         raise ValueError("unsupported snapshot version")

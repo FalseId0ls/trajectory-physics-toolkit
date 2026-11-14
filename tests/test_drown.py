@@ -54,7 +54,18 @@ class DrowningTests(unittest.TestCase):
     def test_target_killed_by_main_blast_is_not_counted_as_drowned(self):
         s = drowning_snapshot()
         s["damage"] = 1e6
-        self.assertEqual(analyze_drown(s)["status"], "none")
+        # A different angle can miss with the main blast and allow a shard
+        # to drown the still-living target. The invariant is that a
+        # genuinely lethal main hit is never labeled as drowning.
+        from bridge import expected_damage
+        target = Worm.from_snapshot(s["worms"][1],
+                                    Terrain.from_snapshot(s["terrain"]))
+        result = analyze_drown(s)
+        if result["status"] != "none":
+            self.assertTrue(result.get("shard_assisted"))
+            hit = Impact(*result["impact"])
+            self.assertLess(math.ceil(expected_damage(
+                hit, target, s["damage"], s["damage_radius"])), target.hp)
 
     def test_shot_that_drowns_an_ally_is_rejected(self):
         # Falling units never collide with other units, so a worm in the fall

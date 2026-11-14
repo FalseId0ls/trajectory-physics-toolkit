@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from test_bridge import terrain, worm
 from bridge import Impact, Terrain, Worm, simulate
-from drown_solver import Crater, clear_fall, shard_assisted_result
+from drown_solver import Crater, analyze_drown, clear_fall, shard_assisted_result
 import shards
 
 
@@ -42,6 +42,25 @@ class RegionTests(unittest.TestCase):
         self.assertFalse(crater.row_clear(60, 30, 60))
         outside_worm = Worm("e", 20, 50, 34, 36, 100, True)
         self.assertIsNone(clear_fall(crater, outside_worm, [outside_worm], 1))
+
+    def test_distant_shooter_is_reported_as_unscannable(self):
+        from test_drown import drowning_snapshot
+        snapshot = drowning_snapshot()
+        # Shooter x=100, enemy x=400. A region around the enemy does not
+        # cover the flight origin, so the bridge must not guess.
+        snapshot["terrain"]["roi"] = dict(left=280, right=520, top=0, bottom=299)
+        result = analyze_drown(snapshot)
+        self.assertEqual(result["status"], "unsupported")
+        self.assertIn("Shooter is outside", result["message"])
+
+    def test_2800_map_uses_exact_420px_target_radius(self):
+        width, height, target_x, target_y, radius = 2800, 1400, 1488, 1180, 420
+        left = max(0, target_x - radius) & ~7
+        right = min(width - 1, (target_x + radius) | 7)
+        top = max(0, target_y - radius)
+        bottom = min(height - 1, target_y + radius)
+        self.assertEqual((left, top, right, bottom), (1064, 760, 1911, 1399))
+        self.assertEqual((right - left + 1) * (bottom - top + 1), 542720)
 
     def test_shards_do_not_continue_after_leaving_scan(self):
         empty = Terrain.from_snapshot({**self.data, "data": terrain(128, 100, lambda x, y: False)["data"]})

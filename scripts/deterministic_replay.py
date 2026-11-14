@@ -212,7 +212,7 @@ class ReplayPlan:
             outcome = ("modeled_drowned" if drowned else
                        "unknown_incomplete_state" if
                        target_state is not None
-                       and target_state["state"] == "lost"
+                       and target_state["state"] in ("lost", "falling")
                        else "modeled_survived")
             result.update({
                 "model_outcome": outcome,
@@ -225,6 +225,7 @@ class ReplayPlan:
                 "trajectory": trajectory, "fall_path": path,
                 "final_worms": last_worms,
                 "explosion_count": detail.get("explosion_count"),
+                "simulation_frames": detail.get("simulation_frames"),
                 "shard_spawns": detail.get("shard_spawns", []),
             })
             if include_frames:

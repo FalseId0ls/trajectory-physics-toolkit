@@ -397,8 +397,22 @@ package {
             var right:int = Math.min(state.width - 1, (int(nearest.x) + TERRAIN_RADIUS) | 7);
             var top:int = Math.max(0, int(nearest.y) - TERRAIN_RADIUS);
             var bottom:int = Math.min(state.height - 1, int(nearest.y) + TERRAIN_RADIUS);
+            if (state.weapon == "Mortar") {
+                // Extra missiles rotate off the tap grid and secondary
+                // shards can travel far from the selected enemy. The
+                // target-only 420px circle is insufficient to rank TOTAL
+                // damage. Capture the whole map for the Mortar family.
+                left = 0; top = 0;
+                right = state.width - 1; bottom = state.height - 1;
+            }
+            var radius:int = TERRAIN_RADIUS;
+            if (state.weapon == "Mortar") {
+                var farX:Number = Math.max(nearest.x, right - nearest.x);
+                var farY:Number = Math.max(nearest.y, bottom - nearest.y);
+                radius = int(Math.ceil(Math.sqrt(farX * farX + farY * farY))) + 2;
+            }
             state.roi = {left:left, right:right, top:top, bottom:bottom,
-                         cx:int(nearest.x), cy:int(nearest.y), radius:TERRAIN_RADIUS};
+                         cx:int(nearest.x), cy:int(nearest.y), radius:radius};
             state.key = JSON.stringify([state.turn, state.width, state.height, state.water_y,
                 state.shooter, worms, state.direction, state.weapon,
                 state.weapon_display, state.mode,
@@ -465,8 +479,10 @@ package {
                 if (capture.x > capture.right) { capture.x = capture.left; capture.y++; }
                 if ((count & 255) == 0 && getTimer() - began >= 4) break;
             }
-            FugasDiagnostics.setStatus("Scanning local terrain (" + TERRAIN_RADIUS +
-                "px radius): " + int(100 * (capture.y - capture.top) /
+            FugasDiagnostics.setStatus("Scanning " +
+                (state.weapon == "Mortar" ? "full battlefield" : "local terrain") +
+                " (" + capture.radius + "px radius): " +
+                int(100 * (capture.y - capture.top) /
                 (capture.bottom - capture.top + 1)) + "%");
             return capture.y > capture.bottom;
         }

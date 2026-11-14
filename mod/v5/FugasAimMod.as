@@ -15,6 +15,8 @@ package {
     public final class FugasAimMod {
         private static const LIMIT:int = 16 * 1024 * 1024;
         private static const MAX_REPLY:int = 512 * 1024;
+        // Hard-coded 15% radius of the 2800-pixel map.
+        private static const TERRAIN_RADIUS:int = 420;
         private static const TIMEOUT:int = 15000;
         private static var initialized:Boolean;
         private static var singletons:Object;
@@ -136,6 +138,22 @@ package {
             if (state.width <= 0 || state.height <= 0 || Number(state.width) * state.height > LIMIT ||
                 !isFinite(state.current_angle) || !isFinite(state.angle_step) || state.angle_step <= 0 ||
                 (state.direction != 1 && state.direction != -1) || state.power != 45) return null;
+            // Nearest enemy to the current shooter defines the scan area.
+            // Other enemies inside it are considered; outside is unknown.
+            var nearest:Object = null;
+            var nearestDist:Number = Number.POSITIVE_INFINITY;
+            for each (var subject:Object in worms) {
+                if (!subject.enemy || subject.hp <= 0) continue;
+                var distance:Number = Math.pow(subject.x - unit.x, 2) +
+                                      Math.pow(subject.y - unit.y, 2);
+                if (distance < nearestDist) { nearest = subject; nearestDist = distance; }
+            }
+            if (!nearest) return null;
+            var left:int = Math.max(0, int(nearest.x) - TERRAIN_RADIUS) & ~7;
+            var right:int = Math.min(state.width - 1, (int(nearest.x) + TERRAIN_RADIUS) | 7);
+            var top:int = Math.max(0, int(nearest.y) - TERRAIN_RADIUS);
+            var bottom:int = Math.min(state.height - 1, int(nearest.y) + TERRAIN_RADIUS);
+            state.roi = {left:left, right:right, top:top, bottom:bottom};
             state.key = JSON.stringify([state.turn, state.width, state.height, state.water_y,
                 state.shooter, worms, state.direction, state.power, state.angle_step,
                 state.wind_power, state.gravity, state.wind_ax, state.damage, state.damage_radius, state.explosion_radius]);
@@ -160,25 +178,41 @@ package {
 
         private static function scan(state:Object):Boolean {
             if (!capture || capture.scene !== state.scene || capture.key != state.key) {
-                capture = {scene:state.scene, key:state.key, x:0, y:0, value:0, permanent:0,
-                    bits:0, bytes:new ByteArray(), permanentBytes:new ByteArray()};
+                var roi:Object = state.roi;
+                var stride:int = (state.width + 7) >> 3;
+                var bytes:ByteArray = new ByteArray();
+                var permanentBytes:ByteArray = new ByteArray();
+                // Preallocate original full-sized bitsets as zero. The ROI
+                // marks unscanned pixels UNKNOWN, never known-empty.
+                bytes.length = stride * state.height;
+                permanentBytes.length = stride * state.height;
+                capture = {scene:state.scene, key:state.key, x:roi.left, y:roi.top,
+                    left:roi.left, right:roi.right, top:roi.top, bottom:roi.bottom,
+                    stride:stride, value:0, permanent:0,
+                    bits:0, bytes:bytes, permanentBytes:permanentBytes};
             }
             var began:int = getTimer();
             var count:int = 0;
-            while (capture.y < state.height && count < 32768) {
+            while (capture.y <= capture.bottom && count < 32768) {
                 capture.value = (capture.value << 1) | (state.scene.hitTestPoint(capture.x, capture.y) ? 1 : 0);
                 capture.permanent = (capture.permanent << 1) | (state.scene.hitTestPermanent(capture.x, capture.y) ? 1 : 0);
                 capture.x++; capture.bits++; count++;
-                if (capture.bits == 8 || capture.x == state.width) {
+                if (capture.bits == 8 || capture.x > capture.right) {
+                    // x begins on an eight-pixel boundary.
+                    var byteOffset:int = capture.y * capture.stride + ((capture.x - 1) >> 3);
+                    capture.bytes.position = byteOffset;
                     capture.bytes.writeByte(capture.value << (8 - capture.bits));
+                    capture.permanentBytes.position = byteOffset;
                     capture.permanentBytes.writeByte(capture.permanent << (8 - capture.bits));
                     capture.bits = 0; capture.value = 0; capture.permanent = 0;
                 }
-                if (capture.x == state.width) { capture.x = 0; capture.y++; }
+                if (capture.x > capture.right) { capture.x = capture.left; capture.y++; }
                 if ((count & 255) == 0 && getTimer() - began >= 4) break;
             }
-            FugasDiagnostics.setStatus("Scanning terrain: " + int(100 * capture.y / state.height) + "%");
-            return capture.y == state.height;
+            FugasDiagnostics.setStatus("Scanning local terrain (" + TERRAIN_RADIUS +
+                "px radius): " + int(100 * (capture.y - capture.top) /
+                (capture.bottom - capture.top + 1)) + "%");
+            return capture.y > capture.bottom;
         }
 
         private static function send(state:Object):void {
@@ -189,7 +223,10 @@ package {
             }
             snapshot.version = 2; snapshot.mode = "drown"; snapshot.id = ++serial;
             snapshot.terrain = {width:state.width, height:state.height, water_y:state.water_y,
-                encoding:"zlib-base64-bitset-msb", data:encode(capture.bytes), permanent_data:encode(capture.permanentBytes)};
+                encoding:"zlib-base64-bitset-msb", data:encode(capture.bytes),
+                permanent_data:encode(capture.permanentBytes),
+                roi:{left:capture.left, right:capture.right,
+                     top:capture.top, bottom:capture.bottom}};
             var bytes:ByteArray = new ByteArray();
             bytes.writeUTFBytes(JSON.stringify(snapshot));
             if (bytes.length > 8 * 1024 * 1024) throw new Error("snapshot too large");

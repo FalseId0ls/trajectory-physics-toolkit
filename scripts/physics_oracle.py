@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""Compare REAL AIR frame/physics trace to the Python Fugas model.
+
+Requires one existing snapshot-*.json and one shot-trace-*.json from the
+same shot. The oracle is the original running AIR game: this report never
+calls approximate model results "verified" merely because tests pass.
+
+The game exposes getAllObjects(), physics bounce/hit_wall/stop_moving
+events and hitTestPoint; the patched SWF records their observed values.
+Frames are sampled, not atomic sub-step events. Only a true original
+engine clone could prove every intermediate collision and event.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import json
+import math
+from pathlib import Path
+import statistics
+
+from bridge import Impact, Terrain, Worm, simulate
+from game_rng import GameRNG
+from shards import run_sample
+from shot_trace_report import report as outcome_report
+
+
+def _component(status: str, **details) -> dict:
+    return {"status": status, "engine_verified": False, **details}
+
+
+def _objects(trace, needle):
+    items = []
+    for frame in trace.get("samples", []):
+        for obj in frame.get("objects", []):
+            if needle in str(obj.get("kind", "")):
+                items.append((float(frame["elapsed_ms"]), obj))
+    return items
+
+
+def _by_id(rows):
+    found = {}
+    for elapsed, obj in rows:
+        ident = str(obj.get("id", ""))
+        found.setdefault(ident, []).append((elapsed, obj))
+    return found
+
+
+def _vector_diff(a, b):
+    return math.hypot(float(a[0]) - float(b[0]),
+                      float(a[1]) - float(b[1]))
+
+
+def _probe_points(probes: list) -> list[tuple[int, int]]:
+    points = []
+    for section in probes:
+        cx, cy = int(section["cx"]), int(section["cy"])
+        step = int(section["spacing"])
+        for dy in range(-2, 3):
+            for dx in range(-2, 3):
+                points.append((cx + dx * step, cy + dy * step))
+    return points
+
+
+def _probe_bits(probes: list) -> list[bool]:
+    bits = []
+    for section in probes:
+        pattern = str(section["bits"])
+        if len(pattern) != 25 or any(c not in "01" for c in pattern):
+            raise ValueError("terrain probe pattern must contain 25 bits")
+        bits.extend(c == "1" for c in pattern)
+    return bits
+
+
+def _num(data, key):
+    value = data.get(key)
+    if not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        raise ValueError(f"bad numeric {key}")
+    return float(value)
+
+
+def compare(snapshot: dict, trace: dict) -> dict:
+    if snapshot.get("version") != 2 or trace.get("type") != "shot_trace":
+        raise ValueError("expected v2 snapshot and shot_trace")
+    if str(snapshot.get("id")) != str(trace.get("snapshot_id")):
+        raise ValueError("snapshot/trace IDs do not match")
+    if snapshot.get("weapon") != "GroundBreaker" or trace.get("weapon") != "GroundBreaker":
+        raise ValueError("this oracle currently supports only GroundBreaker")
+    observed = outcome_report(trace)
+    samples = trace.get("samples", [])
+    components = {}
+    limitations = [
+        "Original game events were observed only after our SWF hook was attached.",
+        "ENTER_FRAME samples are not atomic physics substeps or pre-fire RNG hooks.",
+        "Projectile spawn/cleanup and other engine events may occur between frames.",
+        "Sampled terrain probes do not represent the entire destructible map.",
+        "Original engine effects, buffs and every dynamic object are not cloned.",
+    ]
+
+    # The seed can be stable before firing, yet our model can still disagree
+    # because the physics port and event ordering are incomplete.
+    captured = snapshot.get("rng_state")
+    sampled_rngs = [(f.get("elapsed_ms"), f["rng"])
+                    for f in samples if isinstance(f.get("rng"), dict)]
+    first_rng = sampled_rngs[0][1] if sampled_rngs else None
+    first_drift = next((t for t, state in sampled_rngs
+                        if isinstance(captured, dict) and
+                        (state.get("seed"), state.get("counter")) !=
+                        (captured.get("seed"), captured.get("counter"))), None)
+    components["game_rng"] = _component(
+        "observed_stream_only" if sampled_rngs else "not_observed",
+        snapshot=captured, first_observed=first_rng,
+        first_difference_ms=first_drift,
+        counter_inferred_not_locked=True,
+        note="A post-firing RNG change is expected, not proof of pre-fire drift.")
+
+    # Actual game objects, not names assigned by the Python solver.
+    missiles = _by_id(_objects(trace, "GroundBreakerMissile"))
+    pieces = _by_id(_objects(trace, "BouncingShard"))
+    actual_events = trace.get("physics_events", [])
+    events_by_kind = Counter(str(x.get("type")) for x in actual_events
+                             if isinstance(x, dict))
+    components["other_game_events"] = _component(
+        "partial_hooks" if actual_events else "no_event_callbacks_observed",
+        real_events=dict(events_by_kind),
+        object_cap_exceeded=bool(trace.get("object_cap_exceeded")),
+        events_truncated=bool(trace.get("events_truncated")),
+        object_sample_error=trace.get("object_sample_error"),
+        event_capture_error=trace.get("event_capture_error"),
+        event_types_hooked=["bounce", "hit_wall", "stop_moving"],
+        note="Unhooked effects and event types remain unknown.")
+
+    terrain = Terrain.from_snapshot(snapshot["terrain"])
+    permanent_info = dict(snapshot["terrain"])
+    permanent_info["data"] = snapshot["terrain"].get(
+        "permanent_data", snapshot["terrain"]["data"])
+    permanent = Terrain.from_snapshot(permanent_info)
+    worms = [Worm.from_snapshot(w, terrain) for w in snapshot["worms"]]
+    shooter = Worm.from_snapshot(snapshot["shooter"], terrain)
+    target_id = str(trace.get("target_id"))
+    target = next((w for w in worms if w.id == target_id), None)
+    if target is None:
+        raise ValueError("target not in original snapshot")
+
+    observed_main = None
+    game_main_collision = None
+    modeled_impact = None
+    if missiles:
+        # The earliest tracked main projectile is the one associated with
+        # the shot, unless another player launched one concurrently.
+        _, main = min(missiles.items(), key=lambda pair: pair[1][0][0])
+        observed_main = main
+        observed_id = str(main[0][1].get("id"))
+        for evt in actual_events:
+            if (str(evt.get("object_id")) == observed_id and
+                    evt.get("type") in ("hit_wall", "bounce")):
+                game_main_collision = evt
+                break
+        first_ms, first_obj = main[0]
+        states = []
+        try:
+            vx, vy = _num(first_obj, "vx"), _num(first_obj, "vy")
+            modeled_impact = simulate(
+                terrain, shooter, worms,
+                math.atan2(vy, vx), math.hypot(vx, vy),
+                _num(snapshot, "gravity"), _num(snapshot, "wind_ax"),
+                start=(_num(first_obj, "x"), _num(first_obj, "y")),
+                initial_velocity=(vx, vy), frame_states=states)
+            deltas = [b["elapsed_ms"] - a["elapsed_ms"]
+                      for a, b in zip(samples, samples[1:])
+                      if b.get("elapsed_ms", 0) > a.get("elapsed_ms", 0)]
+            frame_ms = statistics.median(deltas) if deltas else 16.67
+            mismatch = None
+            compared = 0
+            for elapsed, actual in main:
+                tick = round((elapsed - first_ms) / frame_ms)
+                options = [x for x in states if x["phase"] == "pre_move"
+                           and abs(x["tick"] - tick) <= 1]
+                if not options:
+                    break
+                best = min(options, key=lambda x: _vector_diff(
+                    (x["x"], x["y"]), (actual["x"], actual["y"])))
+                error = _vector_diff(
+                    (best["x"], best["y"]), (actual["x"], actual["y"]))
+                compared += 1
+                if error > 2.5:
+                    mismatch = {"elapsed_ms": elapsed, "game": actual,
+                                "model": best, "distance_pixels": round(error, 3)}
+                    break
+            components["main_flight"] = _component(
+                "first_divergence" if mismatch else
+                "sampled_positions_agree" if compared >= 3 else
+                "insufficient_samples",
+                observed_frames=len(main), compared_frames=compared,
+                first_mismatch=mismatch,
+                model_impact=([modeled_impact.x, modeled_impact.y]
+                              if modeled_impact else None),
+                note="Matched frame samples do NOT establish every substep or collision.")
+        except (ValueError, TypeError, OverflowError) as exc:
+            components["main_flight"] = _component(
+                "not_comparable", error=str(exc))
+    else:
+        components["main_flight"] = _component(
+            "main_missile_not_observed",
+            note="No game GroundBreakerMissile objects were recorded.")
+
+    if game_main_collision is not None and modeled_impact is not None:
+        try:
+            coords = (_num(game_main_collision, "physics_x"),
+                      _num(game_main_collision, "physics_y"))
+            distance = _vector_diff(
+                coords, (modeled_impact.x, modeled_impact.y))
+            components["terrain_collision"] = _component(
+                "impact_disagrees" if distance > 2.5 else
+                "sampled_impact_agrees",
+                game_impact=list(coords),
+                model_impact=[modeled_impact.x, modeled_impact.y],
+                error_pixels=round(distance, 3))
+        except (ValueError, TypeError):
+            components["terrain_collision"] = _component(
+                "collision_event_without_coordinates", event=game_main_collision)
+    else:
+        components["terrain_collision"] = _component(
+            "no_matched_impact_event",
+            game_event=game_main_collision,
+            model_impact=([modeled_impact.x, modeled_impact.y]
+                          if modeled_impact else None))
+
+    # Compare each actual BouncingShard's first-seen state to the Python
+    # model, then inspect modeled worm/damage/explosion and crater states.
+    # For the model we prefer the measured collision point where available.
+    components["ten_shards"] = _component(
+        "ten_ids_observed" if len(pieces) == 10 else
+        "partial_shard_observation" if pieces else
+        "no_shard_objects_observed",
+        observed_distinct_ids=len(pieces),
+        expected_count=10,
+        sample_counts={ident: len(rows) for ident, rows in pieces.items()})
+    components["shard_collisions_and_explosions"] = _component(
+        "event_count_only" if pieces or actual_events else "not_observed",
+        actual_bounces=events_by_kind.get("bounce", 0),
+        actual_hit_walls=events_by_kind.get("hit_wall", 0),
+        actual_stop_moving=events_by_kind.get("stop_moving", 0),
+        note="Cannot equate engine bounce event dispatch with every contact substep.")
+
+    probes = [f for f in samples if f.get("terrain_probes")]
+    model_trace = None
+    if modeled_impact and isinstance(captured, dict):
+        try:
+            impact = modeled_impact
+            if game_main_collision is not None:
+                try:
+                    impact = Impact(
+                        int(_num(game_main_collision, "physics_x")),
+                        int(_num(game_main_collision, "physics_y")), None,
+                        _num(game_main_collision, "physics_vx"),
+                        _num(game_main_collision, "physics_vy"))
+                except (ValueError, TypeError):
+                    pass
+            model_trace = {}
+            if probes:
+                model_trace["probe_points"] = _probe_points(
+                    probes[-1]["terrain_probes"])
+            rng = GameRNG.from_snapshot(snapshot)
+            drowned, ally_drowned, _path = run_sample(
+                terrain, permanent, impact, target, worms,
+                _num(snapshot, "gravity"),
+                max(0, math.floor(_num(snapshot, "explosion_radius")) - 1),
+                _num(snapshot, "damage"), _num(snapshot, "damage_radius"),
+                rng, trace_out=model_trace)
+            model_trace["predicted_drowned"] = drowned
+            model_trace["predicted_ally_drowned"] = ally_drowned
+            model_trace["conditional_game_seed"] = captured
+            spawn_states = model_trace.get("shard_spawns", [])
+            real_spawns = [rows[0][1] for rows in pieces.values()]
+            if real_spawns and spawn_states:
+                # No stable mapping from game IDs to the spawning index has
+                # been proven; report nearest distances only, not 1:1 match.
+                distances = [min(_vector_diff(
+                    (g["x"], g["y"]), (p["x"], p["y"]))
+                    for p in spawn_states) for g in real_spawns]
+                components["ten_shards"]["initial_position_nearest_errors_px"] = [
+                    round(x, 3) for x in distances]
+            model_events = Counter(x["type"] for x in
+                                   model_trace.get("events", []))
+            components["shard_collisions_and_explosions"].update({
+                "modeled_ground_contacts": model_events.get(
+                    "shard_ground_contact", 0),
+                "modeled_shard_explosions": max(
+                    0, len(model_trace.get("explosions", [])) - 1),
+                "note": "Counts are diagnostic only; event capture and time alignment are incomplete."
+            })
+        except (ValueError, TypeError, OverflowError) as exc:
+            components["ten_shards"]["model_replay_error"] = str(exc)
+
+    if probes:
+        try:
+            start_probe = _probe_bits(probes[0]["terrain_probes"])
+            end_probe = _probe_bits(probes[-1]["terrain_probes"])
+            changed = sum(a != b for a, b in zip(start_probe, end_probe))
+            modeled = model_trace.get("final_terrain_probe") if model_trace else None
+            if modeled is not None and len(modeled) == len(end_probe):
+                mismatch = sum(x != y for x, y in zip(modeled, end_probe))
+                status = "final_probe_mismatch" if mismatch else "sampled_probes_agree"
+            else:
+                mismatch, status = None, "game_probes_only"
+            components["main_explosion_and_crater"] = _component(
+                status, probed_points=len(end_probe),
+                changed_points=changed, final_model_game_mismatch=mismatch,
+                note="Fragments can modify these points after the main explosion.")
+        except (ValueError, TypeError, KeyError) as exc:
+            components["main_explosion_and_crater"] = _component(
+                "invalid_probes", error=str(exc))
+    else:
+        components["main_explosion_and_crater"] = _component(
+            "no_terrain_probes", note="Cannot verify crater without game samples.")
+
+    # Worm velocity/HP can change due to game effects beyond the main blast.
+    observed_last = observed.get("last_observed_target")
+    if observed_last and model_trace and model_trace.get("frames"):
+        modeled_worms = model_trace["frames"][-1]["worms"]
+        final = next((w for w in modeled_worms if w["id"] == target_id), None)
+        if final:
+            hp_delta = round(_num(observed_last, "hp") - float(final["hp"]), 3)
+            pos_delta = round(_vector_diff(
+                (observed_last["x"], observed_last["y"]),
+                (final["x"], final["y"])), 3)
+            components["worm_movement_and_knockback"] = _component(
+                "final_state_diverges" if hp_delta or pos_delta > 2.5 else
+                "sampled_final_state_agrees",
+                game=observed_last, model=final,
+                hp_error=hp_delta, position_error_px=pos_delta,
+                note="This does not validate intermediate knockback/contacts.")
+        else:
+            components["worm_movement_and_knockback"] = _component(
+                "model_target_missing")
+    else:
+        components["worm_movement_and_knockback"] = _component(
+            "not_comparable", final_game_target=observed_last)
+
+    # The report is intentionally fail-closed. Even every sampled probe
+    # agreeing would not prove that ALL original game events were replayed.
+    for required in ("main_flight", "terrain_collision",
+                     "main_explosion_and_crater", "worm_movement_and_knockback",
+                     "ten_shards", "shard_collisions_and_explosions",
+                     "game_rng", "other_game_events"):
+        assert required in components
+        assert components[required]["engine_verified"] is False
+    return {
+        "snapshot_id": snapshot["id"],
+        "verification": "NOT_VERIFIED",
+        "original_game_recorded": bool(samples),
+        "prediction_contradicted": observed["prediction_contradicted"],
+        "observed_outcome": observed["observed_assessment"],
+        "subsystems": components,
+        "limitations": limitations,
+    }
+
+
+def _find_snapshot(folder: Path, shot_id) -> Path:
+    for candidate in sorted(folder.glob("snapshot-*.json"), reverse=True):
+        try:
+            with candidate.open(encoding="utf-8") as infile:
+                data = json.load(infile)
+            if str(data.get("id")) == str(shot_id):
+                return candidate
+        except (OSError, ValueError, TypeError):
+            continue
+    raise FileNotFoundError(f"cannot find snapshot ID {shot_id} in {folder}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("trace", type=Path)
+    parser.add_argument("--snapshot", type=Path,
+                        help="matching snapshot JSON; auto-find in trace directory if omitted")
+    parser.add_argument("--output", type=Path, help="optional report output JSON")
+    args = parser.parse_args()
+    try:
+        trace = json.loads(args.trace.read_text(encoding="utf-8"))
+        snap_path = args.snapshot or _find_snapshot(
+            args.trace.parent, trace["snapshot_id"])
+        snapshot = json.loads(snap_path.read_text(encoding="utf-8"))
+        result = compare(snapshot, trace)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        parser.error(str(exc))
+    rendered = json.dumps(result, indent=2, allow_nan=False)
+    print(rendered)
+    if args.output:
+        args.output.write_text(rendered + "\n", encoding="utf-8")
+    print("No subsystem is marked fully verified; live engine replay "
+          "requires matching all relevant intermediate game events.")
+
+
+if __name__ == "__main__":
+    main()

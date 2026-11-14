@@ -411,20 +411,55 @@ def step_shard(world: World, shard: ShardState, gravity: float) -> None:
 
 
 def spawn_shards(impact, flight_angle: float, rng: random.Random) -> list[ShardState]:
-    """Ten shards exactly as the explosion listener creates them."""
+    """Spawn 10 modeled fragments, optionally using the game's real LCG.
+
+    GameRNG implements getNumInRange/getIntInRange with their exact
+    two-counter-tick behavior. random.Random is intentionally retained
+    for legacy Monte Carlo snapshots that have no captured RNG state.
+    """
     shards: list[ShardState] = []
+    from game_rng import GameRNG
     for i in range(SHARDS_COUNT):
-        # _-W1P.getNumInRange(lo, hi) = lo + (hi - lo + 1) * random()
         spread = flight_angle - math.pi / 4
-        shard_angle = math.pi + spread + (math.pi / 2 + 1.0) * rng.random()
+        if isinstance(rng, GameRNG):
+            # GroundBreakerMissile's collision listener:
+            # PI + randomSeed.getNumInRange(a - PI/4, a + PI/4)
+            shard_angle = math.pi + rng.get_num_in_range(
+                spread, flight_angle + math.pi / 4)
+            power = rng.get_int_in_range(9, 20)
+        else:
+            # Legacy Monte Carlo path; not the captured game stream.
+            shard_angle = math.pi + spread + (math.pi / 2 + 1.0) * rng.random()
+            power = math.floor(9 + 12 * rng.random())
         x = int(impact.x + math.cos(shard_angle) * SPAWN_OFFSET)
         y = int(impact.y + math.sin(shard_angle) * SPAWN_OFFSET)
-        angle = to_phys_precision(-math.pi / 2 + shard_angle * (1.0 if i % 2 == 0 else -1.0))
-        power = math.floor(9 + 12 * rng.random())  # getIntInRange(9, 20)
+        angle = to_phys_precision(
+            -math.pi / 2 + shard_angle * (1.0 if i % 2 == 0 else -1.0))
         shards.append(ShardState(float(x), float(y), x, y,
                                  math.cos(angle) * power, math.sin(angle) * power,
                                  FUSE_BASE + FUSE_STEP * i))
     return shards
+
+
+def replay_snapshot_seed(terrain: Terrain, permanent: Terrain, impact, target: Worm,
+                         worms: list[Worm], gravity: float, main_crater: int,
+                         main_damage: float, main_damage_radius: float,
+                         seed_state: dict) -> tuple[bool, bool, list, int]:
+    """One conditional replay from the RNG observed when snapshot was sent.
+
+    The RNG is cloned afresh for each hypothetical shot, so testing one
+    angle cannot change another angle's random stream. This is NOT a
+    proven fire-time replay: the live game may make additional seeded
+    RNG calls after the snapshot, and the Python physics has omissions.
+    """
+    from game_rng import GameRNG
+    rng = GameRNG.from_snapshot({"rng_state": seed_state})
+    before_counter = rng.counter
+    enemy_drowned, ally_drowned, path = run_sample(
+        terrain, permanent, impact, target, worms, gravity,
+        main_crater, main_damage, main_damage_radius, rng)
+    delta = (rng.counter - before_counter) % (1 << 32)
+    return enemy_drowned, ally_drowned, path, delta
 
 
 def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,

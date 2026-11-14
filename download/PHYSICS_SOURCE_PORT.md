@@ -216,6 +216,73 @@ original `Scene` and `GameObject` collision caching, and the
 `GroundBreakerMissile`/secondary-shard anonymous event methods.
 The prior false-positive shot has not yet been matched frame by frame.
 
+## Pass III: 30 previously unported methods completed
+
+The phase-III modules translate **30 additional methods that were
+previously unported** from the supplied `scripts(2).zip`, plus **two
+methods previously marked partial**. The original 179-member source
+inventory now reads:
+
+| Status | Phase II | Phase III |
+| --- | ---: | ---: |
+| Source-translated and source-unit-tested | 55 | **87** |
+| Partially implemented | 16 | **14** |
+| Unported | 108 | **78** |
+| Total | 179 | 179 |
+| Still not fully source-ported | 124 (69.27%) | **92 (51.40%)** |
+
+### Newly source-ported methods
+
+- `avm2_generic_api.py` covers **20 methods/getters/setters** from
+  `GenericPhysicModel`: `setSpeedVector`, `addSpeedVector`,
+  `setSpeedXY`, `addSpeedXY`, `clear`, `stop`,
+  `lastTravelledDistance`, `isStoped`, `speed`, `speedX`,
+  `speedY`, `angle`, both getters/setters for `x`, `y`,
+  `keepUnstable`, and `stable`. Two of these, `setSpeedVector`
+  and `addSpeedVector`, were previously partial; the other
+  **18 were unported**. Stable/unstable events are emitted on
+  every stable-property write, as in the AVM2 bytecode. Setting
+  `keepUnstable` while stable emits the corresponding unstable event.
+- `avm2_ammo_api.py` covers **8 previously unported**
+  `AmmoPhysicModel` methods: constructor, `stopOnCollision`
+  setter, `checkEnemiesOnStart`, `addToIgnored`,
+  `checkAndAddToIgnored`, `isObjectIgnored`, `clear`, and
+  `setDefault`. The original scene-specific `hitTestObject`
+  operation is an **injected required callback**, not an invented
+  geometric test.
+- `avm2_notstucking_props.py` covers **4 previously unported**
+  `NotStuckingPhysicModel` methods: `radius` and `moveLimit`
+  getters/setters, including ActionScript int32 conversion.
+
+Every newly source-ported method has regression tests of its
+source-defined behavior. The existing `avm2_generic_motion.py`
+remains the production main-missile stepping engine; newly introduced
+API adapters model source-correct scalar/control interfaces but do
+**not** magically clone Scene events, unit terrain geometry, physics
+listener closures, or the original shared game-object cache.
+
+### What the percentages DO and DO NOT mean
+
+**51.40%** is the share of **named methods/constructors in the 17
+physics pcode files** that have not been marked as fully source
+translated. It is **not** a measurement of lines of physics logic,
+implementation difficulty or probability of an accurate shot.
+Methods vary enormously in size; all weapon damage/event classes and
+anonymous AVM2 functions outside those pcode members are excluded.
+
+The new methods are tested against their decompiled opcode behavior.
+They have **not** each been independently exercised inside a live
+AIR game as a differential oracle. The earlier seeded drowning
+false-positive remains unresolved until full terrain, unit movement,
+shard collision/explosion and listener-event parity are verified.
+
+Reproduce the report directly from the user's archive:
+
+```sh
+python3 scripts/physics_port_coverage.py 'scripts(2).zip' \
+    --output physics-port-coverage-pass3.json
+```
+
 ## Remaining engine classes, with *unverified* coverage
 
 All of the following have functions still requiring individual

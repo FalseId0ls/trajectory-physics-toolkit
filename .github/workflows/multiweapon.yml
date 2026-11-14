@@ -10,6 +10,7 @@ on:
     branches:
       - fix/target-roi-shard-diagnostics
       - feat/targeted-multiweapon-analysis
+      - fix/visible-unsafe-shots-exhaustive-search
   workflow_dispatch:
 
 jobs:

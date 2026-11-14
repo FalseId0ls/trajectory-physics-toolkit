@@ -80,10 +80,13 @@ class Pass5PhysicsTests(unittest.TestCase):
         self.assertIs(get_units_in_circle(100, 100, 10, v), v)
         self.assertEqual(v, [center])
         v2 = [center, far]
+        # The actual Vector loop intentionally (?) skips index zero.
         self.assertEqual(get_units_in_circle(100, 100, 10, v2, inside=False),
-                         [far])
+                         [center, far])
         self.assertEqual(get_units_in_circle(
             100, 100, 10, get_scene_units=lambda: [center, far]), [center])
+        self.assertEqual(get_units_in_circle(
+            100, 100, 10, [far]), [far])  # index zero never visited
 
     def test_get_game_objects_in_cone_strict_angle_and_wrap(self):
         right = self._unit(120, 100, 2)

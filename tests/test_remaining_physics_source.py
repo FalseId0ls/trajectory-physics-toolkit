@@ -344,5 +344,35 @@ class SourceAnimalCrawlTests(unittest.TestCase):
         self.assertEqual(events, ["_-2E"])
 
 
+class SourcePhysicsUnitCollisionScanTests(unittest.TestCase):
+    def test_original_scan_filters_by_stable_disposed_self_and_16x36(self):
+        from avm2_physics_queries import process_each_unit_colliding_units
+        from types import SimpleNamespace as Obj
+        player=Obj(x=100,y=100,stable=True)
+        close=Obj(x=115,y=135,stable=True)
+        too_far_x=Obj(x=116,y=100,stable=True)
+        too_far_y=Obj(x=100,y=136,stable=True)
+        unstable=Obj(x=101,y=101,stable=False)
+        def unit(model, disposed=False):
+            return Obj(get_physic_model=lambda:model,disposed=disposed)
+        units=[unit(player),unit(close),unit(unstable),
+               unit(too_far_x),unit(too_far_y),unit(close,True)]
+        seen=[]
+        handler=Obj(process_unit=lambda obj: seen.append(obj) or False)
+        process_each_unit_colliding_units(player, handler, units)
+        self.assertEqual(seen,[units[1]])
+
+    def test_first_handler_true_short_circuits_cache_vector(self):
+        from avm2_physics_queries import process_each_unit_colliding_units
+        from types import SimpleNamespace as Obj
+        player=Obj(x=100,y=100,stable=True)
+        units=[Obj(disposed=False,get_physic_model=lambda:Obj(
+            x=101,y=101,stable=True)) for _ in range(3)]
+        seen=[]
+        handler=Obj(process_unit=lambda obj: seen.append(obj) or True)
+        process_each_unit_colliding_units(player,handler,units)
+        self.assertEqual(seen,[units[0]])
+
+
 if __name__ == "__main__":
     unittest.main()

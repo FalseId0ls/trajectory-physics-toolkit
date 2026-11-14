@@ -38,7 +38,7 @@ class SnapshotRecordingTests(unittest.TestCase):
                         b'{"version":2,"id":3,"terrain":{"data":"abc+/="}}',
                         b'{"version":2,"id":4,"terrain":{"data":"def+/="}}'
                     ]
-                    with patch("drown_solver.analyze_drown", side_effect=lambda data: {
+                    with patch("weapon_analysis.analyze_weapon", side_effect=lambda data: {
                             "version": 2, "id": data["id"], "status": "none"}):
                         with socket.create_connection(server.server_address, timeout=4) as conn:
                             conn.settimeout(4)

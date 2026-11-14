@@ -80,6 +80,18 @@ class AmmoPhysicModelAPI(GenericPhysicModelAPI):
             for unit in all_units:
                 self.check_and_add_to_ignored(unit)
 
+    def hit_test_ground(self, old_x: int, old_y: int,
+                        scene_hit_test) -> bool:
+        """AmmoPhysicModel.hitTestGround from original AVM2.
+
+        The decompiled method sets local3:uint = 0, tests local3 != 0,
+        and therefore always takes the immediate path:
+            scene.hitTestPoint(this.x, this.y).
+        The apparent directional search in the unreachable alternate
+        branch must not be invented as live behavior.
+        """
+        return bool(scene_hit_test(self.x, self.y))
+
     def get_hit_objects(self, hit_list: list) -> None:
         # ArrayUtil._-fD iterates the cached broadphase vector.
         # checkHitObject is the game's identity-aware callback.

@@ -184,12 +184,14 @@ class PhysicsCircleAndNearestSourceTests(unittest.TestCase):
         center = self._obj(100, 100)
         near = self._obj(100, 121)
         far = self._obj(200, 100)
-        # Unit kind uses half-height 18 -> y121 clamps to 118.
+        # Unit kind uses a half-height of 18. When the requested
+        # center is above the worm, y121 clamps to y103 (121-18),
+        # so it IS within radius 8 despite the center being 21px away.
         objs = [center, near, far]
         self.assertEqual(get_game_objects_in_circle(
-            100, 100, 8, objs), [center])
+            100, 100, 8, objs), [center, near])
         self.assertEqual(get_game_objects_in_circle(
-            100, 100, 8, objs, inside=False), [near, far])
+            100, 100, 8, objs, inside=False), [far])
         self.assertEqual(get_game_objects_in_circle(
             100, 100, 18, objs), [center, near])
 

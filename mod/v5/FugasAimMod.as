@@ -360,6 +360,8 @@ package {
             var prefix:String = String(state.weapon_display) + " | UP " +
                 Math.max(0, -taps) + " / DOWN " + Math.max(0, taps) +
                 " | " + powerText;
+            if (state.weapon == "WatermelonBomb")
+                prefix = "HELLMELON MAIN BLAST ONLY (approximate) | " + prefix;
             if (state.weapon == "Mortar" && result.hasOwnProperty("estimated_damage")) {
                 prefix += " | main shell ~" + Math.ceil(Number(result.estimated_damage)) +
                     " HP before armor";

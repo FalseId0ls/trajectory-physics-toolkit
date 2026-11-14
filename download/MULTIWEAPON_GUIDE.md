@@ -1,5 +1,69 @@
 # Wormix Aim menu (Fugas / Siege Destroyer / Hellmelon)
 
+## Ally-sacrifice shots and expected Mortar damage
+
+The Aim menu now keeps the full trajectory, tap counts and charge for
+`unsafe` results. When an enemy and your own worm would both drown,
+the overlay says **ALLY DROWNING RISK**, identifies the friendly worms in
+the JSON response, and leaves the modeled shot visible. The assistant
+prefers an ally-safe deterministic main-blast shot when available.
+
+For Mortar / Siege Destroyer, the overlay displays an approximate **main
+shell HP loss** (rounded up using the game's normal HP-loss rule), explicitly
+marked **before armor/buff effects**. It does not include the extra
+upgraded Mortar projectiles.
+
+The game can temporarily report an unstable scene after analysis; the
+last aim readout is preserved but clearly marked **STALE**, and its
+now-unreliable drawn trajectory is hidden. Open Aim menu again when the
+battle stabilizes.
+
+## Exhaustive angle enumeration versus probability
+
+The deterministic GroundBreaker and Hellmelon main-explosion solvers
+already try **every legal angle on the game's discrete tap grid** for
+each supported charge profile. Limiting the search to a geometric
+quadrant would incorrectly miss arcing trajectories, wind deflections,
+terrain collisions and grenade bounces, so it is not done.
+
+GroundBreaker's 10 random fragments are different. The new shard tier
+no longer silently stops after eight impact angles or early-rejects a
+candidate before completing all requested random trials. It evaluates
+every **distinct modeled impact** reached by the legal angles
+(within the captured 420px circle), sampling each impact equally.
+The work is split into CPU **processes**; ordinary Python threads are
+not effective for these CPU-bound loops because of the GIL.
+Terrain bitmap decoding is cached per worker instead of being repeated
+for every Monte Carlo trial.
+
+Use the new matching Python scripts and run e.g.:
+
+```sh
+python3 bridge.py --dump-snapshots --workers 8 --shard-samples 48 --max-shard-impacts 0
+```
+
+`--workers` controls the number of subprocesses (automatic default based
+on CPU count); `--shard-samples` controls trials per impact; and
+`--max-shard-impacts 0` means **no hard impact cap**. Capping
+impacts speeds analysis but can miss candidates. `analysis_ms` in
+the JSON reply and displayed UI measures actual elapsed time on your Mac.
+**A three-second bound is not guaranteed**, especially if dozens of
+impact angles require 48 full ten-shard simulations. Such searches can
+exceed the existing 15-second in-game response deadline.
+
+A reported 100% sampled drowning chance means only that **all sampled
+random outcomes succeeded**, not that all possible game outcomes will.
+No finite Monte Carlo sample count can provide an exact probability
+for continuously randomized shard angles and velocities.
+
+Hellmelon's one-tap grenade **does** enumerate all legal initial launch
+angles, but its existing bounce physics remain approximate and its six
+secondary watermelon pieces still are **not simulated**. Thus the
+tool **cannot provide a true 100%-accurate Hellmelon drowning prediction**,
+nor guarantee a GroundBreaker hit on a modified map. Accurate treatment
+of every game mechanic would require completing and validating a faithful
+engine port and any relevant random seed and buff/armor state.
+
 ## What this branch changes
 
 The on-screen "Drown shot" button becomes **Aim menu**. Tap it during a

@@ -64,6 +64,16 @@ class MultiWeaponTests(TestCase):
         self.assertEqual(r["charge"], 0)
         self.assertIn("fragments", r["limitations"])
 
+    def test_hellmelon_no_main_hit_is_not_called_impossible(self):
+        s = drowning_snapshot()
+        s["weapon"] = "WatermelonBomb"
+        s["shot_profiles"] = [{"charge": 0, "power": 5}]
+        s["target_id"] = "target"
+        with patch("weapon_analysis.hellmelon_impact", return_value=None):
+            result = analyze_weapon(s)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertIn("fragments", result["message"])
+
     def mortar_snapshot(self):
         shooter = worm("shooter", 100, 150)
         target = worm("enemy", 230, 150, True)

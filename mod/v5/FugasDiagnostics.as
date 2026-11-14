@@ -72,7 +72,9 @@ package {
             status = field(17, 0xFFFFFF);
             status.background = true;
             status.backgroundColor = 0x20242A;
-            status.height = 68;
+            // Multiline aim details now include ally risk and estimated
+            // Mortar HP loss; leave enough vertical space for both.
+            status.height = 104;
             layer.addChild(status);
             // Put the target menu above the status, button and game overlay
             // so its options receive touch/mouse input.
@@ -96,7 +98,7 @@ package {
                 targetPanel.x = button.x;
                 targetPanel.y = Math.max(84, button.y - targetPanel.height - 6);
             }
-            status.x = 208; status.y = Math.max(94, nativeStage.stageHeight - 78);
+            status.x = 208; status.y = Math.max(94, nativeStage.stageHeight - 114);
             status.width = Math.max(120, nativeStage.stageWidth - 224);
         }
 

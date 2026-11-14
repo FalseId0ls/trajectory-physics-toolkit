@@ -1,0 +1,163 @@
+# Wormix source-first physics port — method-level status
+
+## What was inspected
+
+The user-supplied `scripts(2).zip` contains **4,105 ZIP entries**. Its
+`scripts/ru/pragmatix/wormix/physics/` subtree has **17 .pcode files**
+with **179 named methods, getters, setters and constructors**.
+That count includes supporting physics classes which are not needed by
+Fugas (e.g. rope, animals and cats). Five additional
+`newfunction <method-id>` references occur in that subtree without
+their anonymous-function bodies being embedded at the call site.
+`GroundBreakerMissile.pcode` also references `newfunction 30010`
+and `BouncingShard.pcode` references `newfunction 33361`.
+Those closure bodies must be recovered from the original SWF's ABC
+method table before a full dependency-complete engine port is possible.
+
+The user-supplied `scripts(2).zip` and previous `scripts.zip`
+are byte-for-byte identical. The new information in this turn came
+from the **two real shot traces**, not changes to the pcode.
+
+Generate the complete per-function checklist from the uploaded file:
+
+```sh
+python3 physics_source_inventory.py '/path/to/scripts(2).zip' \
+    --output physics-methods.json
+```
+
+The JSON lists every named function/constructor, decompiled source
+SHA, anonymous closure references and an explicit **UNVERIFIED**
+status. It makes completion measurable instead of saying "physics
+ported" when only some formulas were copied.
+
+## Observed game errors: fixed, source-grounded
+
+Both uploaded `physics-diff` reports say:
+
+```
+ReferenceError: Error #1069:
+Property getAllObjects not found on
+ru.pragmatix.wormix.objects._-O1n
+```
+
+The original pcode shows `Scene.gameObjectProcessor` has type
+`_-O1n`, and `_-O1n.cache` has type `_-Za`, which exposes
+`getAllObjects()`. The old observer called the method on
+the **wrong object**. It consequently captured no Fugas missiles,
+no bouncing shards, and no real bounce/hit-wall events.
+
+The patched SWF now calls:
+
+```actionscript
+shown.state.scene.gameObjectProcessor.cache.getAllObjects()
+```
+
+This is source-verified API correction; live observation of the
+corrected call is **pending**. It cannot retroactively restore
+missile traces from the two old files.
+
+## Real game ground truth from two supplied shots
+
+| Field | Shot 2 | Shot 3 |
+| --- | --- | --- |
+| Predicted impact | (903, 1164) | (807, 1189) |
+| Enemy initial x,y | (883, 1185) | (835, 1173) |
+| First observed HP loss | 494 to 460 (-34) | 540 to 527 (-13) |
+| First horizontal kick | -3.8231201 | -2.006311 |
+| Later HP | target absent (cause unknown) | 525 at (819,1171), above water |
+| Seeded predictor drowning | unavailable/older status | **yes (false positive)** |
+| Observed RNG counter at blast | 6 to 46 | 8 to 48 |
+
+Shot 3 has a particularly useful disagreement: the modeled
+impact x=807 was **left** of the target x=835, yet the first observed
+horizontal knockback was to the **left**, not right. This contradicts
+the simplest isolated radial main-blast interpretation. It
+**doesn't prove** whether the actual impact was elsewhere, a
+secondary shard was responsible, or an unmodeled unit event changed
+the force. We need the repaired projectile tracer to decide.
+
+Ground truth excerpts from these user traces are retained in
+`tests/fixtures/real_fugas_shot_{2,3}_excerpt.json`, with tests
+that preserve the confirmed false positive and avoid assuming that
+a missing worm necessarily drowned. The original whole-map terrain
+snapshots were not supplied, so complete deterministic replay
+of either shot is currently impossible.
+
+## Functions newly corrected or translated from original opcodes
+
+`scripts/physics_engine_core.py`:
+
+1. **`GrenadePhysicModel.hitTestGround`:** literal 5×5 *perimeter*
+   collision test, compared exhaustively over many interior
+   positions to the existing fast bitset implementation.
+2. **`GrenadePhysicModel.processCollision` (terrain branch):**
+   correctly combines TOP minus BOTTOM and LEFT minus RIGHT
+   contact directions **before** changing the velocity.
+   Opposite faces cancel. The previous Python code reflected in
+   sequence and got this case wrong. Integrated into actual
+   `shards.step_shard`.
+3. **`GenericPhysicModel.setSpeedVector`:** uses
+   `MathUtil.toPhysPrecision(angle)`, with AVM2 Math.round
+   to 1e-7, **before** calculating cos/sin. Integrated into
+   actual `bridge.simulate`.
+4. **`GenericPhysicModel.nextState` scalar step count:**
+   explicitly models AVM2 `int(max(abs(dx),abs(dy)))`, with
+   `ToInt32` tests (other nextState behavior is not fully ported).
+5. **`Force.setWind` scalar calculation:**
+   confirms `WIND.ax = wind_power / 1000`.
+
+Tests check exact source-opcode expectations. They are
+**source-based unit tests**, not proof of all real game events.
+
+## Remaining engine classes, with *unverified* coverage
+
+All of the following have functions still requiring individual
+source-faithful ports and game comparison:
+
+- `Physics`, `HitTest`, `GameObjectUtils`
+- `ComponentForce`, `Force`, `PhysParams`
+- `GenericPhysicModel`, `AmmoPhysicModel`
+- `GrenadePhysicModel`, `UnitPhysicModel`
+- `NotStuckingPhysicModel`
+- `AnimalPhysicModel`, `CatPhysicModel`, `RopePhysicModel`
+- `Joint`, `CollideType`, `IPhysicModel`
+
+The relevant out-of-folder dependencies also include:
+`Scene`, game-object cache/processor, `GameObject`, game unit
+types, `GroundBreakerMissile`, `BouncingShard`, the explosion
+damage system, `MathUtil`, the game frame/event scheduler,
+`Singletons`, terrain bitmaps and scene effects. These cannot
+be silently skipped when verifying gameplay.
+
+For a complete source-level port, each function needs an input/
+output spec, a matching Python implementation, an original-engine
+test vector, and a passing regression comparing real AIR values.
+An object/method with unobserved side effects must remain unverified,
+even if the final worm HP happens to match.
+
+## How to validate the next build
+
+Download the updated `wormix-mobile-patched-cws.swf` from the
+latest successful GitHub Actions artifact for this PR.
+Load it directly through the existing Mac AIR launcher;
+the launcher and APK are unchanged.
+
+Update the bridge's matching scripts, including the new
+`physics_engine_core.py`. Run:
+
+```sh
+python3 bridge.py --dump-snapshots --workers 8
+```
+
+After shooting and allowing six seconds of observation, check that
+the saved `shot-trace-*.json` **no longer contains**
+`object_sample_error`, and inspect real missile/shard objects.
+Then compare the matching `snapshot-*.json` and
+`shot-trace-*.json` using `physics_oracle.py`.
+
+**Not complete:** The user-requested full port of all 179 physics
+entries plus dependent weapon/event/terrain functions is not done.
+Neither 100% trajectory accuracy nor all-events verification has
+been established. These tests only certify the specifically named
+source translations and the Python/SWF build, not complete game
+physics parity.

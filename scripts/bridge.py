@@ -155,6 +155,7 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
     original-game clone. An exact physics claim is NOT warranted.
     """
     from avm2_generic_motion import MotionBody, MotionHooks, next_state
+    from avm2_ammo_motion import AmmoUnitTracker
     from physics_engine_core import source_set_speed_vector
 
     px, py = start if start is not None else (shooter.x, shooter.y)
@@ -170,9 +171,10 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
     if not terrain.covered(body.x, body.y):
         return None
 
-    # AmmoPhysicModel temporarily ignores a unit that overlaps the
-    # muzzle; once the shell exits that unit's rectangle, contact counts.
-    ignored = {w.id for w in worms if w.contains(body.x, body.y)}
+    # The original AmmoPhysicModel initializes ignoredUnits once,
+    # discards entries after leaving their rectangles and preselects
+    # potential unit hits from the swept velocity bounding box.
+    ammo = AmmoUnitTracker()
 
     class _ProjectileStop(Exception):
         def __init__(self, impact: Impact | None):
@@ -203,8 +205,7 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
         return False
 
     def objects(state: MotionBody):
-        return [w for w in worms
-                if w.id not in ignored and w.contains(state.x, state.y)]
+        return ammo.get_hits(state.x, state.y)
 
     def collide(state: MotionBody, other: Worm | None, old_x: int,
                 old_y: int, stop_object: bool) -> None:
@@ -223,10 +224,7 @@ def simulate(terrain: Terrain, shooter: Worm, worms: list[Worm], angle: float,
     hooks = MotionHooks(check_bounds=bounds, hit_ground=ground,
                         get_hit_objects=objects, process_collision=collide)
     for tick in range(MAX_TICKS):
-        ignored = {
-            ident for ident in ignored
-            if any(w.id == ident and w.contains(body.x, body.y) for w in worms)
-        }
+        ammo.prepare(body.x, body.y, body.dx, body.dy, worms)
         if frame_states is not None:
             frame_states.append({
                 "tick": tick, "x": body.x, "y": body.y,

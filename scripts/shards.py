@@ -62,6 +62,7 @@ import random
 
 from bridge import EPSILON, Terrain, Worm
 from drown_solver import foot_points, side_points, worm_collide
+from game_damage import adjust_physical_damage
 
 SHARDS_COUNT = 10
 SHARD_DAMAGE = 10.0
@@ -194,11 +195,13 @@ class WormState:
     dy: float = 0.0
     state: str = "standing"  # standing|falling|drowned|dead|lost
     path: list = field(default_factory=list)
+    damage_stats: dict | None = None
 
     @classmethod
     def from_worm(cls, worm: Worm) -> "WormState":
         px, py = worm.x, worm.y
-        state = cls(worm.id, worm.enemy, worm.hp, px, py, math.floor(px), math.floor(py))
+        state = cls(worm.id, worm.enemy, worm.hp, px, py, math.floor(px), math.floor(py),
+                    damage_stats=worm.damage_stats)
         state.path.append([state.x, state.y])
         return state
 
@@ -259,8 +262,8 @@ def falloff(bx: int, by: int, wx: int, wy: int, radius: float, unit: bool) -> fl
 def explode(world: World, bx: int, by: int, crater: int, damage: float,
             damage_radius: float, worms: list[WormState], shards: list[ShardState],
             victim: str | None = None, trace_out: dict | None = None,
-            frame_tick: int = -1) -> None:
-    """§_-Z1C§.inflictDamage: carve, damage units, pop surviving shards."""
+            frame_tick: int = -1, attacker_stats: dict | None = None) -> None:
+    """§_-Z1C§.inflictDamage: carve, adjusted damage, and impulses."""
     if trace_out is not None:
         trace_out.setdefault("explosions", []).append({
             "frame": frame_tick, "x": bx, "y": by, "crater_radius": crater,
@@ -275,12 +278,24 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
         else:
             power = damage * falloff(bx, by, worm.x, worm.y, damage_radius, True)
         if power > EPSILON:
-            # AttributeHitPoint.onDamaged applies Math.ceil to HP loss.
-            worm.hp -= math.ceil(power)
+            # §_-Z1C§.adjustDamage uses owner attack/level and victim armor.
+            # The physics event uses the adjusted (pre-ceil) POWER.
+            dmg = adjust_physical_damage(
+                power, attacker_stats, worm.damage_stats)
+            worm.hp -= dmg.hp_loss
+            if trace_out is not None:
+                trace_out.setdefault("damage_events", []).append({
+                    "frame": frame_tick, "worm": worm.ident,
+                    "source_x": bx, "source_y": by,
+                    "raw": round(power, 7), "adjusted_power": round(dmg.power, 7),
+                    "hp_loss": dmg.hp_loss, "stats_verified": dmg.stats_verified,
+                    "limitations": list(dmg.limitations),
+                    "effective_armor": dmg.effective_armor
+                })
             if worm.hp <= 0:
                 worm.state = "dead"
                 continue
-            knockback_pop(worm, bx, by, power)
+            knockback_pop(worm, bx, by, dmg.power)
     for shard in shards:
         if not shard.live:
             continue
@@ -544,11 +559,18 @@ def replay_snapshot_seed(terrain: Terrain, permanent: Terrain, impact, target: W
 def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                worms: list[Worm], gravity: float, main_crater: int,
                main_damage: float, main_damage_radius: float,
-               rng: random.Random, trace_out: dict | None = None):
+               rng: random.Random, trace_out: dict | None = None,
+               shooter: Worm | None = None):
     """Simulate the whole post-blast world once. Returns
     (enemy_drowned, any_ally_drowned, enemy_path)."""
     world = World(terrain, permanent)
     states = [WormState.from_worm(w) for w in worms]
+    attacker_stats = shooter.damage_stats if shooter is not None else None
+    if trace_out is not None:
+        trace_out["damage_inputs_captured"] = bool(
+            attacker_stats and attacker_stats.get("valid") is True and
+            all(s.damage_stats and s.damage_stats.get("valid") is True
+                for s in states))
     enemy = next(s for s in states if s.ident == target.id)
     shards = spawn_shards(impact, math.atan2(impact.vy, impact.vx), rng)
     if trace_out is not None:
@@ -562,7 +584,7 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
     # blast pops every shard in addition to damaging the units.
     explode(world, impact.x, impact.y, main_crater, main_damage, main_damage_radius,
             states, shards, victim=impact.victim, trace_out=trace_out,
-            frame_tick=-1)
+            frame_tick=-1, attacker_stats=attacker_stats)
     for _frame in range(MAX_FRAMES):
         for state in states:
             step_worm(world, state, gravity, trace_out, _frame)
@@ -577,7 +599,8 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                     shard.live = False
                     explode(world, shard.x, shard.y, SHARD_CRATER, SHARD_DAMAGE,
                             SHARD_DAMAGE_RADIUS, states, shards,
-                            trace_out=trace_out, frame_tick=_frame)
+                            trace_out=trace_out, frame_tick=_frame,
+                            attacker_stats=attacker_stats)
         if trace_out is not None and trace_out.get("include_frames", True):
             trace_out.setdefault("frames", []).append({
                 "tick": _frame,

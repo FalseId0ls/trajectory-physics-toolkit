@@ -80,6 +80,7 @@ def adjust_physical_damage(raw: float, attacker: dict | None,
     power *= attack_multiplier(a["level"], a["attack"], a["max_level"])
     armor = effective_armor(d["armor"], a["penetration_percent"])
     power *= armor_multiplier(armor)
+    hp_power = power
     if d.get("hp_dodge_mode") is True:
         factor = d.get("hp_dodge_multiplier")
         if factor is None:

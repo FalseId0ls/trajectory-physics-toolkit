@@ -115,6 +115,7 @@ class Worm:
     height: float
     hp: float
     enemy: bool
+    damage_stats: dict | None = None
 
     @classmethod
     def from_snapshot(cls, data: dict, terrain: Terrain) -> Worm:
@@ -125,7 +126,8 @@ class Worm:
                    number(data["y"], "worm.y", -1.2 * terrain.height, terrain.height),
                    number(data["width"], "worm.width", 1, 1024),
                    number(data["height"], "worm.height", 1, 1024),
-                   number(data["hp"], "worm.hp", 0, 1e9), data["enemy"])
+                   number(data["hp"], "worm.hp", 0, 1e9), data["enemy"],
+                   data.get("damage_stats"))
 
     def contains(self, x: int, y: int) -> bool:
         # GenericPhysicModel.hitTestObject converts coordinate differences to int.

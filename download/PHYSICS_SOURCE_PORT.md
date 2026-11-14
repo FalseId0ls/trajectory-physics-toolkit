@@ -109,6 +109,47 @@ of either shot is currently impossible.
 Tests check exact source-opcode expectations. They are
 **source-based unit tests**, not proof of all real game events.
 
+## Additional opcode ports: movement and ammo collisions
+
+Since the initial source-port commit, the following control-flow ports
+have been added:
+
+6. **`GenericPhysicModel.nextState`:** `avm2_generic_motion.py`
+   now implements the source's per-frame movement loop, including
+   AVM2-truncated substep count, unrounded divisor, ordered
+   ground-versus-unit collision queries (objects only every fourth
+   substep), stop/dispose checks, one collision callback per substep,
+   cancellation and application of physics forces **after** movement.
+   The exact `Physics.EPSILON = 1e-6` threshold comes directly from
+   `Physics.pcode`. **The live Scene event callbacks and caches
+   remain injected, not cloned.** This control-flow implementation is
+   integrated into the production Fugas main-missile `bridge.simulate`,
+   replacing its hand-written duplicate stepping loop.
+7. **`AmmoPhysicModel.nextState` hit preparation:** new
+   `avm2_ammo_motion.py` implements the original per-frame ignored
+   unit lifetime and the source's swept collision candidate rectangle
+   (with 17px horizontal and 18px vertical enlargement and AVM2
+   `int` endpoint conversions). It is integrated into the production
+   Fugas main-missile collision callbacks. Ammo-versus-ammo and
+   ammo-versus-other interaction branches still depend on the game's
+   actual object cache and are not implemented.
+8. **`UnitPhysicModel.nextState` outer rolling/crawling scheduler:**
+   new `avm2_unit_motion.py` models the original frame-level switch
+   between rolling, walking/crawling, and the inherited
+   `AnimalPhysicModel.nextState`. It includes rolling*0.9 with
+   AVM2 truncation, 250px roll-distance cutoff, signed walk-energy
+   accumulation and source-ordered bounds checking. **Geometric
+   nextRollPos, nextCrawlPos, HitTest and terrain interactions are
+   injected callbacks** that remain to be ported. This module is
+   independently regression-tested but is *not yet used* in the
+   live worm fall solver; adding unvalidated geometry there would
+   produce another false claim of exactness.
+
+All three additions use explicit callback boundaries at the places
+where original mutable AIR state is needed. They are **not** substitutes
+for complete scene, unit, damage and event systems. Synthetic
+opcode-level tests verify control flow only, not real shot parity.
+
 ## Remaining engine classes, with *unverified* coverage
 
 All of the following have functions still requiring individual

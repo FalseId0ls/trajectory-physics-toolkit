@@ -326,8 +326,8 @@ package {
                 return {seed:seed, counter:counter};
             } catch (rngError:Error) {
                 FugasDiagnostics.mark("RNG capture unavailable: " + rngError);
-                return null;
             }
+            return null;
         }
 
         private static function send(state:Object):void {

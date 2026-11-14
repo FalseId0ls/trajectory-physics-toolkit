@@ -249,15 +249,23 @@ def _run_shard_batch(job):
     """
     import shards
     (indexed, terrain, permanent, worms, gravity,
-     main_crater, damage, damage_radius, samples, snapshot_id) = job
+     main_crater, damage, damage_radius, samples, snapshot_id,
+     seed_state) = job
     output = []
     for index, item in indexed:
         _distance, (impact, _angle, _trajectory, target, _charge, _power) = item
-        probability, ally_probability, n, fall = shards.sample_impact(
-            terrain, permanent, impact, target, worms, gravity,
-            main_crater, damage, damage_radius, samples,
-            (snapshot_id, target.id))
-        output.append((index, probability, ally_probability, n, fall))
+        if seed_state is not None:
+            drowned, ally_drowned, path, counter_delta = shards.replay_snapshot_seed(
+                terrain, permanent, impact, target, worms, gravity,
+                main_crater, damage, damage_radius, seed_state)
+            output.append((index, float(drowned), float(ally_drowned), 1,
+                           path, counter_delta))
+        else:
+            probability, ally_probability, n, fall = shards.sample_impact(
+                terrain, permanent, impact, target, worms, gravity,
+                main_crater, damage, damage_radius, samples,
+                (snapshot_id, target.id))
+            output.append((index, probability, ally_probability, n, fall, None))
     return output
 
 
@@ -304,10 +312,16 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
 
     indexed = list(enumerate(ranked))
     batch_groups = [indexed[i::workers] for i in range(workers)]
+    # Every candidate starts from the same observed snapshot RNG state,
+    # but this is only conditional on no additional game RNG consumption
+    # between snapshot SEND and actual projectile/shard spawn.
+    seed_state = snapshot.get("rng_state")
+    if not isinstance(seed_state, dict):
+        seed_state = None
     jobs = [
         (batch, terrain, permanent, worms, gravity,
          max(0, math.floor(radius) - 1), damage, damage_radius,
-         samples, snapshot.get("id"))
+         samples, snapshot.get("id"), seed_state)
         for batch in batch_groups if batch
     ]
     if workers == 1:
@@ -325,17 +339,21 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
 
     outcomes = {}
     for batch in batch_results:
-        for index, probability, ally_probability, n, fall in batch:
-            outcomes[index] = (probability, ally_probability, n, fall)
+        for index, probability, ally_probability, n, fall, counter_delta in batch:
+            outcomes[index] = (probability, ally_probability, n, fall, counter_delta)
 
     best_safe = best_unsafe = best_low = None
     for index, (distance, entry) in enumerate(ranked):
         impact, angle, trajectory, target, charge, launch_power = entry
-        probability, ally_probability, n, fall = outcomes[index]
+        probability, ally_probability, n, fall, counter_delta = outcomes[index]
         if probability <= 0:
             continue
         taps = int(round((angle - current) / (direction * step)))
-        if probability >= shards.REPORT_THRESHOLD and ally_probability <= shards.ALLY_DROWN_LIMIT:
+        if seed_state is not None:
+            # A single real-LCG replay has a binary outcome, not a
+            # statistical probability. Never call it 100% accurate.
+            status = "unsafe" if ally_probability > 0 else "conditional"
+        elif probability >= shards.REPORT_THRESHOLD and ally_probability <= shards.ALLY_DROWN_LIMIT:
             status = "predicted"
         elif ally_probability > shards.ALLY_DROWN_LIMIT:
             status = "unsafe"
@@ -352,25 +370,37 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
             "ally_drown_probability": ally_probability,
             "shard_samples": n, "shard_count": shards.SHARDS_COUNT,
             "shard_impacts_checked": len(ranked),
+            "rng_replay": "snapshot_conditioned" if seed_state is not None else "monte_carlo",
+            "rng_verified_at_fire": False,
+            "rng_shard_counter_delta": counter_delta,
             "message": (
-                "Shard simulation: enemy drown chance %.0f%%, ally drown chance %.0f%% "
-                "over %d outcomes per impact (%d impacts checked). %s" %
-                (probability * 100, ally_probability * 100, n,
-                 len(ranked),
-                 "ALLY RISK: shot may sacrifice a teammate."
-                 if status == "unsafe" else
-                 "Below the 50% reporting threshold." if status == "low_confidence"
-                 else "Modeled shot meets the probability threshold.")
+                ("CAPTURED-SEED MODEL: target drowns%s in this one replay "
+                 "(%d impacts checked; NO RNG fire-time lock). "
+                 "Actual result may differ if the game advances RNG or physics differs." %
+                 ("; an ally also drowns" if ally_probability else "",
+                  len(ranked)))
+                if seed_state is not None else
+                ("Shard Monte Carlo: enemy drown chance %.0f%%, ally drown chance %.0f%% "
+                 "over %d outcomes per impact (%d impacts checked). %s" %
+                 (probability * 100, ally_probability * 100, n,
+                  len(ranked),
+                  "ALLY RISK: shot may sacrifice a teammate."
+                  if status == "unsafe" else
+                  "Below the 50% reporting threshold." if status == "low_confidence"
+                  else "Modeled shot meets the probability threshold."))
             ),
             "limitations": (
-                "Shards use seeded Monte Carlo; no finite set of trials can "
-                "guarantee the real RNG outcome. Some game collision, armor, "
-                "rolling and terrain-unstick behavior is unmodeled."
+                ("RNG state was observed at snapshot send, not at firing. "
+                 "Only ten initial shard RNG draws are modeled; intervening "
+                 "RNG consumption, collisions and buffs can alter the outcome."
+                 if seed_state is not None else
+                 "Shards use Monte Carlo; finite trials cannot prove the real RNG outcome.")
+                + " Armor, rolling and terrain-unstick effects remain approximate."
             ),
         }
         rank = (probability, -abs(taps), -charge, -ally_probability)
         item = (rank, details)
-        if status == "predicted":
+        if status in ("predicted", "conditional"):
             if best_safe is None or rank > best_safe[0]:
                 best_safe = item
         elif status == "unsafe":
@@ -380,7 +410,21 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
             if best_low is None or rank > best_low[0]:
                 best_low = item
     result = best_safe or best_unsafe or best_low
-    return result[1] if result is not None else None
+    if result is not None:
+        return result[1]
+    if seed_state is not None:
+        return {
+            "version": 2, "id": snapshot.get("id"), "status": "incomplete",
+            "target": snapshot.get("target_id"),
+            "rng_replay": "snapshot_conditioned", "rng_verified_at_fire": False,
+            "shard_impacts_checked": len(ranked),
+            "message": (
+                "No candidate drowns the selected enemy in the SNAPSHOT-SEED "
+                "replay across %d modeled impacts. NOT a no-shot proof: "
+                "fire-time RNG and full physics have not been verified." %
+                len(ranked)),
+        }
+    return None
 
 
 def analyze_drown(snapshot: dict) -> dict:

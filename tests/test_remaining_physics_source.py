@@ -473,5 +473,66 @@ class SourceTracePointPredictionTests(unittest.TestCase):
         self.assertIsNone(points[0])
         self.assertEqual((p.x,p.y),(4,3))
 
+class SourceRopeFullHelperTests(unittest.TestCase):
+    def test_rope_constructor_inherits_phys_params_and_unstable_flag(self):
+        from avm2_misc_apis import RopeAPI
+        from avm2_phys_params import PhysParams
+        p=PhysParams(0)
+        r=RopeAPI(100,200,params=p)
+        self.assertIs(r.phys_params,p)
+        self.assertTrue(r.keep_unstable)
+        self.assertEqual((r.x,r.y,r.max_length),(100,200,380))
+        self.assertEqual(r.joints,[])
+
+    def test_work_projected_endpoint_and_forces(self):
+        from avm2_misc_apis import RopeAPI
+        from avm2_forces import Force
+        from avm2_misc_apis import Joint
+        r=RopeAPI(10,0)
+        r.joints=[Joint(0,0,0,0,0)]
+        r.last_joint=0
+        r.length=5
+        r.phys_params.dx=0
+        r.phys_params.dy=0
+        wind=Force("wind",0,2)
+        r.phys_params.add_force(wind)
+        distance=r.work()
+        self.assertEqual(distance,5)
+        self.assertEqual((r.x,r.y),(5,0))
+        self.assertEqual((r.phys_params.px,r.phys_params.py),(5,0))
+        self.assertEqual((r.phys_params.dx,r.phys_params.dy),(-3,0))
+
+    def test_render_creates_original_line_once_and_reuses(self):
+        from avm2_misc_apis import RopeAPI,Joint
+        r=RopeAPI(50,50)
+        r.joints=[Joint(10,10,0,0,0),Joint(25,25,0,0,0)]
+        r.last_joint=1
+        events=[]
+        class Line:
+            def clear(self): events.append("clear")
+            def begin_draw(self): events.append("begin")
+            def move_to(self,x,y): events.append(("move",x,y))
+            def line_to(self,x,y): events.append(("line",x,y))
+            def end_draw(self): events.append("end")
+        def factory(w,c):
+            events.append(("factory",w,c))
+            return Line()
+        r.render_rope(factory,lambda line: events.append("scene"))
+        r.render_rope()
+        self.assertEqual(events[:4],
+                         [("factory",4,16448250),"scene","clear","begin"])
+        self.assertEqual(events.count("scene"),1)
+        self.assertIn(("move",10,10),events)
+        self.assertIn(("line",25,25),events)
+        self.assertEqual(events.count("end"),2)
+
+    def test_render_requires_real_scene_when_no_line_exists(self):
+        from avm2_misc_apis import RopeAPI,Joint
+        r=RopeAPI()
+        r.joints=[Joint(0,0,0,0,0)]
+        with self.assertRaisesRegex(RuntimeError,"BrokenLine"):
+            r.render_rope()
+
+
 if __name__ == "__main__":
     unittest.main()

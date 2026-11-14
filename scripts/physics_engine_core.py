@@ -1,0 +1,69 @@
+"""Source-derived primitives from the supplied Wormix AS3 physics engine.
+
+Unlike speculative shot scoring, these helpers correspond to individual
+instructions in the recovered pcode. The port is NOT yet the complete
+engine; see PHYSICS_SOURCE_PORT.md for method-level coverage.
+
+Sources:
+- ru/pragmatix/wormix/physics/model/GrenadePhysicModel.pcode
+  processCollision(): combines opposite contact-side directions first,
+  then applies bounceCoeff to BOTH velocity components.
+- ru/pragmatix/wormix/physics/Force.pcode
+  setWind(): WIND.ax = wind_power / 1000.
+- ru/pragmatix/wormix/physics/model/GenericPhysicModel.pcode
+  nextState(): int(max(abs(dx),abs(dy))) substeps, then forces.
+"""
+from __future__ import annotations
+
+import math
+
+
+HIT_LEFT = 1
+HIT_TOP = 2
+HIT_RIGHT = 4
+HIT_BOTTOM = 8
+
+
+def as3_int(value: float) -> int:
+    """ECMAScript ToInt32 (AVM2 int conversion) for finite values."""
+    if not math.isfinite(value) or value == 0:
+        return 0
+    unsigned = math.trunc(value) % (1 << 32)
+    return unsigned if unsigned < (1 << 31) else unsigned - (1 << 32)
+
+
+def source_wind_acceleration(wind_power: int) -> float:
+    """Force.setWind() uses windPower / 1000 (not SI wind)."""
+    return float(wind_power) / 1000.0
+
+
+def generic_substep_count(dx: float, dy: float) -> int:
+    """Exact cast in GenericPhysicModel.nextState for finite velocities."""
+    longest = max(abs(dx), abs(dy))
+    return as3_int(longest)
+
+
+def grenade_ground_bounce(dx: float, dy: float, hit_sides: int,
+                          bounce_coeff: float) -> tuple[float, float]:
+    """GrenadePhysicModel.processCollision ground branch.
+
+    The original pcode accumulates a *single* direction for each axis:
+        vy_sign = +(TOP != 0) - (BOTTOM != 0)
+        vx_sign = +(LEFT != 0) - (RIGHT != 0)
+    If both opposite faces are touched, the sign becomes zero and
+    that axis retains its incoming direction. It does NOT process TOP,
+    BOTTOM, LEFT, RIGHT as successive independent reflections.
+    The bounce coefficient is applied to BOTH axes regardless of which
+    faces actually collided.
+    """
+    if hit_sides < 0 or hit_sides > 15:
+        raise ValueError("invalid grenade collision-side mask")
+    if not math.isfinite(bounce_coeff) or bounce_coeff < 0:
+        raise ValueError("invalid bounce coefficient")
+    sx = int(bool(hit_sides & HIT_LEFT)) - int(bool(hit_sides & HIT_RIGHT))
+    sy = int(bool(hit_sides & HIT_TOP)) - int(bool(hit_sides & HIT_BOTTOM))
+    if sx:
+        dx = math.copysign(abs(dx), sx)
+    if sy:
+        dy = math.copysign(abs(dy), sy)
+    return dx * bounce_coeff, dy * bounce_coeff

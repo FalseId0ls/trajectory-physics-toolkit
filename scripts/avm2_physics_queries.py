@@ -156,3 +156,106 @@ def is_game_objects_in_circle(cx: int, cy: int, radius: float,
         if bool(collided) == bool(inside):
             return True
     return False
+
+
+def get_units_in_circle(cx: int, cy: int, radius: float,
+                        units: list | None = None, inside: bool = True,
+                        get_scene_units=None) -> list:
+    """Physics.getUnitsInCircle: mutate supplied units in reverse order.
+
+    An omitted list is copied from the real scene cache. Units are
+    checked with the vertical edge clamp and optional inversion.
+    """
+    if units is None:
+        if get_scene_units is None:
+            raise RuntimeError("AIR Scene.cache.getUnits callback required")
+        units = list(get_scene_units())
+    for i in range(len(units) - 1, -1, -1):
+        if bool(is_gobj_in_radius(units[i], cx, cy, radius, True)) != bool(inside):
+            units.pop(i)
+    return units
+
+
+def get_game_objects_in_cone(cx: int, cy: int, radius: float,
+                             angle: float, half_angle: float,
+                             objects: Iterable) -> list:
+    """Physics.getGameObjectsInCone: preselect radius then strict angle.
+
+    Source compares abs(deltaAngle) against threshold and 2*pi wraps,
+    avoiding a modulo that changes ±pi edge inclusion.
+    """
+    selected = get_game_objects_in_circle(cx, cy, radius, objects)
+    output = []
+    for obj in selected:
+        delta = abs(math.atan2(obj.y - cy, obj.x - cx) - angle)
+        if delta < half_angle or (
+                delta > 2 * math.pi - half_angle
+                and delta < 2 * math.pi + half_angle):
+            output.append(obj)
+    return output
+
+
+def girder_check_game_objects_in_circle(cx: int, cy: int, radius: float,
+                                        objects: list,
+                                        has_ignore_tag) -> bool:
+    """Original Physics.girderCheckGameObjectsInCircle, reverse scan.
+
+    The skip-tag identity is an engine resource; caller must supply the
+    real tag predicate, not infer it from GameObject class.
+    """
+    radius_sq = radius * radius
+    for obj in reversed(objects):
+        if has_ignore_tag(obj):
+            continue
+        is_unit = obj.phys_params.collide_type == 1
+        if is_gobj_in_radius_fast(
+                obj, cx, cy, radius, radius_sq, is_unit, True):
+            return True
+    return False
+
+
+def get_ground_diff(x: int, y: int, hit_test_point,
+                    max_search: int = 20) -> int:
+    """Original Physics.getGroundDiff, preserving source fallback y-10."""
+    ground_y = int(y)
+    if hit_test_point(x, y):
+        ground_y = y - 10
+        for offset in range(1, max_search + 1):
+            if not hit_test_point(x, y - offset):
+                ground_y = y - offset
+                break
+    else:
+        for offset in range(1, max_search + 2):
+            if hit_test_point(x, y + offset):
+                ground_y = y + offset - 1
+                break
+    return int(y - ground_y)
+
+
+def get_normal_in_point(x: int, y: int, hit_test_point) -> float:
+    """Physics.getNormalInPoint using two ±3px ground samples."""
+    left = get_ground_diff(x - 3, y, hit_test_point)
+    right = get_ground_diff(x + 3, y, hit_test_point)
+    normal = math.atan2(left - right, 4)
+    if normal < 0:
+        normal += math.pi
+    return (normal + math.pi / 2 if normal < math.pi / 2
+            else normal - math.pi / 2)
+
+
+def get_normal(x: int, y: int, hit_test_point,
+               radius: int = 20, default_angle: float = math.pi / 2) -> float:
+    """Physics.getNormal: 128 evenly spaced offsets, mean hit direction.
+
+    The game samples int(radius*cos(i*pi/64)) etc for i=-64..63.
+    """
+    sx = sy = 0.0
+    count = 0
+    for i in range(-64, 64):
+        dx = as3_int(math.cos(i * math.pi / 64) * radius)
+        dy = as3_int(math.sin(i * math.pi / 64) * radius)
+        if hit_test_point(x + dx, y + dy):
+            sx += dx
+            sy += dy
+            count += 1
+    return math.atan2(sy, sx) if count else default_angle

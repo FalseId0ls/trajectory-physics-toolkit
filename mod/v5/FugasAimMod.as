@@ -519,7 +519,11 @@ package {
             sample.objects = [];
             try {
                 var processor:Object = shown.state.scene.gameObjectProcessor;
-                var source:Object = processor.getAllObjects();
+                // Source: Scene.gameObjectProcessor returns _-O1n,
+                // whose 'cache' property is _-Za. getAllObjects()
+                // belongs to _-Za, not the processor itself.
+                // Both actual AIR traces reported #1069 on the old call.
+                var source:Object = processor.cache.getAllObjects();
                 var recorded:int = 0;
                 for each (var gameObject:Object in source) {
                     if (!gameObject || Boolean(gameObject.disposed)) continue;

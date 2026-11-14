@@ -41,6 +41,8 @@ package {
         // Keys are real AIR physics model instances, not Python guesses.
         private static var watchedPhysics:Dictionary = new Dictionary(true);
         private static var watchedObjectIds:Dictionary = new Dictionary(true);
+        private static var watchedDamageUnits:Dictionary = new Dictionary(true);
+        private static var unitDamageEventName:String = "";
 
         public static function bootstrap():void {
             if (initialized) return;
@@ -116,6 +118,7 @@ package {
                     return;
                 }
                 requested = true;
+                stopWatchingPhysics();
                 capture = null; shown = null;
                 FugasDiagnostics.clearPaths();
                 FugasDiagnostics.mark("analysis requested: target " + id + " / " + state.weapon_display);
@@ -541,9 +544,10 @@ package {
                              mismatchFrames:0, shotTrace:{
                                  startMs:getTimer(), samples:[], triggerMs:-1,
                                  reason:"", sawCrosshair:false, unstableFrames:0,
-                                 sent:false, events:[], ammo_seen:{},
-                                 object_cap_exceeded:false
+                                 sent:false, events:[], damage_events:[],
+                                 ammo_seen:{}, object_cap_exceeded:false
                              }};
+                    startWatchingDamage(shown.shotTrace);
                     FugasDiagnostics.mark(result.status + " " + pending.state.weapon +
                         " shot: target " + result.target);
                     var firstTaps:int = int(Math.round((Number(result.angle) - state.current_angle) /
@@ -678,6 +682,61 @@ package {
             }
         }
 
+        /**
+         * Observe the original §_-U1b§.§_-VZ§ event carrying §_-E11§.
+         * Its power is the already adjusted floating-point damage event
+         * dispatched BEFORE AttributeHitPoint updates its HP.
+         */
+        private static function startWatchingDamage(trace:Object):void {
+            try {
+                var eventsClass:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.events::_-U1b");
+                unitDamageEventName = String(eventsClass["_-VZ"]);
+                var master:Object = singletons["_-t"].gameMaster;
+                for each (var unit:Object in master.getAllUnits()) {
+                    if (!unit || unit.disposed || watchedDamageUnits[unit] === true)
+                        continue;
+                    unit.addEventListener(unitDamageEventName, onUnitDamage);
+                    watchedDamageUnits[unit] = true;
+                }
+            } catch (e:Error) {
+                trace.damage_event_capture_error = String(e);
+            }
+        }
+
+        private static function onUnitDamage(event:*, payload:* = null):void {
+            if (!shown || !shown.shotTrace) return;
+            var trace:Object = shown.shotTrace;
+            try {
+                var data:Object = payload;
+                if (data == null && event != null) data = event.data;
+                if (data == null) return;
+                var target:Object = data.victim;
+                if (target == null && event != null)
+                    target = event.currentTarget;
+                var source:Object = data.source;
+                var attacker:String = "";
+                try {
+                    if (source != null && source.owner != null)
+                        attacker = String(source.owner.getId());
+                } catch (ignoredAttacker:Error) { }
+                trace.damage_events.push({
+                    elapsed_ms:getTimer() - int(trace.startMs),
+                    victim_id:target != null ? String(target.getId()) : "",
+                    attacker_id:attacker,
+                    source_kind:source != null ? getQualifiedClassName(source) : "",
+                    event_power:Number(data.power),
+                    hp_at_event:target != null ? Number(target.hp) : null
+                });
+                if (trace.damage_events.length > 256) {
+                    trace.damage_events.shift();
+                    trace.damage_events_truncated = true;
+                }
+            } catch (e:Error) {
+                trace.damage_event_capture_error = String(e);
+            }
+        }
+
         private static function stopWatchingPhysics():void {
             for (var model:Object in watchedPhysics) {
                 try {
@@ -688,6 +747,12 @@ package {
             }
             watchedPhysics = new Dictionary(true);
             watchedObjectIds = new Dictionary(true);
+            for (var unit:Object in watchedDamageUnits) {
+                try {
+                    unit.removeEventListener(unitDamageEventName, onUnitDamage);
+                } catch (ignoredDamage:Error) { }
+            }
+            watchedDamageUnits = new Dictionary(true);
         }
 
         /**
@@ -832,6 +897,9 @@ package {
                     fire_time_rng_verified:false,
                     samples:trace.samples,
                     physics_events:trace.events,
+                    damage_events:trace.damage_events,
+                    damage_event_capture_error:trace.damage_event_capture_error,
+                    damage_events_truncated:trace.damage_events_truncated,
                     ammo_seen:trace.ammo_seen,
                     object_cap_exceeded:trace.object_cap_exceeded,
                     event_capture_error:trace.event_capture_error,

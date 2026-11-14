@@ -333,6 +333,67 @@ game. Previously observed false-positive Fugas drowning remains
 unresolved until complete live trajectory, collision, and event
 comparisons succeed.
 
+## Pass V: 32 additional original physics functions translated
+
+Reopened the **exact** user-uploaded `scripts(2).zip` and
+`physics_port_coverage_pass4.json`, matching the original class,
+trait kind and method name for every addition. This pass completes
+**32** original source member translations: **25 previously unported**
+and **seven previously partial**. The port has source-derived Python
+regression tests; **none is exhaustively validated against the live
+AIR engine**.
+
+| Pcode class | Members newly translated |
+| --- | ---: |
+| `HitTest` | 4 (`gameObject`, `gobjUpDown`, `gobjLeftRight`, `circle`) |
+| `Physics` | 7 (unit radius, cone, girder radius, ground displacement, 2 normals, nearestFreePoint) |
+| `GenericPhysicModel` | 4 (constructor, checkBounds, hitTestGround, processCollision) |
+| `AmmoPhysicModel` | 4 (getHitObjects, setCollisionPretenders, nextState, processCollision) |
+| `NotStuckingPhysicModel` | 3 (constructor, processCollision, collideWithGround) |
+| `AnimalPhysicModel` | 4 (constructor, hitTestGround, nextState, tryCrawlDown) |
+| `UnitPhysicModel` | 2 (constructor, stopUnit) |
+| `CatPhysicModel` | 4 (constructor, stopUnit, hitTestGround, nearestGroundPoint) |
+| **Total** | **32** |
+
+The implementations are in
+`avm2_hit_test_api.py`, `avm2_physics_queries.py`,
+`avm2_generic_collisions.py`, `avm2_ammo_api.py`,
+`avm2_notstucking_engine.py`, `avm2_animal_engine.py`,
+`avm2_unit_engine.py`, and `avm2_cat_engine.py`.
+`tests/test_physics_pass5.py` checks those routines and their
+source-specific event, precision and geometry edge cases.
+
+**One counterintuitive source behavior:** the original
+`Physics.getUnitsInCircle` loop decrements its index and then
+branches only if nonzero. It therefore filters indices
+`length−1` down through `1` but **never evaluates index `0`**.
+The Python reference port preserves that source behavior rather than
+silently substituting an intuitive complete-list filter.
+
+### Named-method counts after Pass V
+
+| Source status | Before | After |
+| --- | ---: | ---: |
+| Source-translated and Python-tested | 117 | **149** |
+| Partially translated | 14 | **7** |
+| Unported | 48 | **23** |
+| Total | 179 | 179 |
+| **Not fully translated** | **62 (34.64%)** | **30 (16.76%)** |
+
+This **16.76% is a simple method-count figure inside 17 physics pcode
+files**, not the percentage of original game physics still missing.
+Complexity, scene/damage effects, hidden ABC closures, the entire
+game scheduler, weapon-specific callbacks and other dependencies
+are excluded. Several translated methods require the original
+`Scene` hit-test, object cache, or event dispatch via explicit
+callbacks, and the new adapters are **not automatically integrated
+into every production weapon**.
+
+The original Fugas false-positive remains unresolved until the
+complete original game-vs-Python state traces agree frame by frame.
+A passing Python test suite and compiled SWF do not validate that
+shot's physics.
+
 ## Remaining engine classes, with *unverified* coverage
 
 All of the following have functions still requiring individual

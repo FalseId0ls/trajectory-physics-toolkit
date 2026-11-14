@@ -58,6 +58,18 @@ class ClientContractTests(unittest.TestCase):
         self.assertIn('previous aim is STALE', MOD)
         self.assertNotIn('shown = null; FugasDiagnostics.clearPaths();', MOD)
 
+    def test_conditional_seed_result_is_distinct_from_random_probability(self):
+        self.assertIn('result.status == "conditional"', MOD)
+        self.assertIn('CAPTURED-SEED MODEL (NOT FIRE-VERIFIED)', MOD)
+        self.assertIn('result.rng_replay == "monte_carlo"', MOD)
+        self.assertIn('RNG CHANGED SINCE CAPTURE!', MOD)
+        self.assertIn('pending = {state:state, id:serial, rng_state:snapshot.rng_state}', MOD)
+        self.assertIn('mismatchFrames >= 15', MOD)
+        # The old SWF literally displayed backslash-n between the result
+        # fields. Newlines must be escaped exactly once in AS3 source.
+        self.assertIn('return prefix + "' + chr(92) + 'n" + String(result.message);', MOD)
+        self.assertNotIn('return prefix + "' + chr(92) * 2 + 'n" + String(result.message);', MOD)
+
     def test_rng_state_is_saved_without_consuming_random_numbers(self):
         self.assertIn("private static function captureRngState()", MOD)
         self.assertIn("singletons.randomSeed", MOD)

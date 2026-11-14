@@ -211,4 +211,18 @@ def analyze_weapon(snapshot: dict) -> dict:
                   "status": "unsupported",
                   "message": "Equipped weapon has no supported analysis model."}
     result["analysis_ms"] = round(1000 * (time.perf_counter() - started))
+    # Audit the game RNG without consuming any real or simulated random
+    # draws. At analysis time we do NOT know which later random calls the
+    # game will make, so this cannot turn approximated physics into a
+    # guaranteed real-world outcome.
+    if snapshot.get("rng_state") is not None:
+        from game_rng import GameRNG
+        rng = GameRNG.from_snapshot(snapshot)
+        result["rng_audit"] = {
+            "seed": rng.seed,
+            "counter": rng.counter,
+            "hypothetical_next_raw_draws": rng.peek(4),
+            "request_to_send_counter_drift": snapshot.get("rng_counter_drift"),
+            "prediction_mode": "UNLOCKED: RNG state captured at snapshot send, not at actual fire event",
+        }
     return result

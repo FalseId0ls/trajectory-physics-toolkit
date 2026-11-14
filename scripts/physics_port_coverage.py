@@ -77,8 +77,7 @@ SOURCE_PORTED = {
     "GameObjectUtils.pcode": keys(
         "constructor:GameObjectUtils "
         "method:updateTracePointsPosition "
-        "method:spliceDisposedObjects method:spliceDisposedUnits "
-        "method:updateTracePointsPosition"),
+        "method:spliceDisposedObjects method:spliceDisposedUnits"),
     "HitTest.pcode": keys(
         "constructor:HitTest method:unit method:point "
         "method:castRayVec method:castRay "

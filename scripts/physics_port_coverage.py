@@ -27,7 +27,7 @@ SOURCE_PORTED = {
     "Force.pcode": keys(
         "constructor:Force method:setWind method:getWindPower "
         "getter:ax setter:ax getter:ay setter:ay "
-        "getter:angle setter:angle getter:module setter:module"),
+        "getter:angle setter:angle getter:module setter:module method:toString"),
     "ComponentForce.pcode": keys(
         "constructor:ComponentForce setter:xPos setter:yPos "
         "setter:xNeg setter:yNeg method:recalc"),
@@ -41,7 +41,7 @@ SOURCE_PORTED = {
         "getter:collidesWithAmmo getter:sinkable setter:sinkable "
         "getter:groundShiftX getter:groundShiftY method:setGroundShift "
         "getter:disposed setter:disposed getter:dx setter:dx "
-        "getter:dy setter:dy getter:px setter:px getter:py setter:py"),
+        "getter:dy setter:dy getter:px setter:px getter:py setter:py method:toString"),
     "Physics.pcode": keys(
         "constructor:Physics "
         "method:nearestObject method:nearestObjectToPoint "
@@ -76,6 +76,7 @@ SOURCE_PORTED = {
     "Joint.pcode": keys("constructor:Joint"),
     "GameObjectUtils.pcode": keys(
         "constructor:GameObjectUtils "
+        "method:updateTracePointsPosition "
         "method:spliceDisposedObjects method:spliceDisposedUnits"),
     "HitTest.pcode": keys(
         "constructor:HitTest method:unit method:point "
@@ -108,8 +109,6 @@ SOURCE_PORTED = {
 
 # Do not count control-flow or reconstructed-callback work as fully ported.
 PARTIAL = {
-    "Force.pcode": keys("method:toString"),
-    "model/PhysParams.pcode": keys("method:toString"),
     "model/GenericPhysicModel.pcode": keys(
         "method:nextState"),
     "model/UnitPhysicModel.pcode": keys("method:nextState"),

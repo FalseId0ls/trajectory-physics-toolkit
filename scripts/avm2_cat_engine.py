@@ -8,32 +8,24 @@ constructor/stopUnit operations are supplied by external callbacks.
 from __future__ import annotations
 import math
 
-from avm2_animal_engine import AnimalEngineAPI
+from avm2_unit_engine import UnitEngineAPI
 from avm2_hit_test_api import HitTestAPI, Point
 from avm2_generic_collisions import SceneState
 from avm2_phys_params import PhysParams
 from physics_engine_core import as3_int
 
 
-class CatEngineAPI(AnimalEngineAPI):
+class CatEngineAPI(UnitEngineAPI):
     def __init__(self, params: PhysParams, hit: HitTestAPI,
-                 scene: SceneState, construct_unit=None,
-                 stop_unit=None):
-        # CatPhysicModel constructor does only super(params). Unit's
-        # superclass constructor and its full world side effects are
-        # supplied as explicit callbacks until the engine is ported.
-        super().__init__(params, hit, scene, crawl_height=10, half_height=18)
-        self._unit_super_constructor = construct_unit
-        if construct_unit is not None:
-            construct_unit(params)
-        self._unit_stop = stop_unit
+                 scene: SceneState, play_hard_land=None):
+        # Cat constructor calls UnitPhysicModel(params), which calls
+        # Animal(params,10,18), then the Cat field initializers run.
+        super().__init__(params, hit, scene, play_hard_land=play_hard_land)
         self.attach = 0  # GROUND
         self.slope_angle = math.pi / 2
 
     def stop_unit(self) -> None:
-        if self._unit_stop is None:
-            raise RuntimeError("original UnitPhysicModel.stopUnit callback required")
-        self._unit_stop()
+        super().stop_unit()
         self.attach = 0
 
     def hit_test_ground(self, previous_x: int, previous_y: int) -> bool:

@@ -1,0 +1,91 @@
+"""AIR GroundBreaker snapshot #1 — fifth recorded false drowning.
+
+Evidence-first diagnostic: compare original scene-frame target positions,
+velocity, rollable/rolling/HP and all eleven crater locations to the real
+Python post-blast solver, without inventing a correction or hiding drift.
+"""
+from pathlib import Path
+import json
+import unittest
+
+from bridge import Terrain, Worm, Impact
+from game_rng import GameRNG
+from shards import run_sample
+
+FIXTURE=Path(__file__).parent/"fixtures"/"groundbreaker_live"
+
+class GroundBreakerShot1Differential(unittest.TestCase):
+    def test_recorded_air_target_7_vs_model(self):
+        snap=json.loads((FIXTURE/"shot1_snapshot.json").read_text())
+        trace=json.loads((FIXTURE/"shot1_trace_compact.json").read_text())
+        self.assertEqual((snap["id"],trace["snapshot_id"]),(1,1))
+        terrain=Terrain.from_snapshot(snap["terrain"])
+        perm=dict(snap["terrain"]);perm["data"]=perm["permanent_data"]
+        permanent=Terrain.from_snapshot(perm)
+        worms=[Worm.from_snapshot(w,terrain) for w in snap["worms"]]
+        shooter=next(w for w in worms if w.id==str(snap["shooter"]["id"]))
+        target=next(w for w in worms if w.id==str(trace["target_id"]))
+        main=trace["terrain_damage_events"][0]
+        impact=Impact(main["x"],main["y"],None,main["source_physics"]["dx"],main["source_physics"]["dy"])
+        report={"include_frames":True}
+        drowned,ally,path=run_sample(terrain,permanent,impact,target,worms,
+            snap["gravity"],snap["explosion_radius"]-1,
+            snap["damage"],snap["damage_radius"],GameRNG.from_snapshot(snap),
+            trace_out=report,shooter=shooter)
+        # First original target HP drop occurs in original scene frame 527.
+        changed=next(f for f in trace["original_target_frames"]
+                     if f["unit"]["hp"]<500)
+        actual_frame0=changed["scene_frame"]
+        by_frame={v["scene_frame"]:v["unit"]
+                  for v in trace["original_target_frames"]
+                  if v["scene_frame"]>=actual_frame0}
+        first=None
+        checkpoints=[]
+        for tick,fr in enumerate(report["frames"]):
+            frame=actual_frame0+tick+1
+            actual=by_frame.get(frame)
+            if actual is None:continue
+            model=next(u for u in fr["worms"] if u["id"]==target.id)
+            actual_tuple=(actual["x"],actual["y"],actual["hp"])
+            model_tuple=(model["x"],model["y"],model["hp"])
+            if first is None and actual_tuple!=model_tuple:
+                first={"tick":tick,"scene_frame":frame,"actual":actual_tuple,
+                    "model":model_tuple,"real_vel":[actual["speed_x"],actual["speed_y"]],
+                    "model_vel":[model["vx"],model["vy"]],
+                    "real_pxpy":[actual["physics"]["px"],actual["physics"]["py"]],
+                    "model_pxpy":[model["px"],model["py"]],
+                    "real_roll":actual["model_state"],
+                    "model_roll":[model["rolling"],model["rollable"]]}
+            if tick<12 or tick in (38,39,40,43,44,45,50,55,56,57,58,59,60,61,62,63,64,65,
+                                 66,67,68,69,70,74,75,80,85,86,87,88,89,90,91,92,93,94,95,
+                                 96,97,98,99,100,101,102,103,104,105,106,107):
+                checkpoints.append({"tick":tick,"frame":frame,
+                     "AIR":actual_tuple,"sim":model_tuple,
+                     "air_v":[actual["speed_x"],actual["speed_y"]],
+                     "sim_v":[model["vx"],model["vy"]],
+                     "AIR_roll":[actual["model_state"]["rolling"],actual["model_state"]["rollable"]],
+                     "sim_roll":[model["rolling"],model["rollable"]],
+                     "AIR_pxpy":[actual["physics"]["px"],actual["physics"]["py"]],
+                     "sim_pxpy":[model["px"],model["py"]]})
+        result=next(u for u in report["final_worms"] if u["id"]==target.id)
+        actual_end=trace["original_target_frames"][-1]["unit"]
+        print("GROUNDBREAKER_SHOT1_AIR_DIFFERENTIAL",json.dumps({
+            "first_mismatch":first,"AIR":{"x":actual_end["x"],"y":actual_end["y"],"hp":actual_end["hp"]},
+            "model":result,"predicted_drowned":drowned,
+            "game_craters":[[x["x"],x["y"]] for x in trace["terrain_damage_events"]],
+            "sim_craters":[[x["frame"],x["x"],x["y"]] for x in report["explosions"]],
+            "model_damage":[[x["frame"],x["source_x"],x["source_y"],x["hp_loss"]]
+                for x in report["damage_events"] if x["worm"]==target.id],
+            "real_damage":[[x["source_trace_uid"],*x["source_position"],x["hp_at_event"]]
+                for x in trace["damage_events"] if str(x["victim_id"])==target.id],
+            "checkpoints":checkpoints,"unsupported":report.get("unsupported_unit_contacts",[]),
+            "earliest_target_frame":actual_frame0},separators=(",",":")),flush=True)
+        self.assertEqual((impact.x,impact.y),(1633,1064))
+        self.assertEqual(len(report["explosions"]),11)
+        self.assertEqual(len(trace["terrain_damage_events"]),11)
+        self.assertEqual(snap["rng_state"],trace["rng_at_snapshot"])
+        self.assertTrue(report["damage_inputs_captured"])
+        self.assertTrue(first is not None)
+
+if __name__=="__main__":
+    unittest.main()

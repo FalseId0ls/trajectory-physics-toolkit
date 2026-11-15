@@ -69,9 +69,7 @@ class ReplayPlan:
         if "permanent_data" not in data:
             raise ValueError("permanent terrain bitmap is required")
         terrain = Terrain.from_snapshot(data)
-        permanent = Terrain.from_snapshot({
-            **data, "data": data["permanent_data"]
-        })
+        permanent = Terrain.from_permanent_snapshot(data)
         if not isinstance(snapshot.get("worms"), list) or not (
                 1 <= len(snapshot["worms"]) <= 256):
             raise ValueError("invalid worm list")

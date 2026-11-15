@@ -186,6 +186,12 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
         # Never lock a known-wrong model score into the regression suite.
         self.assertEqual(trace["predicted_snapshot_seed_damage"], 106)
         self.assertEqual(report["actual_loss"], 174)
+        # Source UnitObject.rollable + UnitPhysicModel.nextState now makes
+        # both late shards hit; the old post-impact model lost 68 HP.
+        # Pin total HP and five observed hits for this fixed RNG seed,
+        # but not a falsely exact final resting position or fifth crater.
+        self.assertEqual(report["model"]["hp_loss"], 174)
+        self.assertEqual(len(report["modeled_target_hits"]), 5)
         unexplained = report["observed_target_zero_dx_moves"]
         self.assertTrue(any(
             x["before"]["x"] == 1835 and x["before"]["y"] == 590

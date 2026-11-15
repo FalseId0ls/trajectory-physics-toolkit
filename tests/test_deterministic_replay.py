@@ -12,7 +12,9 @@ import json
 import math
 import unittest
 
-from deterministic_replay import ReplayPlan, search_snapshot
+from deterministic_replay import ReplayPlan, search_snapshot, assess_raster_sensitivity
+from unittest.mock import patch
+from types import SimpleNamespace
 from game_rng import GameRNG
 from weapon_analysis import analyze_weapon
 from test_drown import drowning_snapshot
@@ -39,6 +41,90 @@ class DeterministicReplayTests(unittest.TestCase):
         self.assertFalse(first["fire_time_rng_verified"])
         self.assertFalse(first["game_physics_verified"])
         self.assertTrue(first["seeded_model_deterministic"])
+
+    def test_rgb_raster_model_disagreement_rejects_false_drown(self):
+        class FakePlan:
+            crater = 69
+            def replay(self, angle, charge, power, *,
+                       raster_policy, crater_radius_override):
+                if (raster_policy == "full_pixel_erase"
+                        and crater_radius_override == 69):
+                    outcome = "modeled_survived"
+                else:
+                    outcome = "modeled_drowned"
+                return {"model_outcome": outcome,
+                        "seeded_enemy_drowned": outcome == "modeled_drowned",
+                        "seeded_ally_drowned": False,
+                        "impact": [1615, 963]}
+        nominal = {"angle": 1.832595714594046, "charge": 1,
+                   "power": 16, "model_outcome": "modeled_drowned",
+                   "seeded_enemy_drowned": True,
+                   "seeded_ally_drowned": False,
+                   "impact": [1615, 963]}
+        report = assess_raster_sensitivity(FakePlan(), nominal)
+        self.assertFalse(report["model_agreement"])
+        self.assertEqual(report["interpretations_tested"], 4)
+        self.assertFalse(report["original_air_raster_verified"])
+        self.assertIn("modeled_survived",
+                      [c["model_outcome"] for c in report["cases"]])
+
+    def test_rgb_search_does_not_recommend_raster_sensitive_false_positive(self):
+        class FakePlan:
+            terrain = SimpleNamespace(rgb24=b"real rgb")
+            crater = 69
+            unit_motion_state_captured = True
+            def candidate_inputs(self):
+                yield (1.832595714594046, 1, 16)
+            def replay(self, angle, charge, power, *,
+                       raster_policy="half_pixel_y",
+                       crater_radius_override=None):
+                survives = (raster_policy == "full_pixel_erase"
+                            and crater_radius_override == 69)
+                return {"angle": angle, "charge": charge, "power": power,
+                        "model_outcome": ("modeled_survived" if survives
+                                          else "modeled_drowned"),
+                        "seeded_enemy_drowned": not survives,
+                        "seeded_ally_drowned": False,
+                        "impact": [1615, 963]}
+        with patch("deterministic_replay.ReplayPlan.from_snapshot",
+                   return_value=FakePlan()):
+            outcome = search_snapshot({"id": 7})
+        self.assertEqual(outcome["status"], "incomplete")
+        self.assertNotIn("angle", outcome)
+        self.assertEqual(outcome["raster_candidates_checked"], 1)
+        self.assertEqual(outcome["raster_sensitive_candidates_rejected"], 1)
+        self.assertEqual(outcome["raster_consensus_safe_shots"], 0)
+        self.assertFalse(outcome["physics_verified"])
+
+    def test_rgb_search_reports_four_variant_consensus_as_unverified(self):
+        class FakePlan:
+            terrain = SimpleNamespace(rgb24=b"real rgb")
+            crater = 69
+            unit_motion_state_captured = True
+            def candidate_inputs(self):
+                yield (2.792526803190927, 1, 16)
+            def replay(self, angle, charge, power, *,
+                       raster_policy="half_pixel_y",
+                       crater_radius_override=None):
+                return {"angle": angle, "charge": charge, "power": power,
+                        "model_outcome": "modeled_drowned",
+                        "seeded_enemy_drowned": True,
+                        "seeded_ally_drowned": False,
+                        "impact": [1554, 809]}
+        with patch("deterministic_replay.ReplayPlan.from_snapshot",
+                   return_value=FakePlan()):
+            outcome = search_snapshot({"id": 7})
+        self.assertEqual(outcome["status"], "conditional")
+        self.assertEqual(outcome["raster_consensus_safe_shots"], 1)
+        self.assertTrue(outcome["raster_sensitivity"]["model_agreement"])
+        self.assertFalse(outcome["flash_best_erase_verified"])
+
+    def test_invalid_raster_variant_and_crater_override_are_rejected(self):
+        p = ReplayPlan.from_snapshot(seeded_snapshot())
+        with self.assertRaisesRegex(ValueError, "raster policy"):
+            p.replay(0, 1, 16, raster_policy="invented")
+        with self.assertRaisesRegex(ValueError, "crater radius override"):
+            p.replay(0, 1, 16, crater_radius_override=-1)
 
     def test_only_two_physical_groundbreaker_charge_profiles(self):
         payload = seeded_snapshot()

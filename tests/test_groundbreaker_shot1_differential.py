@@ -40,6 +40,7 @@ class GroundBreakerShot1Differential(unittest.TestCase):
                   for v in trace["original_target_frames"]
                   if v["scene_frame"]>=actual_frame0}
         first=None
+        pre_last_matches=0
         checkpoints=[]
         for tick,fr in enumerate(report["frames"]):
             frame=actual_frame0+tick+1
@@ -48,6 +49,8 @@ class GroundBreakerShot1Differential(unittest.TestCase):
             model=next(u for u in fr["worms"] if u["id"]==target.id)
             actual_tuple=(actual["x"],actual["y"],actual["hp"])
             model_tuple=(model["x"],model["y"],model["hp"])
+            if tick<92 and actual_tuple==model_tuple:
+                pre_last_matches+=1
             if first is None and actual_tuple!=model_tuple:
                 first={"tick":tick,"scene_frame":frame,"actual":actual_tuple,
                     "model":model_tuple,"real_vel":[actual["speed_x"],actual["speed_y"]],
@@ -105,13 +108,21 @@ class GroundBreakerShot1Differential(unittest.TestCase):
             "real_damage":[[x["source_trace_uid"],*x["source_position"],x["hp_at_event"]]
                 for x in trace["damage_events"] if str(x["victim_id"])==target.id],
             "checkpoints":checkpoints,"unsupported":report.get("unsupported_unit_contacts",[]),
-            "earliest_target_frame":actual_frame0},separators=(",",":")),flush=True)
+            "earliest_target_frame":actual_frame0,
+            "pre_last_matching_air_frames":pre_last_matches},
+            separators=(",",":")),flush=True)
         self.assertEqual((impact.x,impact.y),(1633,1064))
         self.assertEqual(len(report["explosions"]),11)
         self.assertEqual(len(trace["terrain_damage_events"]),11)
         self.assertEqual(snap["rng_state"],trace["rng_at_snapshot"])
         self.assertTrue(report["damage_inputs_captured"])
-        self.assertTrue(first is not None)
+        # PhysParams preservation from the earlier fix reproduces all
+        # available AIR target states until the final, incorrectly
+        # positioned BouncingShard. Protect those 92 verified frames
+        # without freezing the known-bad false-drowning outcome.
+        self.assertEqual(pre_last_matches,92)
+        if first is not None:
+            self.assertGreaterEqual(first["tick"],92)
 
 if __name__=="__main__":
     unittest.main()

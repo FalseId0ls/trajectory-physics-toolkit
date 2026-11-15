@@ -989,7 +989,15 @@ package {
          * Read-only Scene.hitTestPoint / hitTestPermanent; no mutations.
          */
         private static function sampleShardGroundPixels(trace:Object, sample:Object):void {
-            if (!shown || shown.state.weapon != "Mortar" || !sample.objects) return;
+            // Same Scene.hitTestPoint/HitTestPermanent calls can capture
+            // exact AIR ground pixels for BOTH 5-shard Mortar and the 10
+            // BouncingShard GroundBreaker explosion. The source model's
+            // earliest GroundBreaker mismatch is a one-pixel bounce
+            // at physics tick 3, which the existing fixed terrain probes
+            // do not sample. Capture read-only local bitmaps to locate it.
+            if (!shown || !sample.objects ||
+                (shown.state.weapon != "Mortar" &&
+                 shown.state.weapon != "GroundBreaker")) return;
             if (trace.samples.length > 0) {
                 var previous:Object = trace.samples[trace.samples.length - 1];
                 if (sample.scene_frame != null &&
@@ -998,13 +1006,20 @@ package {
             var probes:Array = [];
             try {
                 for each (var obj:Object in sample.objects) {
-                    if (String(obj.kind).indexOf("::Shard") < 0) continue;
+                    var kind:String = String(obj.kind);
+                    if (kind.indexOf("::Shard") < 0 &&
+                        kind.indexOf("::BouncingShard") < 0) continue;
                     var px:int = int(Number(obj.x) + Number(obj.vx) * 0.6);
                     var py:int = int(Number(obj.y) + Number(obj.vy) * 0.6);
+                    // BouncingShard's first hit differs by one AIR pixel;
+                    // 13x13 contains projected substep contact and edges.
+                    // Keep Mortar's previous 9x9 output contract.
+                    var halfSize:int =
+                        shown.state.weapon == "GroundBreaker" ? 6 : 4;
                     var groundBits:String = "";
                     var permanentBits:String = "";
-                    for (var yy:int = -4; yy <= 4; yy++) {
-                        for (var xx:int = -4; xx <= 4; xx++) {
+                    for (var yy:int = -halfSize; yy <= halfSize; yy++) {
+                        for (var xx:int = -halfSize; xx <= halfSize; xx++) {
                             var sx:int = px + xx, sy:int = py + yy;
                             groundBits += shown.state.scene.hitTestPoint(sx, sy) ? "1" : "0";
                             permanentBits += shown.state.scene.hitTestPermanent(sx, sy) ? "1" : "0";
@@ -1012,7 +1027,8 @@ package {
                     }
                     probes.push({
                         trace_uid:obj.trace_uid, cx:px, cy:py,
-                        spacing:1, width:9, height:9,
+                        spacing:1, width:(halfSize * 2 + 1),
+                        height:(halfSize * 2 + 1),
                         ground_bits:groundBits, permanent_bits:permanentBits
                     });
                 }

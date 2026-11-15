@@ -135,25 +135,32 @@ def worm_collide(solid, old_x: int, old_y: int, x: int, y: int,
     """UnitPhysicModel.processCollision for a ground hit (param1 == null).
 
     Returns (x, y, dx, dy, stopped): ``stopped`` means the worm landed and
-    stands (stopUnit). For a knockback fall (|dx| = 0.2) the landing branch's
-    inner condition ``|dx/dy| < 0.1 || speed < 4`` always holds, and the roll
-    branch (rollable && speed > 1) also ends the fall - rolling is not
-    modeled - so both are treated as a landing. The unstick self-carve is
-    not modeled either (it needs the previous pixel inside terrain).
+    stands (stopUnit). A fast oblique ground hit must NOT settle: original
+    UnitPhysicModel only enters the landing scan when
+    ``abs(dx / dy) < 0.1 || speed < 4`` (strict inequalities).
+    The rollable-fast-contact branch and self-carving from customDamage
+    remain unmodeled; callers must not interpret this helper as complete
+    game physics.
     """
     if abs(dx) < 0.001:
         dx = 0.0
     if abs(dy) < 0.001:
         dy = 0.0
     if dy > 0 and diamond_solid(solid, x, y + 1):
-        pop = 0
-        for i in range(1, 11):
-            if not diamond_solid(solid, x, y - i):
-                pop = i
-                break
-        if pop and pop < 10:
-            # Landing: stand at the first free diamond row (<= 9 px up).
-            return (x, y - pop, 0.0, 0.0, True)
+        # UnitPhysicModel.processCollision, ofsets 0x64..0xd5:
+        # contact with support does NOT by itself justify stopUnit().
+        # The source requires a near-vertical trajectory OR total speed
+        # strictly below 4. Fast oblique impacts continue to the -0.3
+        # horizontal bounce tail (unless rollable, modeled separately).
+        if abs(dx / dy) < 0.1 or math.hypot(dx, dy) < 4.0:
+            pop = 0
+            for i in range(1, 11):
+                if not diamond_solid(solid, x, y - i):
+                    pop = i
+                    break
+            if pop and pop < 10:
+                # Landing: stand at the first free diamond row (<= 9 px up).
+                return (x, y - pop, 0.0, 0.0, True)
     else:
         dy *= -0.5
     # Bounce tail: restore x, settle one row lower if the feet are free,

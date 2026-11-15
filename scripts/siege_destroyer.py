@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from concurrent.futures import ProcessPoolExecutor
 import math
 import os
+import logging
 
 from avm2_ammo_motion import AmmoUnitTracker
 from avm2_generic_motion import MotionBody, MotionHooks, next_state
@@ -448,6 +449,19 @@ def _evaluate(args: tuple[dict, float, int]) -> dict:
         "scenarios": len(runs)
     }
 
+def _evaluate_angle_batch(args: tuple[dict, list[tuple[float, int]]]) -> list[dict]:
+    """Picklable process entry point: one terrain snapshot, multiple angles.
+
+    Preserve the existing eight source-seeded simulations per angle. Never
+    share RNG, mutable terrain or game actors across candidate angles.
+    Output order stays the input order, so parallel/serial tie-breaking is
+    identical even if workers finish out of order. Batching reduces
+    macOS-spawn interprocess transfers of large RGB terrain snapshots.
+    """
+    snapshot, angles = args
+    return [_evaluate((snapshot, angle, taps)) for angle, taps in angles]
+
+
 def maximize_mortar_damage(snapshot: dict) -> dict:
     """Exhaustive LEGAL tap angles, seeded deterministic multi-hit scoring.
 
@@ -485,18 +499,37 @@ def maximize_mortar_damage(snapshot: dict) -> dict:
                 "message": "Siege Destroyer total-damage model unavailable: "+str(exc)}
     jobs = [(snapshot, angle, int(round((angle-current)/(direction*step))))
             for angle in candidates]
-    # In standalone executions the legacy bridge worker variable is a
-    # useful fallback. An explicitly configured deterministic worker count
-    # always takes precedence. Previously the default of "1" silently
-    # disabled parallelism even when bridge.py --workers specified more.
+    # Standalone invocations can use the bridge's existing worker setting;
+    # an explicit deterministic override takes precedence. Apple Silicon
+    # M2 Pro variants support up to 12 CPU cores, and bridge --workers
+    # allows 1..16 processes. Do not silently clamp this search to eight.
     worker_setting = os.environ.get(
         "WORMIX_DETERMINISTIC_WORKERS",
         os.environ.get("WORMIX_WORKERS", "1"))
-    workers = max(1, min(8, int(worker_setting)))
+    workers = max(1, min(16, int(worker_setting), len(jobs)))
     if workers > 1 and len(jobs) > 3:
+        # Use ~3 independently scheduled batches per worker, each with a
+        # few ADJACENT aiming angles. This reduces large terrain-snapshot
+        # IPC compared with one process task per angle, while allowing
+        # faster workers to acquire additional batches when one angle
+        # requires more shard/ground simulation than another.
+        batch_size = max(1, (len(jobs) + workers * 3 - 1) // (workers * 3))
+        angle_batches = [
+            (snapshot, [(angle, taps)
+                        for _, angle, taps in jobs[i:i + batch_size]])
+            for i in range(0, len(jobs), batch_size)
+        ]
+        logging.getLogger(__name__).info(
+            "Siege Destroyer: %d angles x %d RNG scenarios, %d processes, "
+            "%d independent angle batches (%d max angles/batch)",
+            len(jobs), ENSEMBLE_SIZE, workers, len(angle_batches), batch_size)
         with ProcessPoolExecutor(max_workers=workers) as pool:
-            results = list(pool.map(_evaluate, jobs))
+            results = [result for batch in pool.map(
+                _evaluate_angle_batch, angle_batches) for result in batch]
     else:
+        logging.getLogger(__name__).info(
+            "Siege Destroyer: %d angles x %d RNG scenarios, serial",
+            len(jobs), ENSEMBLE_SIZE)
         results = [_evaluate(job) for job in jobs]
     complete = [r for r in results if r["complete"]]
     if not complete:

@@ -141,6 +141,25 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                          "y":d.get("y_delta_model_minus_game")}
                         for d in report["all_unit_differences"]],
                     "shard_spawns": report["shard_launches"],
+                    "target_movement": [
+                        {"tick":v["tick"],"before":[v["before"]["x"],
+                         v["before"]["y"],round(v["before"]["dx"],3),
+                         round(v["before"]["dy"],3),v["before"]["state"]],
+                         "after":[v["after"]["x"],v["after"]["y"],
+                         round(v["after"]["dx"],3),
+                         round(v["after"]["dy"],3),
+                         v["after"]["state"]]}
+                        for v in report["target_movement_ticks"][:45]],
+                    "late_projectile_positions": [
+                        {"kind":v["kind"],"x":v["x"],"y":v["y"],
+                         "dx":round(v["dx"],3),
+                         "dy":round(v["dy"],3),
+                         "impact":v["impact"]}
+                        for v in report["projectile_ticks"]
+                        if v["kind"] == "shard"
+                        and 1750 <= v["x"] <= 1860
+                    ][:65],
+
                 }, separators=(",",":")))
                 self.assertEqual(len(trace.get("terrain_damage_events", [])),6)
                 self.assertEqual(len(trace["damage_events"]),5)

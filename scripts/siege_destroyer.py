@@ -485,7 +485,14 @@ def maximize_mortar_damage(snapshot: dict) -> dict:
                 "message": "Siege Destroyer total-damage model unavailable: "+str(exc)}
     jobs = [(snapshot, angle, int(round((angle-current)/(direction*step))))
             for angle in candidates]
-    workers = max(1, min(8, int(os.environ.get("WORMIX_DETERMINISTIC_WORKERS", "1"))))
+    # In standalone executions the legacy bridge worker variable is a
+    # useful fallback. An explicitly configured deterministic worker count
+    # always takes precedence. Previously the default of "1" silently
+    # disabled parallelism even when bridge.py --workers specified more.
+    worker_setting = os.environ.get(
+        "WORMIX_DETERMINISTIC_WORKERS",
+        os.environ.get("WORMIX_WORKERS", "1"))
+    workers = max(1, min(8, int(worker_setting)))
     if workers > 1 and len(jobs) > 3:
         with ProcessPoolExecutor(max_workers=workers) as pool:
             results = list(pool.map(_evaluate, jobs))

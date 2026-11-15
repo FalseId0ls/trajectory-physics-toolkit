@@ -9,6 +9,7 @@ from siege_destroyer import (
     _barrel, _check_profile, _clever_shards, _evaluate,
     _seed_variants, _shot, maximize_mortar_damage,
     ENSEMBLE_SIZE, SHELL_POWER, SHARDS_PER_SHELL, SIEGE_DESTROYER_CONFIG,
+    SIEGE_DESTROYER_RADIUS_CONFIG,
 )
 from bridge import Impact
 from test_multi_weapon import MultiWeaponTests
@@ -67,6 +68,14 @@ class SiegeDestroyerPortTests(TestCase):
                           p["shard_explosion_radius"]), (25, 40, 20))
         self.assertTrue(p["clever_shards"])
         self.assertEqual(p["extra_missiles"], 0)
+        large = SIEGE_DESTROYER_RADIUS_CONFIG
+        self.assertEqual(large["source_weapon_id"], 305)
+        self.assertEqual((large["main_damage"], large["main_damage_radius"],
+                          large["main_explosion_radius"]), (50, 90, 65))
+        self.assertEqual((large["shard_damage"], large["shard_damage_radius"],
+                          large["shard_explosion_radius"]), (35, 50, 30))
+        self.assertTrue(large["clever_shards"])
+        self.assertEqual(large["extra_missiles"], 0)
 
     def test_exact_offgrid_barrel_geometry(self):
         d = upgrade()
@@ -139,11 +148,35 @@ class SiegeDestroyerPortTests(TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported Mortar upgrade"):
             _check_profile(d)
 
-    def test_static_primary_params_reject_wrong_game_configuration(self):
+    def test_siege_destroyer_radius_upgrade_305_from_real_snapshot(self):
         d = snapshot()
-        d["damage"] = 50
-        with self.assertRaisesRegex(ValueError, "differs from static ID 304"):
+        d.update(damage=50, damage_radius=90, explosion_radius=65)
+        # The old 304-only implementation wrongly called this an error.
+        self.assertEqual(_check_profile(d), SIEGE_DESTROYER_RADIUS_CONFIG)
+        self.assertEqual(_check_profile(d)["shard_damage"], 35)
+        self.assertEqual(_check_profile(d)["shard_damage_radius"], 50)
+        self.assertEqual(_check_profile(d)["shard_explosion_radius"], 30)
+        self.assertEqual(_check_profile(d)["extra_missiles"], 0)
+        # The optional failed legacy SWF reflection cannot override
+        # source-derived ID 305 secondary damage.
+        d["mortar_upgrade"] = {"valid": False,
+                               "shard_damage": 9999, "extra_missiles": 12}
+        self.assertEqual(_check_profile(d), SIEGE_DESTROYER_RADIUS_CONFIG)
+        self.assertEqual(d["damage"], 50)  # never change live input
+
+    def test_inconsistent_primary_params_fail_closed(self):
+        d = snapshot()
+        d["damage"] = 50  # 305's damage but 304's radii: unrecognized.
+        with self.assertRaisesRegex(ValueError, "matches neither"):
             _check_profile(d)
+
+    def test_swf_uses_same_420_radius_for_mortar_and_groundbreaker(self):
+        from pathlib import Path
+        client = (Path(__file__).parents[1] / "mod/v5/FugasAimMod.as").read_text()
+        self.assertIn("private static const TERRAIN_RADIUS:int = 420;", client)
+        self.assertIn("radius:TERRAIN_RADIUS", client)
+        self.assertNotIn("radius = int(Math.ceil", client)
+        self.assertNotIn("right = state.width - 1; bottom = state.height - 1;", client)
 
     def test_selected_enemy_uses_source_level_and_armor(self):
         d = snapshot()

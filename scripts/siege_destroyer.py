@@ -9,10 +9,12 @@ Original AIR source:
   getNumInRange (whose span is hi-lo+1), spawn offset 10, power 15/5,
   and explodes on FIRST ground/unit contact.
 
-Weapon ID 304 (Mortar upgrade 1, clever shards) has STATIC numbers
-from config.weapon.WeaponsConfig.pcode and
-config.craft.weapon.WeaponUpgradeConfig.pcode. Its properties and secondary
-ammo values do NOT require reading protected traits at runtime.
+Mortar upgrades ID 304 (clever shards) and ID 305 (large-radius
+clever shards) have DIFFERENT main and secondary ammo parameters.
+All values are extracted from the original config/weapon/WeaponsConfig
+and config/craft/weapon/WeaponUpgradeConfig pcode. The SWF captures
+only the public primary ammo triple to disambiguate the equipped upgrade;
+the secondary ammo parameters remain source-defined static constants.
 
 All scenarios are reproducible. The fixed-seed ensemble is a numerical
 EXPECTATION ESTIMATE, not an exact mathematical expectation or a promise
@@ -70,6 +72,26 @@ SIEGE_DESTROYER_CONFIG = {
     "extra_missiles": 0,
 }
 
+# ORIGINAL config/craft/weapon/WeaponUpgradeConfig.pcode ID 305:
+# "MORTAR.NAME.U2A" / "MortarRadius" / "AmMortarRadius"
+# params: damage=50, damageRadius=90, explosionRadius=65;
+# secondaryParams: damage=35, damageRadius=50, explosionRadius=30.
+# It is the next upgrade after ID 304, retaining cleverShards=true.
+# User's real live snapshot: 50 / 90 / 65, verifying this precise profile.
+SIEGE_DESTROYER_RADIUS_CONFIG = {
+    "source_weapon_id": 305,
+    "main_damage": 50.0,
+    "main_damage_radius": 90.0,
+    "main_explosion_radius": 65.0,
+    "shard_damage": 35.0,
+    "shard_damage_radius": 50.0,
+    "shard_explosion_radius": 30.0,
+    "clever_shards": True,
+    "extra_missiles": 0,
+}
+SIEGE_DESTROYER_PROFILES = (SIEGE_DESTROYER_CONFIG,
+                            SIEGE_DESTROYER_RADIUS_CONFIG)
+
 @dataclass
 class _Actor:
     state: WormState
@@ -112,41 +134,40 @@ def _barrel(angle: float, profile: dict, direction: int) -> tuple[float, float]:
             cy + bx * math.sin(angle) + direction * by * math.cos(angle))
 
 def _check_profile(snapshot: dict) -> dict:
-    """Version-specific original-game data for Mortar upgrade ID 304.
+    """Select source-extracted Mortar 304/305 configuration safely.
 
-    The SWF only needs to identify the EQUIPPED variant. Older clients
-    already identify cleverShards via weapon_display="Siege Destroyer".
-    Ignore legacy mortar_upgrade JSON, including any failed protected
-    property access. Do not accept caller-supplied shard numbers.
+    The game keeps cleverShards=true through later upgrades. This means
+    its label alone identifies the clever-shard FAMILY, not the precise
+    upgraded ammo. Both ID 304 and ID 305 are valid source-backed variants.
+    Only the main ammo's 3 public values are needed to select between
+    them; protected secondary ammo and legacy mortar_upgrade JSON are
+    never consulted or trusted.
     """
     if snapshot.get("weapon") != "Mortar":
         raise ValueError("Siege Destroyer requires Mortar class")
     variant = snapshot.get("mortar_variant")
     display = snapshot.get("weapon_display")
     if variant is None and display == "Siege Destroyer":
-        variant = "siege_destroyer"  # older SWF compatibility
+        variant = "siege_destroyer"  # previous SWF compatibility
     if variant != "siege_destroyer":
-        raise ValueError("unsupported Mortar upgrade; requires clever-shard ID 304")
+        raise ValueError("unsupported Mortar upgrade; requires clever-shard variant")
     if display not in (None, "", "Siege Destroyer"):
         raise ValueError("Mortar variant conflicts with equipped weapon display")
-    profile = dict(SIEGE_DESTROYER_CONFIG)
-    # Existing SWFs already send primary ammo numbers. They are NOT used
-    # as the weapon configuration; reject a different game revision or
-    # extra nonconfig damage modifier instead of silently scoring the
-    # wrong equipped weapon.
-    for captured, key in (
-        ("damage", "main_damage"),
-        ("damage_radius", "main_damage_radius"),
-        ("explosion_radius", "main_explosion_radius"),
-    ):
-        if captured in snapshot:
-            value = number(snapshot[captured], captured, 0, 100000)
-            if abs(value - profile[key]) > 0.00001:
-                raise ValueError(
-                    "equipped Mortar %s=%s differs from static ID 304 %s; "
-                    "check game version or active modifiers" %
-                    (captured, value, profile[key]))
-    return profile
+    fields = ("damage", "damage_radius", "explosion_radius")
+    captured = tuple(number(snapshot[field], field, 0, 100000)
+                     for field in fields)
+    for profile in SIEGE_DESTROYER_PROFILES:
+        expected = (profile["main_damage"],
+                    profile["main_damage_radius"],
+                    profile["main_explosion_radius"])
+        if all(abs(actual - value) <= 0.00001
+               for actual, value in zip(captured, expected)):
+            return dict(profile)
+    raise ValueError(
+        "equipped Mortar primary (damage %.6g, damage radius %.6g, "
+        "explosion radius %.6g) matches neither source upgrade ID 304 "
+        "(45, 80, 50) nor ID 305 (50, 90, 65); cannot infer static "
+        "secondary damage parameters" % captured)
 
 def _stats_complete(worms: list[Worm]) -> bool:
     for worm in worms:

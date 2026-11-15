@@ -92,6 +92,103 @@ class MortarTraceTests(unittest.TestCase):
         self.assertTrue(all(not c["engine_verified"]
                             for c in result["subsystems"].values()))
 
+    def test_pr18_damage_delta_observed_directly_from_trace(self):
+        from mortar_oracle import observed_damage_from_trace
+        data = trace()
+        data["initial_worms"] = [{"id": "enemy", "hp": 100}]
+        result = observed_damage_from_trace(data)
+        self.assertEqual(result["observed_target_hp_loss"], 80)
+        self.assertEqual(result["predicted_expected_damage"], 80)
+        self.assertEqual(result["predicted_snapshot_seed_damage"], 85)
+        self.assertEqual(result["damage_delta_from_mean"], 0)
+        self.assertEqual(result["damage_delta_from_snapshot_seed"], -5)
+        self.assertFalse(result["damage_outside_modeled_range"])
+        self.assertEqual(result["damage_observation_status"],
+                         "observed_snapshot_to_last_frame")
+
+    def test_pr18_trace_missing_final_hp_refuses_invented_delta(self):
+        from mortar_oracle import observed_damage_from_trace
+        data = trace()
+        data["initial_worms"] = [{"id": "enemy", "hp": 100}]
+        data["samples"][-1]["units"] = []
+        result = observed_damage_from_trace(data)
+        self.assertIsNone(result["observed_target_hp_loss"])
+        self.assertIsNone(result["damage_delta_from_mean"])
+        self.assertIsNone(result["damage_delta_from_snapshot_seed"])
+        self.assertEqual(result["damage_observation_status"],
+                         "target_hp_missing_in_last_frame")
+
+    def test_bridge_returns_pr18_damage_delta_without_saved_snapshots(self):
+        import json
+        import socket
+        import struct
+        import threading
+        from bridge import BridgeServer, BridgeHandler
+        data = trace()
+        data["initial_worms"] = [{"id": "enemy", "hp": 100}]
+        frame = json.dumps(data).encode("utf-8")
+
+        def read_exact(sock, n):
+            out = bytearray()
+            while len(out) < n:
+                part = sock.recv(n - len(out))
+                if not part:
+                    raise EOFError("truncated bridge reply")
+                out.extend(part)
+            return bytes(out)
+
+        with BridgeServer(("127.0.0.1", 0), BridgeHandler) as server:
+            server.snapshot_dir = None
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                with socket.create_connection(server.server_address, timeout=5) as conn:
+                    conn.settimeout(5)
+                    conn.sendall(struct.pack(">I", len(frame)) + frame)
+                    reply_len, = struct.unpack(">I", read_exact(conn, 4))
+                    self.assertLessEqual(reply_len, 1024)
+                    result = json.loads(read_exact(conn, reply_len))
+                self.assertEqual(result["status"], "trace_saved")
+                self.assertEqual(result["weapon"], "Mortar")
+                self.assertEqual(result["observed_target_hp_loss"], 80)
+                self.assertEqual(result["predicted_expected_damage"], 80)
+                self.assertEqual(result["predicted_snapshot_seed_damage"], 85)
+                self.assertEqual(result["damage_delta_from_mean"], 0)
+                self.assertEqual(result["damage_delta_from_snapshot_seed"], -5)
+                self.assertNotIn("physics_diff_saved", result)
+            finally:
+                server.shutdown()
+                worker.join(timeout=5)
+
+    def test_siege_pr18_rgb_adapter_ignores_only_optional_rgb_metadata(self):
+        import base64
+        import zlib
+        from bridge import Terrain
+        from weapon_analysis import siege_pr18_occupancy_snapshot
+        state = snapshot()
+        t = state["terrain"]
+        t["roi"] = {"left": 0, "top": 0, "right": 511, "bottom": 299,
+                    "cx": 200, "cy": 150, "radius": 400}
+        t["permanent_data"] = t["data"]
+        rgb = bytes([255]) * (512 * 300 * 3)
+        t.update(rgb_source="original TileData.bitmapData.getPixel",
+                 rgb_encoding="zlib-base64-rgb24-roi-row-major",
+                 rgb_data=base64.b64encode(zlib.compress(rgb)).decode("ascii"),
+                 rgb_tile_bounds=[dict(x=0, y=0, width=512, height=300,
+                                       tile_x=0, tile_y=0, bd_x=0, bd_y=0)])
+        with self.assertRaisesRegex(ValueError, "RGB/occupancy mismatch"):
+            Terrain.from_snapshot(t)
+        converted = siege_pr18_occupancy_snapshot(state)
+        self.assertIsNot(converted, state)
+        self.assertEqual(converted["terrain"]["data"], t["data"])
+        self.assertEqual(converted["terrain"]["permanent_data"],
+                         t["permanent_data"])
+        self.assertEqual(converted["terrain"]["roi"], t["roi"])
+        self.assertFalse(any(x.startswith("rgb_")
+                             for x in converted["terrain"]))
+        Terrain.from_snapshot(converted["terrain"])
+        self.assertIn("rgb_data", state["terrain"])
+
     def test_real_damage_outside_modeled_range_is_flagged_not_verified(self):
         state = snapshot()
         state["worms"][1]["hp"] = 100

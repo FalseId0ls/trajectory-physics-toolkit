@@ -507,6 +507,14 @@ def compare(snapshot: dict, trace: dict) -> dict:
                 and all(abs(delta) <= .001 for delta in power_errors),
         })
 
+    # Even a missing model replay must produce an explicit incomplete
+    # detonation comparison, rather than omitting the field and silently
+    # treating the ten shard count as sufficient.
+    if "detonation_position_status" not in components[
+            "shard_collisions_and_explosions"]:
+        components["shard_collisions_and_explosions"].update(
+            _compare_shard_detonations(trace, model_trace))
+
     # The report is intentionally fail-closed. Even every sampled probe
     # agreeing would not prove that ALL original game events were replayed.
     for required in ("main_flight", "terrain_collision",

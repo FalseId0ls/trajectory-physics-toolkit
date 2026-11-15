@@ -1,0 +1,154 @@
+"""Compare AIR GroundBreaker terrain hit-tests to a crater reconstruction.
+
+This isolates crater rendering from projectile physics: it applies the
+ACTUAL recorded explosion centers and radii, then compares GroundTile
+hit-test pixels captured during later frames. The source uses
+SceneGround.drawDamage -> GroundTile.drawObjectInBitmapData with
+BlendMode.ERASE / drawWithQuality(BEST), then GroundTile.hitTest
+checks BitmapData.getPixel(...) != 0. The circular Python model is
+therefore an approximation, and no result can certify AIR parity.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from bridge import Terrain
+from shards import PAD, World
+
+
+def compare_raster(snapshot: dict, trace: dict, *,
+                   radius_bias: int = 0, half_pixel_y: bool = True,
+                   opaque_pixels: bool = False) -> dict:
+    """Compare all observed pixels; -1 reproduces legacy contracted radii."""
+    if snapshot.get("weapon") != "GroundBreaker":
+        raise ValueError("requires GroundBreaker snapshot")
+    if str(snapshot.get("id")) != str(trace.get("snapshot_id")):
+        raise ValueError("snapshot/trace identifiers do not match")
+    if (isinstance(snapshot.get("rng_state"), dict)
+            and isinstance(trace.get("rng_at_snapshot"), dict)
+            and snapshot["rng_state"] != trace["rng_at_snapshot"]):
+        raise ValueError("snapshot/trace RNG anchors disagree")
+    terrain_data = snapshot["terrain"]
+    if "permanent_data" not in terrain_data:
+        raise ValueError("permanent terrain layer is required")
+    terrain = Terrain.from_snapshot(terrain_data)
+    permanent = Terrain.from_snapshot({
+        **terrain_data, "data": terrain_data["permanent_data"]})
+    world = World(terrain, permanent,
+                  scene_ground_half_pixel_y=half_pixel_y,
+                  scene_ground_opaque_pixels=opaque_pixels)
+    events = sorted(trace.get("terrain_damage_events", ()),
+                    key=lambda e: e["elapsed_ms"])
+    frames = sorted(trace.get("shard_ground_probes", ()),
+                    key=lambda e: e["elapsed_ms"])
+    if not frames:
+        return {"status": "NOT_COMPARABLE_NO_GROUND_PROBES",
+                "engine_verified": False, "tested_pixels": 0,
+                "mismatches": None, "event_count": len(events)}
+
+    index = pixels = ground_errors = permanent_errors = uncovered = 0
+    incorrect_clear = incorrect_solid = 0
+    first = []
+    per_frame = []
+    for frame in frames:
+        elapsed = float(frame["elapsed_ms"])
+        while (index < len(events) and
+               float(events[index]["elapsed_ms"]) <= elapsed):
+            event = events[index]
+            radius = max(0, int(event["radius"]) + radius_bias)
+            world.carve(int(event["x"]), int(event["y"]), radius)
+            index += 1
+        frame_errors = frame_pixels = 0
+        for probe in frame.get("probes", ()):
+            width = int(probe["width"])
+            height = int(probe["height"])
+            spacing = int(probe["spacing"])
+            if width < 1 or height < 1 or spacing < 1 or width * height > 100_000:
+                raise ValueError("invalid probe dimensions")
+            observed = probe["ground_bits"]
+            perm = probe["permanent_bits"]
+            if (len(observed) != width * height or
+                len(perm) != width * height or
+                any(bit not in "01" for bit in observed + perm)):
+                raise ValueError("invalid ground probe data")
+            x0 = int(probe["cx"]) - width // 2 * spacing
+            y0 = int(probe["cy"]) - height // 2 * spacing
+            for bit_index in range(width * height):
+                x = x0 + (bit_index % width) * spacing
+                y = y0 + (bit_index // width) * spacing
+                if not (0 <= x < world.width and 0 <= y < world.height
+                        and world.covered(x, y)):
+                    uncovered += 1
+                    continue
+                pixels += 1
+                frame_pixels += 1
+                game_solid = observed[bit_index] == "1"
+                model_solid = bool(world.rows[y] >> (x + PAD) & 1)
+                if model_solid != game_solid:
+                    ground_errors += 1
+                    frame_errors += 1
+                    if game_solid:
+                        incorrect_clear += 1
+                    else:
+                        incorrect_solid += 1
+                    if len(first) < 20:
+                        first.append({
+                            "scene_frame": frame.get("scene_frame"),
+                            "elapsed_ms": elapsed, "explosions_seen": index,
+                            "shard_uid": probe.get("trace_uid"),
+                            "xy": [x, y],
+                            "game_solid": game_solid,
+                            "model_solid": model_solid})
+                if world.permanent_solid(x, y) != (perm[bit_index] == "1"):
+                    permanent_errors += 1
+        per_frame.append({"scene_frame": frame.get("scene_frame"),
+                          "pixels": frame_pixels,
+                          "ground_errors": frame_errors,
+                          "explosions_seen": index})
+
+    return {
+        "status": "OBSERVED_PIXELS_COMPARED_NOT_ENGINE_VERIFIED",
+        "engine_verified": False,
+        "radius_bias": radius_bias,
+        "half_pixel_y": half_pixel_y,
+        "opaque_pixels": opaque_pixels,
+        "event_count": len(events),
+        "probe_frames": len(frames),
+        "tested_pixels": pixels,
+        "uncovered_pixels_skipped": uncovered,
+        "mismatches": ground_errors,
+        "incorrectly_cleared": incorrect_clear,
+        "incorrectly_left_solid": incorrect_solid,
+        "permanent_mismatches": permanent_errors,
+        "first_differences": first,
+        "per_frame": per_frame,
+        "note": "Repeated sampled pixels are counted independently; "
+                "missing intermediate AIR states are not reconstructed.",
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", type=Path)
+    parser.add_argument("trace", type=Path)
+    parser.add_argument("--legacy-radii-minus-one", action="store_true")
+    parser.add_argument("--no-half-pixel-y", action="store_true")
+    parser.add_argument("--opaque-pixels", action="store_true")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    result = compare_raster(
+        json.loads(args.snapshot.read_text()),
+        json.loads(args.trace.read_text()),
+        radius_bias=-1 if args.legacy_radii_minus_one else 0,
+        half_pixel_y=not args.no_half_pixel_y,
+        opaque_pixels=args.opaque_pixels)
+    rendered = json.dumps(result, indent=2, allow_nan=False)
+    print(rendered)
+    if args.output:
+        args.output.write_text(rendered + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -36,7 +36,9 @@ from bridge import EPSILON, Impact, Terrain, Worm, aim_candidates, integer, numb
 from game_damage import damage_stats
 from game_rng import GameRNG
 from physics_engine_core import source_set_speed_vector, as3_int
-from shards import World, WormState, explode, step_worm
+# PR18's original Siege world/knockback/collision code is isolated here.
+# Current shared shards.py has newer GroundBreaker raster and roll behavior.
+from siege_pr18_shards import World, WormState, explode, step_worm
 
 SHELL_POWER = 30
 SHARDS_PER_SHELL = 5

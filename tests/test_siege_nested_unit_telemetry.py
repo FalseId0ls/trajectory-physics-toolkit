@@ -42,6 +42,15 @@ class NestedUnitTelemetryTests(unittest.TestCase):
         ]}
         self.assertEqual(observed_zero_dx_target_moves(trace, "2"), [])
 
+    def test_legacy_trace_without_scene_frames_keeps_observation(self):
+        trace = {"samples": [
+            frame(100, None, 1835, 590, 0),
+            frame(116, None, 1827, 586, 0),
+        ]}
+        changes = observed_zero_dx_target_moves(trace, "2")
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(changes[0]["after"]["x"], 1827)
+
     def test_two_samples_in_same_scene_frame_are_not_reset(self):
         trace = {"samples": [
             frame(100, 17, 100, 200, 4),

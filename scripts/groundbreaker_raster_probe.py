@@ -40,8 +40,22 @@ def compare_raster(snapshot: dict, trace: dict, *,
                   scene_ground_opaque_pixels=opaque_pixels)
     events = sorted(trace.get("terrain_damage_events", ()),
                     key=lambda e: e["elapsed_ms"])
-    frames = sorted(trace.get("shard_ground_probes", ()),
-                    key=lambda e: e["elapsed_ms"])
+    # The original SWF stores 13x13 RGB/occupancy-adjacent probes INSIDE
+    # each raw samples[] frame. Existing compact test fixtures lift those
+    # frames to top-level shard_ground_probes. Accept BOTH input formats;
+    # previously a full raw AIR trace silently reported NOT COMPARABLE.
+    raw_frames = trace.get("shard_ground_probes")
+    probe_source = "top_level"
+    if not raw_frames:
+        probe_source = "samples_nested"
+        raw_frames = [
+            {"elapsed_ms": sample["elapsed_ms"],
+             "scene_frame": sample.get("scene_frame"),
+             "probes": sample["shard_ground_probes"]}
+            for sample in trace.get("samples", ())
+            if isinstance(sample, dict) and sample.get("shard_ground_probes")
+        ]
+    frames = sorted(raw_frames or (), key=lambda e: e["elapsed_ms"])
     if not events:
         return {"status": "NOT_COMPARABLE_NO_EXPLOSION_EVENTS",
                 "engine_verified": False, "tested_pixels": 0,
@@ -119,6 +133,7 @@ def compare_raster(snapshot: dict, trace: dict, *,
         "opaque_pixels": opaque_pixels,
         "event_count": len(events),
         "probe_frames": len(frames),
+        "probe_source": probe_source,
         "tested_pixels": pixels,
         "uncovered_pixels_skipped": uncovered,
         "mismatches": ground_errors,

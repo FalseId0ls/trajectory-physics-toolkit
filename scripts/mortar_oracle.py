@@ -37,6 +37,54 @@ def _sample_unit(sample: dict, ident: str) -> dict | None:
                  and str(row.get("id")) == ident), None)
 
 
+def observed_damage_from_trace(trace: dict) -> dict:
+    """Read-only Siege HUD summary; no saved snapshot or physics replay needed.
+
+    The original SWF embeds its pre-analysis worm states in initial_worms
+    and then records actual game-unit HP in the final observed frame.
+    Just as compare_mortar(), do NOT substitute an older intermediate
+    frame when the target is absent from the final sampled frame: death,
+    disposal and missing observations cannot be silently inferred.
+    Snapshot-seed and ensemble mean are DIFFERENT model predictions.
+    """
+    target_id = str(trace.get("target_id", ""))
+    before = trace.get("initial_worms")
+    samples = trace.get("samples")
+    original = next((unit for unit in before
+                     if isinstance(unit, dict)
+                     and str(unit.get("id")) == target_id), None
+                    ) if isinstance(before, list) else None
+    last = _sample_unit(samples[-1], target_id) if (
+        isinstance(samples, list) and samples
+        and isinstance(samples[-1], dict)) else None
+    hp_initial = _valid_number(original.get("hp")) if original else None
+    hp_final = _valid_number(last.get("hp")) if last else None
+    real = (round(hp_initial - hp_final, 4)
+            if hp_initial is not None and hp_final is not None else None)
+    seed = _valid_number(trace.get("predicted_snapshot_seed_damage"))
+    mean = _valid_number(trace.get("predicted_expected_damage"))
+    minimum = _valid_number(trace.get("predicted_minimum_modeled_damage"))
+    maximum = _valid_number(trace.get("predicted_maximum_modeled_damage"))
+    return {
+        "observed_target_hp_loss": real,
+        "predicted_snapshot_seed_damage": seed,
+        "predicted_expected_damage": mean,
+        "damage_delta_from_snapshot_seed": (
+            round(real - seed, 4) if real is not None and seed is not None
+            else None),
+        "damage_delta_from_mean": (
+            round(real - mean, 4) if real is not None and mean is not None
+            else None),
+        "damage_outside_modeled_range": (
+            real < minimum - .0001 or real > maximum + .0001
+            if real is not None and minimum is not None and maximum is not None
+            else None),
+        "damage_observation_status": (
+            "observed_snapshot_to_last_frame"
+            if real is not None else "target_hp_missing_in_last_frame"),
+    }
+
+
 def _projectile_series(samples: list, class_name: str) -> dict[str, list]:
     """Collect observed AIR object samples in their real arrival order."""
     grouped: dict[str, list] = {}

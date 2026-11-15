@@ -617,11 +617,10 @@ def main() -> None:
         parser.error("max-shard-impacts must be zero (all) or positive")
     os.environ["WORMIX_WORKERS"] = str(args.workers)
     # The full Siege Destroyer and deterministic GroundBreaker scorers read
-    # this separate variable. Previously --workers configured only the
-    # legacy shard Monte Carlo: exhaustive 8-seed Siege was accidentally
-    # serial (one worker), regardless of the bridge's worker count.
-    # Respect an explicit independent performance override when provided.
-    os.environ.setdefault("WORMIX_DETERMINISTIC_WORKERS", str(args.workers))
+    # this separate variable. --workers MUST be authoritative; otherwise a
+    # stale WORMIX_DETERMINISTIC_WORKERS=4 from an old workaround silently
+    # defeats "bridge.py --workers 12" on the user's M2 Pro.
+    os.environ["WORMIX_DETERMINISTIC_WORKERS"] = str(args.workers)
     os.environ["WORMIX_SHARD_SAMPLES"] = str(args.shard_samples)
     os.environ["WORMIX_SHARD_IMPACTS"] = str(args.max_shard_impacts)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")

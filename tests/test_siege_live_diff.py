@@ -93,6 +93,14 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                          "dx": d.get("x_delta_model_minus_game"),
                          "dy": d.get("y_delta_model_minus_game")}
                         for d in report["all_unit_differences"]],
+                    "shard_launches": report["shard_launches"],
+                    "far_projectile_steps": [
+                        {"x": e["x"], "y": e["y"], "px": e["px"],
+                         "py": e["py"], "vx": e["dx"], "vy": e["dy"],
+                         "impact": e["impact"]}
+                        for e in report["projectile_ticks"]
+                        if e["kind"] == "shard" and e["x"] > 835
+                        and e["x"] < 940],
                     "model_final_worm": (
                         report["target_movement_ticks"][-1]["after"]
                         if report["target_movement_ticks"]

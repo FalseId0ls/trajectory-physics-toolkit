@@ -14,7 +14,7 @@ Ground truth: user-uploaded `snapshot-1794767143581829000(2).json`, `shot-trace-
 
 1. The newer upstream branch **already** implements the opcode's near-vertical/slow condition `abs(dx/dy) < .1 || speed < 4`, so this patch does NOT redundantly change `worm_collide`. It also has an opt-in rolling adapter for Siege; GroundBreaker remains on the simplified fall path. The remaining self-unsticking damage and Scene callbacks are **not** fully cloned.
 2. `physics_oracle` now compares each of the ten game-recorded shard terrain-damage event coordinates with the respective modeled explosion by chronological fuse order, reporting paired positions, errors and the first mismatch. It does **not** presume that milliseconds are deterministic physics ticks, nor convert equal sampled positions into verification.
-3. New synthetic detonation-coordinate regression tests cover the additional oracle. Existing upstream ground-contact regressions remain unchanged.
+3. The oracle now also attempts to map each actual shard to its unique RNG launch state and compare unique sampled motion states to modeled physics ticks, identifying the first sampled trajectory/velocity mismatch with a bounded forward window. If a shard cannot be unambiguously identified or sampled, it is explicitly incomplete, not verified.\n4. New regression tests cover detonation positions, sampled trajectory alignment and incomplete evidence. Existing upstream ground-contact regressions remain unchanged.
 
 Run against the supplied files:
 
@@ -25,7 +25,7 @@ PYTHONPATH=scripts python3 scripts/physics_oracle.py \
     --output groundbreaker-live-audit.json
 ```
 
-Inspect `subsystems.shard_collisions_and_explosions.detonation_comparison_pairs` and `first_detonation_mismatch`. That identifies the earliest visible misplaced detonation **without** guessing from final worm HP. The first mismatching shard needs its frame/substep contact checked against the original `GrenadePhysicModel`, original `Scene.hitTestPoint`, and crater raster output. Do not assume the final shard is the first difference.
+Inspect `subsystems.ten_shards.shard_path_details` and `shard_path_first_mismatch` to locate the first sampled movement discrepancy. Then inspect `subsystems.shard_collisions_and_explosions.detonation_comparison_pairs` and `first_detonation_mismatch` to locate the first visible detonation discrepancy. That identifies the earliest visible misplaced detonation **without** guessing from final worm HP. The first mismatching shard needs its frame/substep contact checked against the original `GrenadePhysicModel`, original `Scene.hitTestPoint`, and crater raster output. Do not assume the final shard is the first difference.
 
 ## Remaining blockers for 100% equivalence
 

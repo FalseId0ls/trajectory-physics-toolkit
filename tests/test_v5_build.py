@@ -17,7 +17,7 @@ class BuildRegressionTests(unittest.TestCase):
     def test_original_ground_rgb_hook_preserves_source_tile_array(self):
         asasm = ('refid "SceneGround/instance/SceneGround/init"\n'
                  'maxstack 6\ninitscopedepth 10\nmaxscopedepth 11\n'
-                 'code\ngetlocal0\npushscope\n'
+                 '      code\n      getlocal0\n      pushscope\n'
                  'getlocal1\ngetproperty QName(PackageNamespace(""), '
                  '"tileDataArray")\n'
                  'callproperty QName(PackageNamespace(""), "repeatCall"), 4\n'

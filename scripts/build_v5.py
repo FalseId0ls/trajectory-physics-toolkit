@@ -23,6 +23,29 @@ def inject(source, reference, instructions):
     return source[:after_scope] + "\n" + instructions + "\n" + source[after_scope:]
 
 
+def hook_groundbreaker_missile(source):
+    """Read live RNG at the *real* missile constructor, before shard RNG.
+
+    Locate the unique original GroundBreakerMissile constructor manage()
+    and its return; fail closed if an updated game has a different body.
+    The injected call is stack-neutral and does not consume RNG or alter
+    gameplay. The original pcode constructor ends with manage(); return.
+    """
+    marker = re.compile(
+        r'(?m)(^[ \\t]*callpropvoid [^\\n]*"manage"\\), 1\\s*\\n)([ \\t]*returnvoid\\b)')
+    matches = list(marker.finditer(source))
+    if len(matches) != 1:
+        raise ValueError("expected one GroundBreakerMissile constructor manage()/return")
+    match = matches[0]
+    if (source.rfind("constructsuper 4", 0, match.start())
+            < source.rfind("end ; code", 0, match.start())):
+        raise ValueError("GroundBreakerMissile hook is not within its constructor")
+    snippet = ('      getlex QName(PackageNamespace("", "#0"), "FugasAimMod")\\n'
+               '      callpropvoid QName(PackageNamespace("", "#0"), '
+               '"onGroundBreakerMissileConstructed"), 0\\n')
+    return source[:match.start(2)] + snippet + source[match.start(2):]
+
+
 def mark(message):
     return ('      getlex QName(PackageNamespace("", "#0"), "FugasDiagnostics")\n'
             '      pushstring ' + json.dumps(message) + '\n'
@@ -140,6 +163,11 @@ def main():
                 instructions += '      getlex QName(PackageNamespace("", "#0"), "FugasAimMod")\n      callpropvoid QName(PackageNamespace("", "#0"), "bootstrap"), 0\n'
             source = inject(source, reference, instructions)
         app.write_text(source)
+        missiles = list(game.rglob("*GroundBreakerMissile*.class.asasm"))
+        if len(missiles) != 1:
+            raise ValueError("expected one original GroundBreakerMissile class")
+        missile = missiles[0]
+        missile.write_text(hook_groundbreaker_missile(missile.read_text()))
         run(tools / "rabcasm", game / "game-0.main.asasm")
         result = work / "v5.swf"
         shutil.copyfile(baseline, result)
@@ -149,6 +177,7 @@ def main():
         rebuilt = work / "v5-0"
         allowed = {Path(name) for name in ("Application.class.asasm", "MobileMain.class.asasm",
                    "FugasAimMod.class.asasm", "FugasAimMod.script.asasm")}
+        allowed.add(missile.relative_to(game))
         unrelated = [str(path) for path, before in old.items() if path not in allowed and
                      instruction_template(before) != instruction_template((rebuilt / path).read_text())]
         if unrelated:
@@ -176,7 +205,9 @@ def main():
                   "v2_script_stack_defect": previous_stack,
                   "compiled_script_scopes": scopes, "compiled_script_stacks": stacks, "trace_calls_retained": True,
                   "unrelated_class_script_template_changes": unrelated,
-                  "expected_changed_game_classes": ["Application", "MobileMain", "FugasAimMod"],
+                  "expected_changed_game_classes": ["Application", "MobileMain", "FugasAimMod",
+                                                    "GroundBreakerMissile"],
+                  "groundbreaker_rng_fire_hook": "GroundBreakerMissile.constructor.after_manage",
                   "new_game_classes": ["FugasDiagnostics"],
                   "asasm_file_count": len(list(rebuilt.rglob("*.asasm"))),
                   "swf_changes": "DoABC only", "cws_fws_equal": True,

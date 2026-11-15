@@ -1,0 +1,38 @@
+# GroundBreaker live parity audit (2026-11-15)
+
+Source branch: `feat/deterministic-physics-end-to-end` at `48a2876f5caf02af8192a3a2a2952c7ef43377ba`.
+Ground truth: user-uploaded `snapshot-1794767143581829000(2).json`, `shot-trace-1794767158246637000(2).json`, `physics-diff-1794767158289025000(2).json` (not committed to the repository).
+
+## Why the old comparison is insufficient
+
+- The observed main GroundBreaker impact is (1633,1064). All ten original shards launch from this impact, matching the seed-conditioned launch state within the existing capture's limits.
+- The game registers 11 terrain-damage events (one missile, ten shards). The shard detonation coordinates, in order, are (1633,1131), (1533,1117), (1645,1174), (1739,1108), (1725,1131), (1533,1169), (1625,1214), (1631,1232), (1626,1269), (1627,1277).
+- Worm 7 stays alive (470 HP), on a ground edge at (1679,1232). The prior model ends drowned at about (1667,1272), 473 HP. The last **real** shard at (1627,1277) deals another physical damage event to the target (floating event power 2.826272449975502). The model has one fewer target damage event.
+- Both `modeled_shard_explosions: 10` and `actual_bounces: 69` previously said nothing about parity of each trajectory. Counts alone hide a displaced detonation or a difference in when the target is within its radius.
+
+## Fixes and diagnostics in this branch
+
+1. `worm_collide` now implements the opcode's near-vertical/slow contact condition `abs(dx/dy) < .1 || speed < 4`. It no longer treats *every* supported fast oblique contact as a landing. The remaining rollable branch, self-unsticking damage and Scene callbacks are **not** cloned.
+2. `physics_oracle` now compares each of the ten game-recorded shard terrain-damage event coordinates with the respective modeled explosion by chronological fuse order, reporting paired positions, errors and the first mismatch. It does **not** presume that milliseconds are deterministic physics ticks, nor convert equal sampled positions into verification.
+3. Source-specific unit regression tests and synthetic detonation-coordinate regression tests cover the changes.
+
+Run against the supplied files:
+
+```sh
+PYTHONPATH=scripts python3 scripts/physics_oracle.py \
+    'shot-trace-1794767158246637000(2).json' \
+    --snapshot 'snapshot-1794767143581829000(2).json' \
+    --output groundbreaker-live-audit.json
+```
+
+Inspect `subsystems.shard_collisions_and_explosions.detonation_comparison_pairs` and `first_detonation_mismatch`. That identifies the earliest visible misplaced detonation **without** guessing from final worm HP. The first mismatching shard needs its frame/substep contact checked against the original `GrenadePhysicModel`, original `Scene.hitTestPoint`, and crater raster output. Do not assume the final shard is the first difference.
+
+## Remaining blockers for 100% equivalence
+
+- Source method-port coverage is 149/179 **named** physics members, 7 partial, 23 unported; entire Scene/cache, object notifications, hit-test callbacks, anonymous ABC methods, mutable unit/weapon state and event queue lie outside that count.
+- Source bytecode translation and synthetic Python tests are not equivalent to an executable AIR oracle. Fire-time RNG is sampled per render frame, not captured atomically at the firing instruction.
+- The 420px terrain ROI is intentionally incomplete; unsampled terrain, related objects, buffs and external effects can change trajectories.
+- Source-port adapters `UnitEngineAPI`, `AnimalEngineAPI`, `NotStuckingEngineAPI` are only partially connected to the production fall solver. Full integration requires real Scene callback behavior rather than guessed stubs.
+- The supplied build verification report says `device_tested:false`; a compiled SWF does not prove Android startup or physics parity.
+
+**Verification gate:** Do not label any shot `100% deterministic` until projectile, all ten shard trajectories and contact events, every actual explosion and damage event, unit state at every physics tick, final terrain and final worm state all match live AIR on diverse recordings, with exact fire-time seed and full relevant scene state.

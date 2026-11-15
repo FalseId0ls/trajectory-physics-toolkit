@@ -102,8 +102,15 @@ package {
                 targetPanel.x = button.x;
                 targetPanel.y = Math.max(84, button.y - targetPanel.height - 6);
             }
-            status.x = 208; status.y = Math.max(94, nativeStage.stageHeight - 114);
+            status.x = 208;
             status.width = Math.max(120, nativeStage.stageWidth - 224);
+            // The two Siege damage deltas need several readable lines.
+            // Resize after wrapping rather than silently cropping results
+            // at the former fixed 104px height.
+            status.height = Math.max(104, Math.min(188,
+                Math.ceil(status.textHeight) + 12));
+            status.y = Math.max(94,
+                nativeStage.stageHeight - status.height - 10);
         }
 
         private static function keepVisible(event:Event):void {
@@ -217,7 +224,9 @@ package {
         }
 
         public static function setStatus(message:String):void {
-            if (status) status.text = message;
+            if (!status) return;
+            status.text = message;
+            layout();
         }
 
         public static function mark(message:String):void {

@@ -1,0 +1,93 @@
+name: Publish verified patched SWF ZIP
+
+# One-time publication of the already compiled, successfully validated SWF.
+# Only changes to this workflow trigger the publisher; the archive commit
+# will NOT trigger this workflow again. The archived build is immutable.
+on:
+  push:
+    branches:
+      - fix/siege-fast-contact-source-parity
+    paths:
+      - .github/workflows/publish-patched-swf-zip.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Download successfully compiled original build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/verified-swf"
+          gh run download 43736388184 \
+            --repo FalseId0ls/my-first-repo \
+            --name multiweapon-swf \
+            --dir "$RUNNER_TEMP/verified-swf"
+          test -s "$RUNNER_TEMP/verified-swf/wormix-mobile-patched-cws.swf"
+          test -s "$RUNNER_TEMP/verified-swf/wormix-mobile-patched.swf"
+          test -s "$RUNNER_TEMP/verified-swf/BUILD_VERIFICATION.json"
+
+      - name: Verify SWF magic and manifest hashes; pack versioned ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import zipfile
+
+          source=pathlib.Path(os.environ["RUNNER_TEMP"])/"verified-swf"
+          manifest=json.loads((source/"BUILD_VERIFICATION.json").read_text())
+          entries={
+              "wormix-mobile-patched-cws.swf":b"CWS",
+              "wormix-mobile-patched.swf":b"FWS"
+          }
+          for name,magic in entries.items():
+              data=(source/name).read_bytes()
+              assert data[:3]==magic,(name,data[:3])
+              actual=hashlib.sha256(data).hexdigest()
+              assert actual==manifest["sha256"][name],(name,actual)
+          assert manifest.get("cws_fws_equal") is True
+          dest=pathlib.Path("download/v5/wormix-patched-swf-2026-11-15.zip")
+          dest.parent.mkdir(parents=True,exist_ok=True)
+          with zipfile.ZipFile(dest,"w",compression=zipfile.ZIP_DEFLATED,
+                               compresslevel=9) as archive:
+              for name in (*entries,"BUILD_VERIFICATION.json"):
+                  archive.write(source/name,arcname=name)
+              archive.writestr("BUILD_SOURCE.txt",
+                  "GitHub Actions successful compile run 43736388184\n"
+                  "Source commit 08bf4eca3738b0d1b60b74026edffafe3173a5b7\n"
+                  "AIR game execution / device startup NOT verified.\n")
+          with zipfile.ZipFile(dest) as check:
+              assert check.testzip() is None
+              assert set(check.namelist())==set(entries)|{
+                  "BUILD_VERIFICATION.json","BUILD_SOURCE.txt"}
+          print(f"Verified release archive {dest}, {dest.stat().st_size} bytes")
+          PY
+
+      - name: Commit verified SWF ZIP to current branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f download/v5/wormix-patched-swf-2026-11-15.zip
+          if git diff --cached --quiet; then
+            echo "Identical archive already committed."
+            exit 0
+          fi
+          git commit -m "release: publish verified compiled patched SWF ZIP"
+          git push origin "HEAD:fix/siege-fast-contact-source-parity"

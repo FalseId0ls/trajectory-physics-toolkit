@@ -103,7 +103,14 @@ class World:
     drown_solver.Crater uses the same rule).
     """
 
-    def __init__(self, terrain: Terrain, permanent: Terrain):
+    def __init__(self, terrain: Terrain, permanent: Terrain, *,
+                 scene_ground_half_pixel_y: bool = False):
+        # SceneGround.pcode draws a pre-rasterized circular bitmap and scales
+        # it onto the terrain. The simple integer-centered disk mispredicts
+        # several recorded Mortar shard contacts by one pixel. This opt-in
+        # half-pixel vertical sampling is an evidence-backed approximation,
+        # NOT a verified clone of Starling's texture sampling.
+        self.scene_ground_half_pixel_y = scene_ground_half_pixel_y
         self.width = terrain.width
         self.height = terrain.height
         self.water_y = terrain.water_y
@@ -171,10 +178,18 @@ class World:
             y = cy + dy
             if y < 0 or y >= self.height:
                 continue
-            remaining = r2 - dy * dy
-            if remaining < 0:
-                continue
-            half = math.isqrt(remaining)
+            if self.scene_ground_half_pixel_y:
+                # Circle sampled at (integer x, integer y + 0.5).
+                # Integer arithmetic avoids floating-point boundary drift.
+                remaining4 = 4 * r2 - (2 * dy + 1) ** 2
+                if remaining4 < 0:
+                    continue
+                half = math.isqrt(remaining4) // 2
+            else:
+                remaining = r2 - dy * dy
+                if remaining < 0:
+                    continue
+                half = math.isqrt(remaining)
             left = max(0, cx - half)
             right = min(self.width - 1, cx + half)
             if right < left:

@@ -176,6 +176,141 @@ def _compare_shard_detonations(trace: dict, model_trace: dict | None) -> dict:
     }
 
 
+def _compare_shard_sampled_paths(trace: dict, pieces: dict,
+                                 model_trace: dict | None) -> dict:
+    """Diagnose the first sampled state difference of each real shard.
+
+    Match identity using a complete source RNG spawn (integer XY and
+    velocity), never object ID order. Compare unique AIR physics states
+    against the model's tick sequence with a small forward alignment
+    window because ENTER_FRAME render samples repeat/skip physics ticks.
+    This is observational, not proof of unobserved substeps.
+    """
+    modeled_spawns = (model_trace or {}).get("shard_spawns", ())
+    modeled_frames = (model_trace or {}).get("frames", ())
+    if not modeled_spawns or not modeled_frames:
+        return {"shard_path_status": "model_path_unavailable",
+                "shard_paths_compared": 0, "shard_path_first_mismatch": None,
+                "shard_path_engine_verified": False}
+    deaths = {
+        e.get("source_trace_uid"): float(e["elapsed_ms"])
+        for e in trace.get("terrain_damage_events", ())
+        if isinstance(e, dict)
+        and "BouncingShard" in str(e.get("source_kind", ""))
+        and isinstance(e.get("elapsed_ms"), (int, float))
+    }
+    mapped = []
+    used = set()
+    for observed_id, measured in pieces.items():
+        if not measured:
+            continue
+        first = measured[0][1]
+        choices = []
+        for i, spawn in enumerate(modeled_spawns):
+            if i in used:
+                continue
+            try:
+                pos_delta = _vector_diff(
+                    (_num(first, "x"), _num(first, "y")),
+                    (spawn["x"], spawn["y"]))
+                vel_delta = _vector_diff(
+                    (_num(first, "vx"), _num(first, "vy")),
+                    (spawn["vx"], spawn["vy"]))
+                choices.append((pos_delta + vel_delta, i, pos_delta,
+                                vel_delta))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if not choices:
+            continue
+        _, index, position_error, velocity_error = min(choices)
+        # The observed shard must be sampled at its actual initial spawn;
+        # otherwise a later frame cannot independently identify its index.
+        if position_error > 0 or velocity_error > .0002:
+            continue
+        mapped.append((observed_id, index, measured))
+        used.add(index)
+
+    comparisons = []
+    for observed_id, index, measured in mapped:
+        spawn = modeled_spawns[index]
+        model_states = [{
+            "tick": -1, "x": spawn["x"], "y": spawn["y"],
+            "vx": spawn["vx"], "vy": spawn["vy"],
+        }]
+        for frame in modeled_frames:
+            try:
+                shard = frame["shards"][index]
+                if not shard["live"]:
+                    break
+                model_states.append({"tick": frame["tick"], **shard})
+            except (KeyError, TypeError, IndexError):
+                break
+        cursor, seen, first_difference, compared = 0, set(), None, 0
+        uid = measured[0][1].get("trace_uid")
+        last_ms = deaths.get(uid, math.inf)
+        for elapsed, observed in measured:
+            if elapsed >= last_ms:
+                break
+            try:
+                state = (_num(observed, "x"), _num(observed, "y"),
+                         _num(observed, "vx"), _num(observed, "vy"))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if state in seen:
+                continue
+            seen.add(state)
+            # The real and modeled tick counts can be offset at attachment,
+            # and render frames may skip a physics tick. Beyond this small
+            # window the result is UNALIGNED, not a proved collision fault.
+            window = model_states[cursor:cursor + 9]
+            if not window:
+                first_difference = {"elapsed_ms": elapsed,
+                                    "reason": "model_path_exhausted",
+                                    "game_state": list(state)}
+                break
+            ranked = sorted(
+                ((_vector_diff(state[:2], (m["x"], m["y"]))
+                  + _vector_diff(state[2:], (m["vx"], m["vy"])), m)
+                 for m in window),
+                key=lambda pair: pair[0])
+            error, nearest = ranked[0]
+            xy_error = _vector_diff(state[:2],
+                                    (nearest["x"], nearest["y"]))
+            velocity_error = _vector_diff(
+                state[2:], (nearest["vx"], nearest["vy"]))
+            if xy_error > 1.0 or velocity_error > .05:
+                first_difference = {
+                    "elapsed_ms": elapsed, "reason": "sampled_state_disagrees",
+                    "game_state": list(state),
+                    "model_state": dict(nearest),
+                    "xy_error_px": round(xy_error, 6),
+                    "velocity_error": round(velocity_error, 6)}
+                break
+            compared += 1
+            cursor = model_states.index(nearest) + 1
+        comparisons.append({
+            "game_object_id": observed_id, "model_shard_index": index,
+            "compared_unique_states": compared,
+            "first_difference": first_difference,
+        })
+    mismatches = [
+        e for e in comparisons if e["first_difference"] is not None
+    ]
+    first = min(mismatches,
+                key=lambda e: e["first_difference"]["elapsed_ms"],
+                default=None)
+    return {
+        "shard_path_status": ("sampled_path_disagrees" if first else
+                              "sampled_paths_agree" if len(comparisons) == 10 else
+                              "incomplete_path_comparison"),
+        "shard_paths_compared": len(comparisons),
+        "shard_path_first_mismatch": first,
+        "shard_path_details": comparisons,
+        "shard_path_engine_verified": False,
+        "shard_path_alignment": "spawn_signature_and_forward_model_tick_window",
+    }
+
+
 def compare(snapshot: dict, trace: dict) -> dict:
     if snapshot.get("version") != 2 or trace.get("type") != "shot_trace":
         raise ValueError("expected v2 snapshot and shot_trace")
@@ -411,6 +546,8 @@ def compare(snapshot: dict, trace: dict) -> dict:
                     round(x, 3) for x in distances]
             model_events = Counter(x["type"] for x in
                                    model_trace.get("events", []))
+            components["ten_shards"].update(
+                _compare_shard_sampled_paths(trace, pieces, model_trace))
             components["shard_collisions_and_explosions"].update(
                 _compare_shard_detonations(trace, model_trace))
             components["shard_collisions_and_explosions"].update({
@@ -514,6 +651,10 @@ def compare(snapshot: dict, trace: dict) -> dict:
             "shard_collisions_and_explosions"]:
         components["shard_collisions_and_explosions"].update(
             _compare_shard_detonations(trace, model_trace))
+
+    if "shard_path_status" not in components["ten_shards"]:
+        components["ten_shards"].update(
+            _compare_shard_sampled_paths(trace, pieces, model_trace))
 
     # The report is intentionally fail-closed. Even every sampled probe
     # agreeing would not prove that ALL original game events were replayed.

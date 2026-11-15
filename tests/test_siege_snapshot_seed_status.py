@@ -27,13 +27,18 @@ STATS = {
 
 
 class SiegeSnapshotSeedStatusTests(unittest.TestCase):
-    def test_swf_displays_seed_delta_not_rng_mean_delta(self):
+    def test_swf_displays_both_pr18_mean_and_seed_deltas(self):
         source = (ROOT / "mod" / "v5" / "FugasAimMod.as").read_text()
+        self.assertIn('result.predicted_expected_damage != null', source)
         self.assertIn('result.predicted_snapshot_seed_damage != null', source)
-        self.assertIn(' | seed delta ', source)
-        self.assertIn(' | RNG scenario mean ', source)
-        self.assertIn('Seed at fire NOT verified', source)
-        self.assertNotIn('" HP | delta " + (actualDamage - modeledDamage)', source)
+        self.assertIn('" | DELTA(actual-avg) "', source)
+        self.assertIn('" | DELTA(actual-seed) "', source)
+        self.assertIn('RNG at fire not verified', source)
+        # Mean/seed and observed HP come from the current post-shot reply
+        # even when --dump-snapshots is not enabled.
+        self.assertIn('if (result.weapon == "Mortar") {', source)
+        self.assertIn("siegeDamageSummary(result)", source)
+        self.assertIn("SIEGE REAL HP LOSS", source)
 
     def test_bridge_propagates_seed_damage(self):
         source = (ROOT / "scripts" / "bridge.py").read_text()

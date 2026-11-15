@@ -300,6 +300,81 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertEqual(a["explosion_radius"], 50)
         self.assertEqual(a["impact_preview_source"], "single_main_shell_static_terrain")
 
+    def test_siege_pr17_ignores_new_rgb_occupancy_mismatch(self):
+        # The new SWF captures RGB tiles for detailed GroundBreaker probes.
+        # PR #17's Siege model used ONLY Scene.hitTestPoint bitset +
+        # permanent_data. The later decoder's optional RGB cross-check
+        # must not reject Siege before its 8-seed angle calculation.
+        import base64
+        import os
+        import zlib
+        from bridge import Terrain
+
+        d = snapshot()
+        t = d["terrain"]
+        t["roi"] = dict(left=0, top=0, right=511, bottom=299,
+                        cx=220, cy=150, radius=420)
+        # Synthetic disagreement: every RGB pixel is nonzero, while
+        # the original occupancy bitset in this fixture is all empty.
+        raw_rgb = bytes([255]) * (512 * 300 * 3)
+        t.update({
+            "rgb_encoding": "zlib-base64-rgb24-roi-row-major",
+            "rgb_source": "original TileData.bitmapData.getPixel",
+            "rgb_data": base64.b64encode(
+                zlib.compress(raw_rgb)).decode("ascii"),
+            "rgb_tile_bounds": [
+                dict(x=0, y=0, width=512, height=300,
+                     tile_x=0, tile_y=0, bd_x=0, bd_y=0),
+            ],
+        })
+        with self.assertRaisesRegex(ValueError, "original RGB/occupancy mismatch"):
+            Terrain.from_snapshot(t)
+
+        called = []
+        def fake_shot(snap, angle, taps, rng):
+            # Execute the SAME public Siege scorer and eight-scenario
+            # evaluator; assert that both receive PR17 occupancy only.
+            called.append((angle, taps, rng.seed))
+            self.assertFalse(any(key.startswith("rgb_")
+                                 for key in snap["terrain"]))
+            Terrain.from_snapshot(snap["terrain"])
+            self.assertEqual(snap["terrain"]["data"], t["data"])
+            self.assertEqual(snap["terrain"]["permanent_data"],
+                             t["permanent_data"])
+            self.assertEqual(snap["terrain"]["roi"], t["roi"])
+            return {"hp_loss": 40, "shells": 1, "shards": 5}
+
+        with patch.dict(os.environ, {"WORMIX_DETERMINISTIC_WORKERS": "1"},
+                        clear=True), \
+                patch("siege_destroyer.aim_candidates",
+                      return_value=[d["current_angle"]]), \
+                patch("siege_destroyer._shot", side_effect=fake_shot), \
+                patch("bridge.simulate", return_value=Impact(230, 150)):
+            result = analyze_weapon(d)
+
+        self.assertEqual(result["status"], "predicted")
+        self.assertEqual(result["expected_damage"], 40)
+        self.assertEqual(result["total_damage_scenarios"], ENSEMBLE_SIZE)
+        self.assertEqual(len(called), ENSEMBLE_SIZE)
+        self.assertEqual(result["angles_checked"], 1)
+        self.assertIn("rgb_data", d["terrain"])  # original snapshot unchanged
+        self.assertEqual(d["terrain"]["rgb_data"],
+                         t["rgb_data"])
+
+    def test_siege_pr17_still_rejects_corrupt_occupancy_bitset(self):
+        # The RGB-only check is bypassed, NOT the original terrain
+        # decoding/ROI validation or Siege's source-stat checks.
+        import base64
+        import zlib
+        d = snapshot()
+        d["terrain"]["data"] = base64.b64encode(
+            zlib.compress(b"bad-bitset")).decode("ascii")
+        d["terrain"]["rgb_capture_error"] = "diagnostic only"
+        result = analyze_weapon(d)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertIn("terrain length or zlib stream mismatch",
+                      result["message"])
+
     def test_pr17_angle_jobs_preserve_serial_recommendation(self):
         # PR #17 schedules one angle per ProcessPoolExecutor.map task.
         # Restore that exact algorithm, including eight-worker maximum,

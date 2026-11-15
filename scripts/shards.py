@@ -186,7 +186,13 @@ class World:
             y = cy + dy
             if y < 0 or y >= self.height:
                 continue
-            if getattr(self, "scene_ground_opaque_pixels", False):
+            if (getattr(self, "scene_ground_opaque_pixels", False)
+                    and radius >= 50):
+                # Source main Mortar craters are 50/65 px; shards are
+                # 20/30 px. Only the large main crater's boundary is
+                # supported by original worm-foot pixel observations.
+                # Keep the old half-pixel shard raster: its recorded
+                # shard-side pixels disagree with a full-coverage erase.
                 # BitmapData pixel (x,y) covers [x,x+1] x [y,y+1].
                 # A completely opaque erase requires the farthest pixel
                 # CORNER in the circular stamp, not merely its center.

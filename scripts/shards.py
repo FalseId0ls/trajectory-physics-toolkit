@@ -104,13 +104,21 @@ class World:
     """
 
     def __init__(self, terrain: Terrain, permanent: Terrain, *,
-                 scene_ground_half_pixel_y: bool = False):
-        # SceneGround.pcode draws a pre-rasterized circular bitmap and scales
-        # it onto the terrain. The simple integer-centered disk mispredicts
-        # several recorded Mortar shard contacts by one pixel. This opt-in
-        # half-pixel vertical sampling is an evidence-backed approximation,
-        # NOT a verified clone of Starling's texture sampling.
+                 scene_ground_half_pixel_y: bool = False,
+                 scene_ground_opaque_pixels: bool = False):
+        # Original SceneGround.drawDamage -> GroundTile.drawObjectInBitmapData
+        # calls BitmapData.drawWithQuality(..., BlendMode.ERASE, quality=BEST).
+        # The source's antialiased circle is not an analytic center-sampled
+        # hole: partially erased edge pixels can remain ground hit-test
+        # positive. In observed Siege shot 8, center/half-pixel sampling
+        # removes support at (882,1036) and (884,1035), but AIR retains it,
+        # causing a 2-px rolling mismatch. The fully-covered-pixel mode
+        # conservatively erases only where all four pixel corners lie in
+        # the circle; this yields the observed 6->3 first roll (877,1019)
+        # to (882,1017), and protects default GroundBreaker behavior.
+        # It remains an approximation to Flash BEST antialiasing.
         self.scene_ground_half_pixel_y = scene_ground_half_pixel_y
+        self.scene_ground_opaque_pixels = scene_ground_opaque_pixels
         self.width = terrain.width
         self.height = terrain.height
         self.water_y = terrain.water_y
@@ -178,20 +186,35 @@ class World:
             y = cy + dy
             if y < 0 or y >= self.height:
                 continue
-            if self.scene_ground_half_pixel_y:
+            if getattr(self, "scene_ground_opaque_pixels", False):
+                # BitmapData pixel (x,y) covers [x,x+1] x [y,y+1].
+                # A completely opaque erase requires the farthest pixel
+                # CORNER in the circular stamp, not merely its center.
+                # Signed bounds are intentionally asymmetric: the game's
+                # shard probe near x=718,y=1052 would be wrong if abs(dx)+1
+                # were used symmetrically on both sides of the circle.
+                farthest_y2 = max(dy * dy, (dy + 1) ** 2)
+                remaining = r2 - farthest_y2
+                if remaining < 0:
+                    continue
+                half = math.isqrt(remaining)
+                left = max(0, cx - half)
+                right = min(self.width - 1, cx + half - 1)
+            elif self.scene_ground_half_pixel_y:
                 # Circle sampled at (integer x, integer y + 0.5).
-                # Integer arithmetic avoids floating-point boundary drift.
                 remaining4 = 4 * r2 - (2 * dy + 1) ** 2
                 if remaining4 < 0:
                     continue
                 half = math.isqrt(remaining4) // 2
+                left = max(0, cx - half)
+                right = min(self.width - 1, cx + half)
             else:
                 remaining = r2 - dy * dy
                 if remaining < 0:
                     continue
                 half = math.isqrt(remaining)
-            left = max(0, cx - half)
-            right = min(self.width - 1, cx + half)
+                left = max(0, cx - half)
+                right = min(self.width - 1, cx + half)
             if right < left:
                 continue
             self.rows[y] &= ~(((1 << (right - left + 1)) - 1) << (left + PAD))

@@ -65,8 +65,7 @@ package {
                 force = getDefinitionByName("ru.pragmatix.wormix.physics.Force");
                 singletons.getFlashStage().addEventListener(Event.ENTER_FRAME, onFrame);
                 FugasDiagnostics.setAction(requestAnalysis);
-                FugasDiagnostics.setCharacterActions(
-                    toggleCharacterMenu, selectCharacterSlot);
+                FugasDiagnostics.setTargetPickerAction(openTargetPicker);
                 initialized = true;
                 FugasDiagnostics.mark("analysis button ready");
                 FugasDiagnostics.setStatus("Select a supported weapon, tap Aim menu, then choose an enemy HP.");
@@ -74,137 +73,16 @@ package {
         }
 
         /**
-         * The original game owns the active unit. Never write
-         * gameMaster.activeUnit directly: the original source method
-         * _-i1o calls deactivateUnit(), activates the new unit, restores
-         * bag access, jump energy, and reattaches the equipped weapon.
-         * Character keys are allowed only for our own living squad in
-         * an idle, stable local turn. Slot ordering is the original
-         * squad.getUnits(true) roster ordering (dead slots remain slots).
+         * Keyboard 5 explicitly opens the SAME enemy picker as Aim menu.
+         * Unlike the one-enemy mouse shortcut, show the row even when
+         * there is only one opponent so 6 can select it.
+         * No game unit is activated or switched by any of these keys.
          */
-        private static function localCharacterContext():Object {
-            if (!singletons) return null;
-            var controller:Object = singletons["_-t"];
-            if (!controller || !controller.gameMaster || !controller.scene)
-                return null;
-            var master:Object = controller.gameMaster;
-            if (!master.localTurn() || Boolean(master.charging) ||
-                !controller.scene.gameObjectProcessor.isSceneStable())
-                return null;
-            var active:Object = master.activeUnit;
-            if (!active || active.disposed || !active.stable ||
-                int(active.hp) <= 0 || !active.squad ||
-                !active.squad.isLocal())
-                return null;
-            return {master:master, active:active, squad:active.squad};
+        public static function openTargetPicker():void {
+            requestAnalysis(true);
         }
 
-        private static function localCharacterRoster(context:Object):Array {
-            var roster:Array = [];
-            // true retains disposed teammates, preserving key/slot identity
-            // when a character dies. Only up to four hotkeys are exposed.
-            for each (var member:Object in context.squad.getUnits(true)) {
-                if (roster.length >= 4) break;
-                var label:String = "Character " + (roster.length + 1);
-                var identity:String = "";
-                if (member != null) {
-                    try {
-                        var name:String = String(member.getNameHintInfoPanel());
-                        if (name != "" && name != "null") {
-                            name = name.replace(/\s+/g, " ");
-                            label = name.substr(0, 20);
-                        }
-                    } catch (ignoredName:Error) {}
-                    try { identity = String(member.getId()); }
-                    catch (ignoredId:Error) {}
-                }
-                roster.push({
-                    unit:member, active:member === context.active,
-                    hp:member == null ? 0 : int(member.hp),
-                    name:label, id:identity,
-                    available:member != null && !member.disposed &&
-                               int(member.hp) > 0
-                });
-            }
-            return roster;
-        }
-
-        public static function toggleCharacterMenu():void {
-            try {
-                var context:Object = localCharacterContext();
-                if (!context) {
-                    FugasDiagnostics.hideCharacters();
-                    FugasDiagnostics.setStatus(
-                        "Character selection requires a stable local turn.");
-                    return;
-                }
-                if (requested || pending || (shown && shown.shotTrace)) {
-                    FugasDiagnostics.setStatus(
-                        "Finish the current analysis/shot before switching.");
-                    return;
-                }
-                FugasDiagnostics.showCharacters(localCharacterRoster(context));
-            } catch (error:Error) { FugasDiagnostics.report(error); }
-        }
-
-        public static function selectCharacterSlot(slot:int):void {
-            try {
-                if (slot < 1 || slot > 4) return;
-                var context:Object = localCharacterContext();
-                if (!context) {
-                    FugasDiagnostics.setStatus(
-                        "Cannot switch characters outside a stable local turn.");
-                    return;
-                }
-                if (requested || pending || (shown && shown.shotTrace)) {
-                    FugasDiagnostics.setStatus(
-                        "Finish the current analysis/shot before switching.");
-                    return;
-                }
-                var roster:Array = localCharacterRoster(context);
-                if (slot > roster.length || !roster[slot - 1].available) {
-                    FugasDiagnostics.setStatus(
-                        "Character " + slot + " is unavailable.");
-                    return;
-                }
-                var target:Object = roster[slot - 1].unit;
-                if (target.squad !== context.squad) {
-                    FugasDiagnostics.setStatus("Character is not in your squad.");
-                    return;
-                }
-                if (target === context.active) {
-                    FugasDiagnostics.hideCharacters();
-                    FugasDiagnostics.setStatus(
-                        "Character " + slot + " is already active.");
-                    return;
-                }
-                if (!target.stable) {
-                    FugasDiagnostics.setStatus(
-                        "Character " + slot + " is still moving.");
-                    return;
-                }
-                // Preserve engine deactivate/activate/event logic. The
-                // original SwitchTurn implementation calls this exact
-                // public IGameMaster method, rather than just setting
-                // the activeUnit property.
-                context.master["_-i1o"](target);
-                if (context.master.activeUnit !== target) {
-                    FugasDiagnostics.setStatus(
-                        "Game did not accept character " + slot + ".");
-                    return;
-                }
-                // Computed aim belongs to the PREVIOUS active character.
-                selectedTarget = "";
-                shown = null;
-                capture = null;
-                FugasDiagnostics.clearPaths();
-                FugasDiagnostics.hideCharacters();
-                FugasDiagnostics.setStatus(
-                    "Character " + slot + " selected. Press Aim menu to analyze.");
-            } catch (error:Error) { FugasDiagnostics.report(error); }
-        }
-
-        public static function requestAnalysis():void {
+        public static function requestAnalysis(alwaysShowTargets:Boolean = false):void {
             if (requested || pending) {
                 FugasDiagnostics.setStatus("Analysis already in progress.");
                 return;
@@ -227,7 +105,7 @@ package {
                     FugasDiagnostics.setStatus("No living enemy remains to analyze.");
                     return;
                 }
-                if (livingEnemies.length == 1) {
+                if (livingEnemies.length == 1 && !alwaysShowTargets) {
                     // Skip the second menu entirely when there is only one
                     // possible target. This also provides a reliable way to
                     // exercise the bridge even if an Android skin intercepts
@@ -242,7 +120,8 @@ package {
                 // More than one opponent: display the HP selector, but use
                 // stable IDs to handle equal-health enemies correctly.
                 FugasDiagnostics.showTargets(livingEnemies, state.weapon_display, onTargetSelected);
-                FugasDiagnostics.setStatus("Choose enemy HP (ID distinguishes equal health).");
+                FugasDiagnostics.setStatus(
+                    "Choose opponent with 6-9 or click HP (ID distinguishes equal health).");
             } catch (error:Error) { fail(error); }
         }
 

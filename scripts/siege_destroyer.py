@@ -204,7 +204,7 @@ def _permanent(snapshot: dict, terrain: Terrain) -> Terrain:
     encoded = data.get("permanent_data")
     if encoded is None:
         raise ValueError("permanent terrain bitset is missing")
-    return Terrain.from_snapshot({**data, "data": encoded})
+    return Terrain.from_permanent_snapshot(data)
 
 def _seed_variants(snapshot: dict) -> list[GameRNG]:
     source = GameRNG.from_snapshot(snapshot)

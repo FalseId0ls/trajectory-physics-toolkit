@@ -38,6 +38,8 @@ package {
         private static var traceSocket:Socket;
         private static var tracePendingBytes:ByteArray;
         private static var traceReplyLength:int = -1;
+        private static var fireRngSocket:Socket;
+        private static var fireRngFrame:ByteArray;
         // Keys are real AIR physics model instances, not Python guesses.
         private static var watchedPhysics:Dictionary = new Dictionary(true);
         private static var watchedObjectIds:Dictionary = new Dictionary(true);
@@ -445,6 +447,79 @@ package {
                 FugasDiagnostics.mark("RNG capture unavailable: " + rngError);
             }
             return null;
+        }
+
+        /**
+         * Hooked directly into GroundBreakerMissile's original constructor.
+         * The seed is READ (not consumed) at missile creation, unlike the
+         * normal snapshot/ENTER_FRAME probes. The Python bridge receives
+         * it immediately as a separate length-prefixed rng_fire_event.
+         */
+        public static function onGroundBreakerMissileConstructed():void {
+            try {
+                if (singletons == null) return;
+                var rng:Object = captureRngState();
+                if (rng == null) return;
+                var message:Object = {version:2, type:"rng_fire_event",
+                    event:"GroundBreakerMissile.constructor.after_manage",
+                    rng_state:rng, observed_ms:getTimer(),
+                    snapshot_id:shown != null ? shown.result.id : null};
+                if (shown != null && shown.shotTrace != null &&
+                    shown.state.weapon == "GroundBreaker") {
+                    message.elapsed_ms = getTimer() - int(shown.shotTrace.startMs);
+                    shown.shotTrace.fire_rng_hook = {
+                        rng_state:rng, event:message.event,
+                        elapsed_ms:message.elapsed_ms
+                    };
+                }
+                closeFireRngSocket();
+                fireRngFrame = new ByteArray();
+                fireRngFrame.writeUTFBytes(JSON.stringify(message));
+                fireRngSocket = new Socket();
+                fireRngSocket.endian = Endian.BIG_ENDIAN;
+                fireRngSocket.addEventListener(Event.CONNECT, onFireRngConnected);
+                fireRngSocket.addEventListener(ProgressEvent.SOCKET_DATA, onFireRngAck);
+                fireRngSocket.addEventListener(IOErrorEvent.IO_ERROR, onFireRngError);
+                fireRngSocket.addEventListener(SecurityErrorEvent.SECURITY_ERROR, onFireRngError);
+                fireRngSocket.connect("127.0.0.1", 51337);
+            } catch (error:Error) {
+                FugasDiagnostics.mark("Exact constructor RNG unavailable: " + error);
+                closeFireRngSocket();
+            }
+        }
+
+        private static function closeFireRngSocket():void {
+            if (fireRngSocket != null) {
+                fireRngSocket.removeEventListener(Event.CONNECT, onFireRngConnected);
+                fireRngSocket.removeEventListener(ProgressEvent.SOCKET_DATA, onFireRngAck);
+                fireRngSocket.removeEventListener(IOErrorEvent.IO_ERROR, onFireRngError);
+                fireRngSocket.removeEventListener(SecurityErrorEvent.SECURITY_ERROR, onFireRngError);
+                try { fireRngSocket.close(); } catch (ignoredFireClose:Error) { }
+            }
+            fireRngSocket = null;
+            fireRngFrame = null;
+        }
+
+        private static function onFireRngConnected(event:Event):void {
+            if (fireRngSocket == null || fireRngFrame == null) return;
+            try {
+                fireRngSocket.writeUnsignedInt(fireRngFrame.length);
+                fireRngSocket.writeBytes(fireRngFrame);
+                fireRngSocket.flush();
+            } catch (error:Error) {
+                FugasDiagnostics.mark("Fire RNG relay failed: " + error);
+                closeFireRngSocket();
+            }
+        }
+
+        private static function onFireRngAck(event:ProgressEvent):void {
+            FugasDiagnostics.mark("GroundBreaker constructor RNG delivered to Python bridge.");
+            closeFireRngSocket();
+        }
+
+        private static function onFireRngError(event:Event):void {
+            FugasDiagnostics.mark("Fire RNG socket error: " + event);
+            closeFireRngSocket();
         }
 
         private static function send(state:Object):void {
@@ -1212,7 +1287,12 @@ package {
                     rng_at_snapshot:previous.rng_state,
                     event_reason:trace.reason,
                     trigger_elapsed_ms:trace.triggerMs,
-                    fire_time_rng_verified:false,
+                    fire_time_rng_verified:trace.fire_rng_hook != null,
+                    fire_time_rng_source:trace.fire_rng_hook != null ?
+                        "GroundBreakerMissile.constructor.after_manage" : null,
+                    rng_at_missile_creation:trace.fire_rng_hook != null ?
+                        trace.fire_rng_hook.rng_state : null,
+                    fire_rng_hook:trace.fire_rng_hook,
                     samples:trace.samples,
                     physics_events:trace.events,
                     damage_events:trace.damage_events,

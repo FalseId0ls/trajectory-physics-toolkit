@@ -111,7 +111,7 @@ package {
                     try {
                         var name:String = String(member.getNameHintInfoPanel());
                         if (name != "" && name != "null") {
-                            name = name.replace(/\\s+/g, " ");
+                            name = name.replace(/\s+/g, " ");
                             label = name.substr(0, 20);
                         }
                     } catch (ignoredName:Error) {}

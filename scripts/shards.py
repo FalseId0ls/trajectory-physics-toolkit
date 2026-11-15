@@ -738,7 +738,8 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
             trace_out.setdefault("frames", []).append({
                 "tick": _frame,
                 "shards": [
-                    {"index": i, "x": p.x, "y": p.y, "vx": p.dx,
+                    {"index": i, "x": p.x, "y": p.y,
+                     "px": p.px, "py": p.py, "vx": p.dx,
                      "vy": p.dy, "live": p.live}
                     for i, p in enumerate(shards)
                 ],

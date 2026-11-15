@@ -50,6 +50,22 @@ class Terrain:
     # are UNKNOWN and no trajectory may leave this rectangle.
     roi: tuple[int, int, int, int] | None = None
     circle: tuple[int, int, int] | None = None
+    # Exact ORIGINAL GroundTile BitmapData.getPixel 24-bit values, never
+    # reconstructed from occupancy. Packed row-major RGB in ROI bounds.
+    rgb24: bytes | None = None
+    rgb_bounds: tuple[int, int, int, int] | None = None
+    rgb_tile_bounds: tuple[dict, ...] = ()
+
+    def rgb_at(self, x: int, y: int) -> int | None:
+        """Original 0xRRGGBB or None for uncaptured/unknown terrain."""
+        if self.rgb24 is None or self.rgb_bounds is None or not self.covered(x, y):
+            return None
+        left, top, right, bottom = self.rgb_bounds
+        if not (left <= x <= right and top <= y <= bottom):
+            return None
+        offset = ((y - top) * (right - left + 1) + x - left) * 3
+        return ((self.rgb24[offset] << 16) | (self.rgb24[offset + 1] << 8) |
+                self.rgb24[offset + 2])
 
     def covered(self, x: int, y: int, margin: int = 0) -> bool:
         if self.roi is None:
@@ -96,7 +112,75 @@ class Terrain:
             cy = integer(region["cy"], "roi.cy", 0, height - 1)
             radius = integer(region["radius"], "roi.radius", 1, MAX_PIXELS)
             circle = (cx, cy, radius)
-        return cls(width, height, water, bits, (left, top, right, bottom), circle)
+        rgb24 = None
+        rgb_tile_bounds = ()
+        has_rgb = "rgb_data" in data or "rgb_encoding" in data
+        if has_rgb:
+            if data.get("rgb_encoding") != "zlib-base64-rgb24-roi-row-major":
+                raise ValueError("unsupported original terrain RGB encoding")
+            if data.get("rgb_source") != "original TileData.bitmapData.getPixel":
+                raise ValueError("unverified original terrain RGB source")
+            if circle is None:
+                raise ValueError("terrain RGB requires measured circular ROI")
+            size = (right - left + 1) * (bottom - top + 1) * 3
+            payload = base64.b64decode(data["rgb_data"], validate=True)
+            rgb_decoder = zlib.decompressobj()
+            rgb24 = rgb_decoder.decompress(payload, size + 1)
+            if len(rgb24) != size or not rgb_decoder.eof or (
+                    rgb_decoder.unused_data or rgb_decoder.unconsumed_tail):
+                raise ValueError("terrain RGB length or zlib stream mismatch")
+            tiles = data.get("rgb_tile_bounds")
+            if not isinstance(tiles, list) or not tiles:
+                raise ValueError("original terrain RGB requires real tile metadata")
+            for tile in tiles:
+                if not isinstance(tile, dict):
+                    raise ValueError("invalid RGB tile descriptor")
+                for field in ("x", "y", "width", "height"):
+                    integer(tile[field], "rgb_tile." + field, -MAX_PIXELS, MAX_PIXELS)
+                if tile["width"] <= 0 or tile["height"] <= 0:
+                    raise ValueError("invalid RGB tile bitmap size")
+                for field in ("tile_x", "tile_y", "bd_x", "bd_y"):
+                    number(tile[field], "rgb_tile." + field, -MAX_PIXELS, MAX_PIXELS)
+            rgb_tile_bounds = tuple(tiles)
+            # Independently cross-check each real RGB pixel against the
+            # original observed Scene.hitTestPoint occupancy. Permanent
+            # terrain is OR'd in Scene.hitTestPoint but is not destructible.
+            perm = data.get("permanent_data")
+            if perm is None:
+                raise ValueError("RGB terrain needs original permanent-data bitset")
+            perm_compressed = base64.b64decode(perm, validate=True)
+            perm_decoder = zlib.decompressobj()
+            permanent = perm_decoder.decompress(perm_compressed, expected + 1)
+            if (len(permanent) != expected or not perm_decoder.eof or
+                    perm_decoder.unused_data or perm_decoder.unconsumed_tail):
+                raise ValueError("invalid permanent terrain for RGB cross-check")
+            cx, cy, radius = circle
+            checked = 0
+            row_stride = (width + 7) // 8
+            rgb_stride = (right - left + 1) * 3
+            for y in range(top, bottom + 1):
+                ry = y - cy
+                for x in range(left, right + 1):
+                    if (x - cx) ** 2 + ry * ry > radius * radius:
+                        continue
+                    checked += 1
+                    pixel_pos = (y - top) * rgb_stride + (x - left) * 3
+                    rgb_solid = bool(rgb24[pixel_pos] | rgb24[pixel_pos + 1] |
+                                     rgb24[pixel_pos + 2])
+                    mask = 128 >> (x & 7)
+                    pixel_pos_bits = y * row_stride + (x >> 3)
+                    solid = bool(bits[pixel_pos_bits] & mask)
+                    permanent_solid = bool(permanent[pixel_pos_bits] & mask)
+                    if solid != (rgb_solid or permanent_solid):
+                        raise ValueError(
+                            f"original RGB/occupancy mismatch at ({x},{y})")
+            if (data.get("rgb_checked_pixels") is not None and
+                    integer(data["rgb_checked_pixels"], "rgb_checked_pixels",
+                            0, MAX_PIXELS) != checked):
+                raise ValueError("RGB coverage count does not match ROI")
+        return cls(width, height, water, bits, (left, top, right, bottom),
+                   circle, rgb24, (left, top, right, bottom) if rgb24 is not None else None,
+                   rgb_tile_bounds)
 
     def solid(self, x: int, y: int) -> bool:
         if x < 0 or x >= self.width or y < 0 or y >= self.height:

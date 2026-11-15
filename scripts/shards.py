@@ -701,8 +701,12 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
     # EVERY shard detonate one movement frame late. AIR snapshot 2 proves
     # the original first fuse 40 explodes after 39 movement updates:
     # (1460,1096), not Python's old (1458,1099).
+    # Original Scene.FRAME listener also runs on the spawn frame.
+    # Use BouncingShard.onFrame's actual uint32 decrement and ==0
+    # condition, rather than duplicating an unbounded Python counter.
+    from avm2_shard_events import shard_frame_tick
     for shard in shards:
-        shard.fuse -= 1
+        shard.fuse, _ = shard_frame_tick(shard.fuse, disposed=not shard.live)
     for _frame in range(MAX_FRAMES):
         for state in states:
             step_worm(world, state, gravity, trace_out, _frame)
@@ -712,8 +716,8 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
         for shard in shards:
             if shard.live:
                 live_shards = True
-                shard.fuse -= 1
-                if shard.fuse <= 0:
+                shard.fuse, expired = shard_frame_tick(shard.fuse)
+                if expired:
                     shard.live = False
                     explode(world, shard.x, shard.y, SHARD_CRATER, SHARD_DAMAGE,
                             SHARD_DAMAGE_RADIUS, states, shards,

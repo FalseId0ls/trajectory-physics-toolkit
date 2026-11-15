@@ -1400,6 +1400,43 @@ package {
             }
         }
 
+        /**
+         * Same damage labels as PR #18: actual observed HP loss compared
+         * against the eight-scenario mean, AND the captured-snapshot seed.
+         * The bridge now sends this summary even without --dump-snapshots.
+         * The snapshot seed is not verified to be the RNG at shot time.
+         */
+        private static function siegeDamageSummary(result:Object):String {
+            if (result.observed_target_hp_loss == null ||
+                !isFinite(Number(result.observed_target_hp_loss)))
+                return "SIEGE: actual target HP loss unavailable. " +
+                    "Last observed target frame is missing; do not infer damage.";
+            var actualDamage:Number = Number(result.observed_target_hp_loss);
+            var message:String = "SIEGE REAL HP LOSS " + actualDamage.toFixed(0);
+            if (result.predicted_expected_damage != null &&
+                isFinite(Number(result.predicted_expected_damage))) {
+                var avg:Number = Number(result.predicted_expected_damage);
+                var avgDelta:Number = actualDamage - avg;
+                message += " | AVG " + avg.toFixed(1) +
+                    " | DELTA(actual-avg) " + (avgDelta >= 0 ? "+" : "") +
+                    avgDelta.toFixed(1) + " HP";
+            } else {
+                message += " | scenario average unavailable";
+            }
+            if (result.predicted_snapshot_seed_damage != null &&
+                isFinite(Number(result.predicted_snapshot_seed_damage))) {
+                var seeded:Number = Number(result.predicted_snapshot_seed_damage);
+                var seedDelta:Number = actualDamage - seeded;
+                message += "\nSEED " + seeded.toFixed(0) +
+                    " | DELTA(actual-seed) " + (seedDelta >= 0 ? "+" : "") +
+                    seedDelta.toFixed(1) + " HP";
+            }
+            if (result.damage_outside_modeled_range === true)
+                message += "\nOUTSIDE MODELED DAMAGE RANGE.";
+            message += "\nRNG at fire not verified. Physics not verified.";
+            return message;
+        }
+
         private static function onTraceData(event:ProgressEvent):void {
             if (!traceSocket) return;
             try {
@@ -1412,45 +1449,23 @@ package {
                 if (traceSocket.bytesAvailable < traceReplyLength) return;
                 var result:Object = JSON.parse(traceSocket.readUTFBytes(traceReplyLength));
                 if (result.status == "trace_saved") {
-                    FugasDiagnostics.mark("Shot trace saved by bridge.");
-                    if (result.prediction_contradicted === true) {
+                    FugasDiagnostics.mark("Shot trace received by bridge.");
+                    if (result.physics_diff_saved != null)
+                        FugasDiagnostics.mark(
+                            "Physics differential recorded (NOT engine verified).");
+                    if (result.weapon == "Mortar") {
+                        // Siege's real HP comparison must NOT depend on
+                        // a saved physics-diff file or on RGB diagnostics.
+                        FugasDiagnostics.setStatus(siegeDamageSummary(result));
+                    } else if (result.prediction_contradicted === true) {
                         FugasDiagnostics.mark("GAME DISAGREES with modeled drowning!");
                         FugasDiagnostics.setStatus(
                             "GAME-OBSERVED FALSE POSITIVE: enemy survived. " +
                             "Physics validation report saved; model needs correction.");
-                    } else if (result.physics_diff_saved != null) {
-                        FugasDiagnostics.mark(
-                            "Physics differential recorded (NOT engine verified).");
-                        if (result.weapon == "Mortar") {
-                            if (result.observed_target_hp_loss != null) {
-                                var actualDamage:Number = Number(result.observed_target_hp_loss);
-                                var hasSeed:Boolean = result.predicted_snapshot_seed_damage != null;
-                                var hasMean:Boolean = result.predicted_expected_damage != null;
-                                var damageMessage:String =
-                                    "SIEGE DESTROYER REAL DAMAGE: " + actualDamage.toFixed(0) + " HP";
-                                if (hasSeed) {
-                                    var seedDamage:Number = Number(result.predicted_snapshot_seed_damage);
-                                    damageMessage += " | snapshot-seed prediction " +
-                                        seedDamage.toFixed(0) + " HP | seed delta " +
-                                        (actualDamage - seedDamage).toFixed(0) + " HP";
-                                } else {
-                                    damageMessage += " | snapshot-seed prediction unavailable";
-                                }
-                                if (hasMean) {
-                                    var meanDamage:Number = Number(result.predicted_expected_damage);
-                                    damageMessage += " | RNG scenario mean " + meanDamage.toFixed(1) + " HP";
-                                }
-                                damageMessage += ". Seed at fire NOT verified; physics NOT verified. Trace/diff saved.";
-                                FugasDiagnostics.setStatus(damageMessage);
-                            } else {
-                                FugasDiagnostics.setStatus(
-                                    "Siege Destroyer shot trace and physics diff saved. " +
-                                    "Actual target damage not fully observed.");
-                            }
-                        }
                     }
-                } else
+                } else {
                     FugasDiagnostics.mark("Shot trace acknowledgment: " + result.status);
+                }
                 closeTraceSocket();
             } catch (error:Error) {
                 FugasDiagnostics.mark("Shot trace acknowledgment failed: " + error);

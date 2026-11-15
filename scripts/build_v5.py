@@ -24,25 +24,23 @@ def inject(source, reference, instructions):
 
 
 def hook_groundbreaker_missile(source):
-    """Read live RNG at the *real* missile constructor, before shard RNG.
+    """Instrument only the real GroundBreakerMissile constructor, fail closed.
 
-    Locate the unique original GroundBreakerMissile constructor manage()
-    and its return; fail closed if an updated game has a different body.
-    The injected call is stack-neutral and does not consume RNG or alter
-    gameplay. The original pcode constructor ends with manage(); return.
+    Its recovered pcode ends in gameObjectProcessor.manage(this); returnvoid.
+    The call is stack-neutral and reads the live RNG without advancing it.
     """
     marker = re.compile(
-        r'(?m)(^[ \\t]*callpropvoid [^\\n]*"manage"\\), 1\\s*\\n)([ \\t]*returnvoid\\b)')
+        r'(?m)(^[ \t]*callpropvoid [^\n]*"manage"\), 1[ \t]*\n)([ \t]*returnvoid\b)')
     matches = list(marker.finditer(source))
     if len(matches) != 1:
         raise ValueError("expected one GroundBreakerMissile constructor manage()/return")
     match = matches[0]
     if (source.rfind("constructsuper 4", 0, match.start())
             < source.rfind("end ; code", 0, match.start())):
-        raise ValueError("GroundBreakerMissile hook is not within its constructor")
-    snippet = ('      getlex QName(PackageNamespace("", "#0"), "FugasAimMod")\\n'
+        raise ValueError("GroundBreakerMissile hook is not within constructor")
+    snippet = ('      getlex QName(PackageNamespace("", "#0"), "FugasAimMod")\n'
                '      callpropvoid QName(PackageNamespace("", "#0"), '
-               '"onGroundBreakerMissileConstructed"), 0\\n')
+               '"onGroundBreakerMissileConstructed"), 0\n')
     return source[:match.start(2)] + snippet + source[match.start(2):]
 
 

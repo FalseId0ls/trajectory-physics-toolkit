@@ -78,22 +78,50 @@ def step_source_rolling(world, worm, trace_out=None, frame_tick=-1):
         walk_energy=worm.walk_energy)
 
     def unit_collisions(_engine):
-        # Physics.processEachUnitCollidingUnits source: only stable,
-        # nearby models, excluding self. Active shooter is exempt from
-        # the transfer impulse in UnitPhysicModel.processUnit.
+        # Invoke the translated ORIGINAL Physics.processEachUnitCollidingUnits
+        # and UnitPhysicModel.processUnit instead of the older ad-hoc
+        # first-match approximation. The pcode iterates the entire cached
+        # unit vector; processUnit ALWAYS returns false, so *multiple*
+        # simultaneously overlapping units must each receive a transfer.
+        # The active shooter is excluded from impulse, not enumeration.
+        # Unit cache order is the captured snapshot's unit order.
+        from types import SimpleNamespace
+        from avm2_physics_queries import process_each_unit_colliding_units
+        candidates = []
         for other in getattr(world, "siege_worms", ()):
-            if (other is worm or other.state != "standing"
-                    or other.state in ("dead", "drowned", "lost")):
+            if other is worm:
                 continue
-            if (abs(other.x - _engine.x) < 16
-                    and abs(other.y - _engine.y) < 36):
-                _engine.has_unit_collision = True
-                if other.ident != getattr(world, "active_shooter_id", None):
-                    other.rollable = True
-                    other.rolling = as3_int(_engine.rolling * .9)
-                    other.state = "rolling"
-                    _engine.rolling = as3_int(_engine.rolling * .4)
-                return
+            model = SimpleNamespace(
+                x=other.x, y=other.y, stable=other.state == "standing",
+                rollable=other.rollable, rolling=other.rolling)
+            candidate = SimpleNamespace(
+                disposed=other.state in ("dead", "drowned", "lost"),
+                stable=other.state == "standing",
+                _worm=other, _model=model,
+                get_physic_model=lambda m=model: m)
+            candidates.append(candidate)
+        active_id = getattr(world, "active_shooter_id", None)
+        active = next((c for c in candidates
+                       if c._worm.ident == active_id), None)
+
+        class _ProcessUnits:
+            def process_unit(self, unit):
+                # Source UnitPhysicModel.processUnit transfers 90% of
+                # rolling to the other UnitPhysicModel, retains 40%,
+                # and returns false even after an actual collision.
+                keep_going = _engine.process_unit(unit, active_unit=active)
+                if unit is not active:
+                    state = unit._worm
+                    state.rollable = unit._model.rollable
+                    state.rolling = unit._model.rolling
+                    if not unit.stable:
+                        unit._model.stable = False
+                        state.state = ("rolling" if state.rolling
+                                       else "falling")
+                return keep_going
+
+        process_each_unit_colliding_units(
+            _engine, _ProcessUnits(), candidates)
 
     def move_roll(s, desired_x):
         engine.x, engine.y = s.x, s.y

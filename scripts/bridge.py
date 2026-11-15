@@ -409,6 +409,41 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                                          result["observed_target_hp_loss"],
                                          result["predicted_expected_damage"],
                                          result["damage_outside_modeled_range"])
+                                # Optional INDEPENDENT source-conditioned replay
+                                # with all worm, main/shard and terrain-hit
+                                # ledgers. Do not let a replay error prevent
+                                # the raw original AIR trace/diff from saving.
+                                try:
+                                    from siege_live_diff import replay as replay_siege
+                                    detailed = replay_siege(original, snapshot)
+                                    ledger_path = self.server.snapshot_dir / (
+                                        f"siege-ledger-{time.time_ns()}.json")
+                                    ledger_path.write_text(json.dumps(
+                                        detailed, indent=2, allow_nan=False),
+                                        encoding="utf-8")
+                                    result["siege_replay_saved"] = str(ledger_path)
+                                    discrepancies = [
+                                        row for row in detailed.get(
+                                            "all_unit_differences", [])
+                                        if row.get("status") == "compared" and (
+                                            row.get("hp_delta_model_minus_game")
+                                            or row.get("x_delta_model_minus_game")
+                                            or row.get("y_delta_model_minus_game"))]
+                                    LOG.info(
+                                        "Mortar exact-seed replay: file=%s; "
+                                        "real target HP loss=%s; modeled=%s; "
+                                        "different units=%s; first crater mismatch=%s",
+                                        ledger_path, detailed.get("actual_loss"),
+                                        (detailed.get("model") or {}).get("hp_loss"),
+                                        len(discrepancies),
+                                        next((i for i, row in enumerate(
+                                            detailed.get("ordered_ground_damage_pairs", []))
+                                              if not row.get("match")), None))
+                                except (OSError, ValueError, TypeError, KeyError,
+                                        ImportError) as ledger_error:
+                                    LOG.warning(
+                                        "Mortar detailed replay unavailable: %s",
+                                        ledger_error)
                             LOG.info("game-vs-solver physics diff: %s; "
                                      "contradiction=%s",
                                      output, result["prediction_contradicted"])

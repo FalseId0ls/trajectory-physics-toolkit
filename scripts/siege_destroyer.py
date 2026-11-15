@@ -9,6 +9,11 @@ Original AIR source:
   getNumInRange (whose span is hi-lo+1), spawn offset 10, power 15/5,
   and explodes on FIRST ground/unit contact.
 
+Weapon ID 304 (Mortar upgrade 1, clever shards) has STATIC numbers
+from config.weapon.WeaponsConfig.pcode and
+config.craft.weapon.WeaponUpgradeConfig.pcode. Its properties and secondary
+ammo values do NOT require reading protected traits at runtime.
+
 All scenarios are reproducible. The fixed-seed ensemble is a numerical
 EXPECTATION ESTIMATE, not an exact mathematical expectation or a promise
 that snapshot-seed RNG still equals the actual RNG when the user fires.
@@ -41,6 +46,29 @@ EXTRA_ANGLE = math.pi / 36          # 5 degrees
 EXTRA_FRAME_INTERVAL = 11          # frames.value > 10, then reset to 0
 ENSEMBLE_SIZE = 8
 MAX_FRAMES = 320
+
+# ORIGINAL GAME DATA, not inferred from damage readings:
+# config/weapon/WeaponsConfig.pcode, Weapons.MORTAR (ID 9):
+#   params: damage=35, damageRadius=80, explosionRadius=50
+#   secondaryParams: damage=25, damageRadius=40, explosionRadius=20
+#   property: additionalMissile=0, cleverShards=false.
+# config/craft/weapon/WeaponUpgradeConfig.pcode (ID 304,
+#   MORTAR.NAME.U1 / MortarUpg1 / AmMortarUpg1):
+#   params.damage=45, property.cleverShards=true, with no extra missile
+#   count or secondaryParams override.
+# model/items/_-V1l.initFromConfig() updates individual params keys in the
+# existing parameter sets, leaving unspecified base fields intact.
+SIEGE_DESTROYER_CONFIG = {
+    "source_weapon_id": 304,
+    "main_damage": 45.0,
+    "main_damage_radius": 80.0,
+    "main_explosion_radius": 50.0,
+    "shard_damage": 25.0,
+    "shard_damage_radius": 40.0,
+    "shard_explosion_radius": 20.0,
+    "clever_shards": True,
+    "extra_missiles": 0,
+}
 
 @dataclass
 class _Actor:
@@ -84,24 +112,40 @@ def _barrel(angle: float, profile: dict, direction: int) -> tuple[float, float]:
             cy + bx * math.sin(angle) + direction * by * math.cos(angle))
 
 def _check_profile(snapshot: dict) -> dict:
-    profile = snapshot.get("mortar_upgrade")
-    if not isinstance(profile, dict) or profile.get("valid") is not True:
-        raise ValueError("new SWF Mortar upgrade capture required")
-    if profile.get("barrel_geometry_valid") is not True:
-        raise ValueError("off-grid barrel geometry was not captured")
-    if profile.get("shard_params_valid") is not True:
-        raise ValueError("secondary ammo paramSetEx could not be read")
-    if not isinstance(profile.get("clever_shards"), bool):
-        raise ValueError("cleverShards capture unavailable")
-    integer(profile["extra_missiles"], "Mortar additionalMissile", 0, 12)
-    if not isinstance(profile.get("barrel_center"), list) or len(profile["barrel_center"]) != 2:
-        raise ValueError("invalid Mortar barrel center")
-    for v in (*profile["barrel_center"], profile.get("barrel_x"), profile.get("barrel_y")):
-        number(v, "Mortar barrel parameter", -100000, 100000)
-    for field_name in ("shard_damage", "shard_damage_radius", "shard_explosion_radius"):
-        number(profile[field_name], field_name, 0, 100000)
-    if profile["shard_damage_radius"] <= 0:
-        raise ValueError("shard damage radius must be positive")
+    """Version-specific original-game data for Mortar upgrade ID 304.
+
+    The SWF only needs to identify the EQUIPPED variant. Older clients
+    already identify cleverShards via weapon_display="Siege Destroyer".
+    Ignore legacy mortar_upgrade JSON, including any failed protected
+    property access. Do not accept caller-supplied shard numbers.
+    """
+    if snapshot.get("weapon") != "Mortar":
+        raise ValueError("Siege Destroyer requires Mortar class")
+    variant = snapshot.get("mortar_variant")
+    display = snapshot.get("weapon_display")
+    if variant is None and display == "Siege Destroyer":
+        variant = "siege_destroyer"  # older SWF compatibility
+    if variant != "siege_destroyer":
+        raise ValueError("unsupported Mortar upgrade; requires clever-shard ID 304")
+    if display not in (None, "", "Siege Destroyer"):
+        raise ValueError("Mortar variant conflicts with equipped weapon display")
+    profile = dict(SIEGE_DESTROYER_CONFIG)
+    # Existing SWFs already send primary ammo numbers. They are NOT used
+    # as the weapon configuration; reject a different game revision or
+    # extra nonconfig damage modifier instead of silently scoring the
+    # wrong equipped weapon.
+    for captured, key in (
+        ("damage", "main_damage"),
+        ("damage_radius", "main_damage_radius"),
+        ("explosion_radius", "main_explosion_radius"),
+    ):
+        if captured in snapshot:
+            value = number(snapshot[captured], captured, 0, 100000)
+            if abs(value - profile[key]) > 0.00001:
+                raise ValueError(
+                    "equipped Mortar %s=%s differs from static ID 304 %s; "
+                    "check game version or active modifiers" %
+                    (captured, value, profile[key]))
     return profile
 
 def _stats_complete(worms: list[Worm]) -> bool:
@@ -242,11 +286,11 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
     extra_count = int(profile["extra_missiles"])
     shots_fired = 1
     frames_since_extra = 0
-    main_damage = float(snapshot["damage"])
-    main_radius = float(snapshot["damage_radius"])
-    main_crater = max(0, int(snapshot["explosion_radius"]) - 1)
-    shard_damage = float(profile["shard_damage"])
-    shard_radius = float(profile["shard_damage_radius"])
+    main_damage = profile["main_damage"]
+    main_radius = profile["main_damage_radius"]
+    main_crater = max(0, int(profile["main_explosion_radius"]) - 1)
+    shard_damage = profile["shard_damage"]
+    shard_radius = profile["shard_damage_radius"]
     shard_crater = max(0, int(profile["shard_explosion_radius"]) - 1)
     details = {"damage_events": [], "explosions": [], "include_frames": False}
     for tick in range(MAX_FRAMES):
@@ -418,6 +462,8 @@ def maximize_mortar_damage(snapshot: dict) -> dict:
               "total_damage_scenarios": ENSEMBLE_SIZE,
               "additional_missiles": profile["extra_missiles"],
               "clever_shards": profile["clever_shards"],
+              "source_weapon_id": profile["source_weapon_id"],
+              "weapon_config_source": "static_original_pcode",
               "angles_checked": len(jobs),
               "angles_fully_modeled": len(complete),
               "complete_angle_search": incomplete_count == 0,

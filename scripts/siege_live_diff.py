@@ -19,6 +19,47 @@ from game_rng import GameRNG
 import siege_destroyer as siege
 
 
+def observed_zero_dx_target_moves(trace: dict, target_id: str) -> list[dict]:
+    """Find sampled X displacement while both snapshots report zero dx.
+
+    Report OBSERVED positions and velocities, not a guessed cause.
+    Rolling, crawling, contact correction, scene mutation, and unseen
+    intermediate physics updates are all possible explanations.
+    """
+    transitions = []
+    previous = None
+    for frame in trace.get("samples", []):
+        target = next((w for w in frame.get("units", [])
+                       if isinstance(w, dict)
+                       and str(w.get("id")) == str(target_id)), None)
+        if target is None:
+            continue
+        phys = target.get("physics") or {}
+        try:
+            current = {
+                "ms": frame.get("elapsed_ms"),
+                "scene_frame": frame.get("scene_frame"),
+                "x": int(target["x"]), "y": int(target["y"]),
+                "dx": float(phys.get("dx", target.get("speed_x"))),
+                "hp": float(target["hp"]),
+                "rolling": target.get("rolling"), "crawling": target.get("crawling"),
+            }
+        except (TypeError, ValueError, KeyError):
+            previous = None
+            continue
+        if (previous is not None and current["x"] != previous["x"]
+                and current["hp"] == previous["hp"]
+                and current["dx"] == previous["dx"] == 0.0):
+            transitions.append({
+                "before": previous, "after": current,
+                "status": "observed_zero_dx_displacement",
+                "explanation": "cause unknown; compare rolling, crawling, "
+                               "collision corrections and event order",
+            })
+        previous = current
+    return transitions
+
+
 def replay(snapshot: dict, trace: dict) -> dict:
     if snapshot.get("weapon") != "Mortar" or trace.get("weapon") != "Mortar":
         raise ValueError("requires Mortar snapshot and shot trace")
@@ -215,6 +256,8 @@ def replay(snapshot: dict, trace: dict) -> dict:
         "real_target_hits": observed, "nearest_hit_pairs": aligned,
         "unmatched_modeled_hits": remaining, "shard_launches": spawns,
         "projectile_ticks": projectile_steps, "target_movement_ticks": worm_steps,
+        "observed_target_zero_dx_moves":
+            observed_zero_dx_target_moves(trace, target_id),
         "all_unit_differences": all_unit_discrepancies,
         "real_ground_damage_events": real_craters,
         "ordered_ground_damage_pairs": crater_pairs,

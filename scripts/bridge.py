@@ -346,44 +346,6 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                     raise ValueError("request length exceeds limit")
                 frame = recv_exact(self.request, size)
                 snapshot = json.loads(frame)
-                if (isinstance(snapshot, dict) and
-                        snapshot.get("type") == "rng_fire_event"):
-                    # The SWF invokes this at the actual original AIR
-                    # GroundBreakerMissile constructor, not at ENTER_FRAME.
-                    # Store separately: an event-time state cannot rewrite
-                    # a prediction already made from a prior snapshot.
-                    from game_rng import GameRNG
-                    if snapshot.get("version") != 2 or snapshot.get("event") != (
-                            "GroundBreakerMissile.constructor.after_manage"):
-                        raise ValueError("unrecognized RNG fire-event source")
-                    observed = GameRNG.from_snapshot(snapshot)
-                    if isinstance(snapshot.get("snapshot_id"), bool) or (
-                            snapshot.get("snapshot_id") is not None and not
-                            isinstance(snapshot.get("snapshot_id"), int)):
-                        raise ValueError("invalid RNG fire-event snapshot_id")
-                    if getattr(self.server, "snapshot_dir", None) is not None:
-                        location = self.server.snapshot_dir / (
-                            f"rng-fire-{time.time_ns()}.json")
-                        with location.open("xb") as saved:
-                            saved.write(frame)
-                        LOG.info("original AIR missile-constructor RNG: "
-                                 "snapshot=%s seed=%s counter=%s saved=%s",
-                                 snapshot.get("snapshot_id"), observed.seed,
-                                 observed.counter, location)
-                    else:
-                        LOG.info("original AIR missile-constructor RNG: "
-                                 "snapshot=%s seed=%s counter=%s "
-                                 "(use --dump-snapshots to save)",
-                                 snapshot.get("snapshot_id"), observed.seed,
-                                 observed.counter)
-                    result = {"version": 2, "status": "rng_saved",
-                              "snapshot_id": snapshot.get("snapshot_id"),
-                              "rng_at_missile_creation": observed.state()}
-                    reply = json.dumps(
-                        result, separators=(",", ":")).encode("utf-8")
-                    self.request.sendall(
-                        struct.pack(">I", len(reply)) + reply)
-                    continue
                 if (isinstance(snapshot, dict) and snapshot.get("type") == "shot_trace"):
                     # Diagnostic-only telemetry from an observed live shot.
                     # It never affects physics, a saved snapshot or the

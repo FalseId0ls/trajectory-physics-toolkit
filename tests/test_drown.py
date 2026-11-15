@@ -33,6 +33,23 @@ class DrowningTests(unittest.TestCase):
         self.assertEqual(result["taps_up"], 0)
         self.assertEqual(result["taps_down"], 0)
 
+    def test_fast_oblique_contact_bounces_instead_of_stopping(self):
+        # Original UnitPhysicModel.processCollision tests
+        # abs(dx / dy) < 0.1 || speed < 4 before its stopUnit branch.
+        # This contact has support below but is fast and oblique.
+        from drown_solver import worm_collide
+        ground = lambda x, y: y >= 30
+        result = worm_collide(ground, 10, 10, 11, 11, 15.0, 4.0)
+        self.assertEqual(result, (10, 11, -4.5, 4.0, False))
+
+    def test_slow_or_near_vertical_contact_still_lands(self):
+        from drown_solver import worm_collide
+        ground = lambda x, y: y >= 30
+        slow = worm_collide(ground, 10, 10, 11, 11, 1.0, 2.0)
+        self.assertEqual(slow, (11, 10, 0.0, 0.0, True))
+        vertical = worm_collide(ground, 10, 10, 11, 11, 0.2, 5.0)
+        self.assertEqual(vertical, (11, 10, 0.0, 0.0, True))
+
     def test_permanent_floor_cannot_be_carved(self):
         s = drowning_snapshot()
         s["terrain"]["permanent_data"] = terrain(900, 300, lambda x, y: y == 220)["data"]

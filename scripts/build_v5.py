@@ -31,15 +31,25 @@ def hook_scene_ground_rgb(source):
     CPU bitmap used for collision. Cloning the array in the injected AS3
     leaves real game drawing and RNG untouched.
     """
-    refs = re.findall(r'(?m)^\s*refid "([^"]*SceneGround[^"]*/init)"', source)
-    if len(refs) != 1:
-        raise ValueError("expected one original SceneGround.init method")
-    reference = refs[0]
-    start = source.index('refid "' + reference + '"')
-    end = source.find("end ; code", start)
-    body = source[start:end]
-    if '"tileDataArray"' not in body or '"repeatCall"' not in body:
-        raise ValueError("SceneGround.init no longer consumes original TileData array")
+    # The original class has several 'init' reference labels. Identify
+    # the actual method by its source call to juggler.repeatCall on
+    # GeneratedTilesData.tileDataArray, not by an ambiguous /init name.
+    candidates = []
+    for match in re.finditer(r'"tileDataArray"', source):
+        if '"repeatCall"' not in source[match.end():match.end() + 500]:
+            continue
+        preceding = source.rfind('refid "', 0, match.start())
+        if preceding < 0:
+            continue
+        reference = source[preceding + len('refid "'):]
+        reference = reference.split('"', 1)[0]
+        end = source.find("end ; code", preceding)
+        if preceding < match.start() < end:
+            candidates.append(reference)
+    if len(candidates) != 1:
+        raise ValueError("expected one SceneGround tileDataArray/repeatCall "
+                         "init method, found " + repr(candidates))
+    reference = candidates[0]
     instructions = (
         '      getlex QName(PackageNamespace("", "#0"), "FugasAimMod")\n'
         '      getlocal0\n'

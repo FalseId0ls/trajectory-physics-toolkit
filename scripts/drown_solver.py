@@ -338,7 +338,7 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
                     if w.id == str(shooter_info.get("id"))), None)
     jobs = [
         (batch, terrain, permanent, worms, gravity,
-         max(0, math.floor(radius) - 1), damage, damage_radius,
+         math.floor(radius), damage, damage_radius,
          samples, snapshot.get("id"), seed_state, shooter)
         for batch in batch_groups if batch
     ]
@@ -571,10 +571,14 @@ def analyze_drown(snapshot: dict) -> dict:
                                   wind_ax, trajectory, start=start)
             if impact is None:
                 continue
-            # The damage circle is kept slightly smaller than the game crater
-            # to avoid predicting through marginal antialiased terrain.
+            # Use the original GroundBreaker radius in every solver path.
+            # Crater's circle mask is an approximation of Flash BEST ERASE;
+            # reduce raster uncertainty in the renderer, NOT by modifying
+            # the original game's weapon constant.
+            crater_radius = (math.floor(radius) if weapon == "GroundBreaker"
+                             else max(0, math.floor(radius) - 1))
             crater = Crater(terrain, permanent, impact.x, impact.y,
-                            max(0, math.floor(radius) - 1))
+                            crater_radius)
             for target in worms:
                 if selected and target.id != selected:
                     continue

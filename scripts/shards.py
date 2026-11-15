@@ -211,6 +211,14 @@ class WormState:
     state: str = "standing"  # standing|falling|drowned|dead|lost
     path: list = field(default_factory=list)
     damage_stats: dict | None = None
+    # Production Siege can opt into the original UnitPhysicModel rolling
+    # path. GroundBreaker remains on its previously validated fall model.
+    use_source_rolling: bool = False
+    rollable: bool = False
+    rolling: int = 0
+    roll_distance: int = 0
+    crawling: int = 0
+    walk_energy: int = 0
 
     @classmethod
     def from_worm(cls, worm: Worm) -> "WormState":
@@ -225,7 +233,7 @@ class WormState:
         # After the LAST shard explodes there are no future impulse
         # sources. Standing units are fully resolved, not an excuse
         # to run all 250 frame slots. A falling unit must continue.
-        return self.state != "falling"
+        return self.state not in ("falling", "rolling")
 
 
 @dataclass
@@ -255,7 +263,11 @@ def knockback_pop(worm: WormState, bx: int, by: int, power: float) -> None:
         worm.dy = -2.0
     if abs(worm.dx) < 0.2 + EPSILON:
         worm.dx = -0.2 if worm.dx < 0 else 0.2
-    if worm.state == "standing":
+    if worm.use_source_rolling and math.hypot(worm.dx, worm.dy) > 3.0:
+        # Original UnitObject.onDamaged: speed > 3 => rotateUntilStable,
+        # which sets UnitPhysicModel.rollable until its stable event.
+        worm.rollable = True
+    if worm.state in ("standing", "rolling"):
         worm.state = "falling"
 
 
@@ -341,6 +353,10 @@ def step_worm(world: World, worm: WormState, gravity: float,
     calls reconstructed UnitPhysicModel terrain responses and cannot
     claim complete AIR Scene/collision-event parity.
     """
+    if worm.use_source_rolling and worm.rolling != 0:
+        from siege_unit_roll import step_source_rolling
+        step_source_rolling(world, worm, trace_out, frame_tick)
+        return
     if worm.state != "falling":
         return
     from avm2_generic_motion import MotionBody, MotionHooks, next_state
@@ -389,16 +405,24 @@ def step_worm(world: World, worm: WormState, gravity: float,
                 "frame": frame_tick, "type": "worm_collision",
                 "id": worm.ident, "x": state.x, "y": state.y,
             })
-        px, py, dx, dy, stopped = worm_collide(
-            world.solid, old_x, old_y, state.x, state.y,
-            state.dx, state.dy)
-        state.x, state.y = px, py
-        state.px, state.py = float(px), float(py)
-        state.dx, state.dy = dx, dy
-        state.stopped = True  # ends this frame's remaining substeps
-        if stopped:
-            state.stable = True
-            worm.state = "standing"
+        if worm.use_source_rolling:
+            from siege_unit_roll import process_ground_contact
+            process_ground_contact(world, worm, state, old_x, old_y,
+                                   trace_out)
+            state.stopped = True  # original processCollision calls stop()
+            if worm.state == "standing":
+                state.stable = True
+        else:
+            px, py, dx, dy, stopped = worm_collide(
+                world.solid, old_x, old_y, state.x, state.y,
+                state.dx, state.dy)
+            state.x, state.y = px, py
+            state.px, state.py = float(px), float(py)
+            state.dx, state.dy = dx, dy
+            state.stopped = True  # ends this frame's remaining substeps
+            if stopped:
+                state.stable = True
+                worm.state = "standing"
 
     hooks = MotionHooks(
         check_bounds=bounds, hit_ground=ground,

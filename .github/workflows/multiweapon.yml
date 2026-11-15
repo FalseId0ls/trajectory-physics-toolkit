@@ -19,6 +19,7 @@ on:
       - feat/physics-pcode-port-pass2
       - feat/physics-pcode-port-pass4
       - feat/physics-pcode-port-pass5
+      - feat/deterministic-physics-end-to-end
   workflow_dispatch:
 
 jobs:

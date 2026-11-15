@@ -60,6 +60,60 @@ in the latest GroundBreaker `run_sample()`; this is **not** an omitted
 feature in the newest commit. Earlier summaries based on older branches
 incorrectly described it as Siege-only.
 
+
+## AIR pixel-level crater audit (source-radius finding)
+
+A new standalone audit, \`scripts/groundbreaker_raster_probe.py\`, uses
+\`tests/fixtures/groundbreaker_live/shot1_snapshot.json\` and the recorded
+\`shot1_trace_compact.json\`. It applies **original** recorded
+\`terrain_damage_events\` centers/timestamps (not Python predicted contacts),
+then compares the game's 13×13 \`shard_ground_probes\` at each recorded frame.
+
+The original \`SceneGround.drawDamage\` pcode passes its third argument
+unchanged to \`damageShape.scaleX/scaleY\`. The GroundBreaker original event
+radii are **70** for the main crater and **55** for all ten shards.
+\`GroundTile.drawObjectInBitmapData\` uses
+\`BlendMode.ERASE\` + \`BitmapData.drawWithQuality(StageQuality.BEST)\`;
+the original \`GroundTile.hitTest\` checks
+\`BitmapData.getPixel\` \`!= 0\`. This is antialiased/color-sensitive,
+not simply "point inside a perfect mathematical disk."
+
+The half-pixel-Y analytic raster on 93 recorded frames gives:
+
+| Original explosion radii supplied to the analytic raster | Ground disagreements | False cleared / false still-solid |
+|---|---:|---:|
+| Production 69 main / 54 shard (both contracted by one) | **1210 / 111540** | 1 / 1209 |
+| Source 70 main / 55 shard (unmodified) | **207 / 111540** | 207 / 0 |
+
+All permanent-layer sampled pixels agree in both cases. Observations
+repeat overlapping pixel locations across frames, so 111540 counts
+*pixel observations*, not independent locations. Many pixels are unknown
+outside the captured ROI and cannot be inferred from zero bits.
+
+Run independently, without reproducing a single Python shot:
+
+\`\`\`sh
+PYTHONPATH=scripts python3 scripts/groundbreaker_raster_probe.py \
+  tests/fixtures/groundbreaker_live/shot1_snapshot.json \
+  tests/fixtures/groundbreaker_live/shot1_trace_compact.json \
+  --output source-radius-raster-diff.json
+
+PYTHONPATH=scripts python3 scripts/groundbreaker_raster_probe.py \
+  tests/fixtures/groundbreaker_live/shot1_snapshot.json \
+  tests/fixtures/groundbreaker_live/shot1_trace_compact.json \
+  --legacy-radii-minus-one --output legacy-radius-raster-diff.json
+\`\`\`
+
+**Not an automatic production-radius change:** Using both source radii
+in the current analytic half-pixel model makes shot #1 target stand at
+(1680,1235) rather than original AIR (1679,1232), even though it
+massively improves sampled terrain pixels. It also changes the sequence
+of secondary contacts. The 207 residual pixel disagreements prove
+that simply increasing a numeric radius does NOT faithfully implement
+Flash's original RGB/alpha rasterizer. Keep recording these oracle
+failures until an original-runtime image/tile renderer or a more
+source-accurate verified draw is available.
+
 ## Remaining blockers for 100% equivalence
 
 - Source method-port coverage is 149/179 **named** physics members, 7 partial, 23 unported; entire Scene/cache, object notifications, hit-test callbacks, anonymous ABC methods, mutable unit/weapon state and event queue lie outside that count.

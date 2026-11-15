@@ -186,6 +186,14 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
         # Never lock a known-wrong model score into the regression suite.
         self.assertEqual(trace["predicted_snapshot_seed_damage"], 106)
         self.assertEqual(report["actual_loss"], 174)
+        unexplained = report["observed_target_zero_dx_moves"]
+        self.assertTrue(any(
+            x["before"]["x"] == 1835 and x["before"]["y"] == 590
+            and x["after"]["x"] == 1827 and x["after"]["y"] == 586
+            for x in unexplained), unexplained)
+        self.assertTrue(all(
+            x["status"] == "observed_zero_dx_displacement"
+            for x in unexplained))
         self.assertIsNone(report["replay_error"])
         self.assertEqual(report["verification"], "NOT_VERIFIED")
         # Preserve the exact original shell and first two shard contacts.

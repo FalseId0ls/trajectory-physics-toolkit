@@ -39,7 +39,7 @@ def load(shot):
 
 class AIRForcedExplosionIsolation(unittest.TestCase):
     def test_worm_terrain_after_original_game_shard_impacts(self):
-        for shot in (2,4,6):
+        for shot in (1,2,4,6):
             with self.subTest(shot=shot):
                 snap,trace,terrain,perm,worms,shooter,target,impact=load(shot)
                 coords=[(e["x"],e["y"]) for e in trace["terrain_damage_events"][1:]]
@@ -61,8 +61,11 @@ class AIRForcedExplosionIsolation(unittest.TestCase):
                         snap["explosion_radius"]-1,snap["damage"],
                         snap["damage_radius"],GameRNG.from_snapshot(snap),
                         trace_out=report,shooter=shooter)
-                actual=next(w for w in trace["samples"][-1]["units"]
-                            if str(w["id"])==target.id)
+                if "original_target_frames" in trace:
+                    actual=trace["original_target_frames"][-1]["unit"]
+                else:
+                    actual=next(w for w in trace["samples"][-1]["units"]
+                                if str(w["id"])==target.id)
                 modeled=next(w for w in report["final_worms"] if w["id"]==target.id)
                 ticks=[38,44,50,56,62,68,74,80,86,87,88,89,90,91,92,93,94,95]
                 rows=[]
@@ -85,7 +88,8 @@ class AIRForcedExplosionIsolation(unittest.TestCase):
                 self.assertEqual(
                     [(e["x"],e["y"]) for e in report["explosions"][1:]],
                     coords)
-                self.assertFalse(drowned, (shot,modeled))
+                if shot != 1:
+                    self.assertFalse(drowned, (shot,modeled))
                 if shot == 4:
                     # With all ten *observed AIR* shard contact locations
                     # supplied instead of Python's final 6px-high miss,

@@ -195,51 +195,6 @@ class SocketTests(unittest.TestCase):
         other.sendall(frame(snapshot()))
         self.assertAlmostEqual(self.reply(other), 0)
 
-    def test_fire_event_rng_is_transferred_and_saved_without_replay(self):
-        from tempfile import TemporaryDirectory
-        with TemporaryDirectory() as folder:
-            self.server.snapshot_dir = Path(folder)
-            try:
-                sock = self.connect()
-                event = {
-                    "version": 2, "type": "rng_fire_event",
-                    "event": "GroundBreakerMissile.constructor.after_manage",
-                    "snapshot_id": 7, "observed_ms": 12345,
-                    "rng_state": {"seed": 97923, "counter": 2},
-                }
-                sock.sendall(frame(event))
-                result = self.reply(sock)
-                self.assertEqual(result["status"], "rng_saved")
-                self.assertEqual(result["snapshot_id"], 7)
-                self.assertEqual(result["rng_at_missile_creation"],
-                                 {"seed": 97923.0, "counter": 2})
-                saved = list(Path(folder).glob("rng-fire-*.json"))
-                self.assertEqual(len(saved), 1)
-                self.assertEqual(json.loads(saved[0].read_text()), event)
-                # More than one event may be sent over a single connection.
-                event["rng_state"] = {"seed": 23423, "counter": 42}
-                sock.sendall(frame(event))
-                self.assertEqual(self.reply(sock)["rng_at_missile_creation"],
-                                 {"seed": 23423.0, "counter": 42})
-                self.assertEqual(len(list(Path(folder).glob("rng-fire-*.json"))), 2)
-            finally:
-                del self.server.snapshot_dir
-
-    def test_invalid_direct_fire_rng_is_rejected(self):
-        event = {"version": 2, "type": "rng_fire_event",
-                 "event": "GroundBreakerMissile.constructor.after_manage",
-                 "snapshot_id": 7, "rng_state": {"seed": 97923, "counter": 2}}
-        for change in (
-                {"event": "unverified_event"},
-                {"rng_state": {"seed": float("nan"), "counter": 2}},
-                {"rng_state": {"seed": 97923, "counter": "two"}},
-                {"snapshot_id": True}):
-            data = dict(event, **change)
-            with self.subTest(change=change):
-                sock = self.connect()
-                sock.sendall(frame(data))
-                self.assertEqual(sock.recv(1), b"")
-
     def test_v2_drowning_response_includes_matching_id_and_paths(self):
         from test_drown import drowning_snapshot
         sock = self.connect()

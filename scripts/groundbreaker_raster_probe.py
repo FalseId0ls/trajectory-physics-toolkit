@@ -43,6 +43,10 @@ def compare_raster(snapshot: dict, trace: dict, *,
                     key=lambda e: e["elapsed_ms"])
     frames = sorted(trace.get("shard_ground_probes", ()),
                     key=lambda e: e["elapsed_ms"])
+    if not events:
+        return {"status": "NOT_COMPARABLE_NO_EXPLOSION_EVENTS",
+                "engine_verified": False, "tested_pixels": 0,
+                "mismatches": None, "event_count": 0}
     if not frames:
         return {"status": "NOT_COMPARABLE_NO_GROUND_PROBES",
                 "engine_verified": False, "tested_pixels": 0,

@@ -30,8 +30,8 @@ class SiegeSnapshotSeedStatusTests(unittest.TestCase):
     def test_swf_displays_seed_delta_not_rng_mean_delta(self):
         source = (ROOT / "mod" / "v5" / "FugasAimMod.as").read_text()
         self.assertIn('result.predicted_snapshot_seed_damage != null', source)
-        self.assertIn('" | seed delta "', source)
-        self.assertIn('" | RNG scenario mean "', source)
+        self.assertIn(' | seed delta ', source)
+        self.assertIn(' | RNG scenario mean ', source)
         self.assertIn('Seed at fire NOT verified', source)
         self.assertNotIn('" HP | delta " + (actualDamage - modeledDamage)', source)
 

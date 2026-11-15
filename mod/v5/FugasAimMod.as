@@ -1238,15 +1238,26 @@ package {
                         FugasDiagnostics.mark(
                             "Physics differential recorded (NOT engine verified).");
                         if (result.weapon == "Mortar") {
-                            if (result.observed_target_hp_loss != null &&
-                                result.predicted_expected_damage != null) {
+                            if (result.observed_target_hp_loss != null) {
                                 var actualDamage:Number = Number(result.observed_target_hp_loss);
-                                var modeledDamage:Number = Number(result.predicted_expected_damage);
-                                FugasDiagnostics.setStatus(
-                                    "SIEGE DESTROYER REAL DAMAGE: " + actualDamage.toFixed(0) +
-                                    " HP | modeled mean " + modeledDamage.toFixed(1) +
-                                    " HP | delta " + (actualDamage - modeledDamage).toFixed(1) +
-                                    " HP. Physics NOT yet verified. Trace/diff saved.");
+                                var hasSeed:Boolean = result.predicted_snapshot_seed_damage != null;
+                                var hasMean:Boolean = result.predicted_expected_damage != null;
+                                var damageMessage:String =
+                                    "SIEGE DESTROYER REAL DAMAGE: " + actualDamage.toFixed(0) + " HP";
+                                if (hasSeed) {
+                                    var seedDamage:Number = Number(result.predicted_snapshot_seed_damage);
+                                    damageMessage += " | snapshot-seed prediction " +
+                                        seedDamage.toFixed(0) + " HP | seed delta " +
+                                        (actualDamage - seedDamage).toFixed(0) + " HP";
+                                } else {
+                                    damageMessage += " | snapshot-seed prediction unavailable";
+                                }
+                                if (hasMean) {
+                                    var meanDamage:Number = Number(result.predicted_expected_damage);
+                                    damageMessage += " | RNG scenario mean " + meanDamage.toFixed(1) + " HP";
+                                }
+                                damageMessage += ". Seed at fire NOT verified; physics NOT verified. Trace/diff saved.";
+                                FugasDiagnostics.setStatus(damageMessage);
                             } else {
                                 FugasDiagnostics.setStatus(
                                     "Siege Destroyer shot trace and physics diff saved. " +

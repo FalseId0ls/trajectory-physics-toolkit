@@ -33,6 +33,14 @@ jobs:
           python-version: '3.11'
       - name: Run Python regression tests
         run: python -m unittest discover -s tests -v
+      - name: Preserve exact Python physics source for offline live-shot replay
+        uses: actions/upload-artifact@v4
+        with:
+          name: physics-python-replay-source
+          path: |
+            scripts/
+            tests/
+
 
   compile-swf:
     runs-on: ubuntu-latest

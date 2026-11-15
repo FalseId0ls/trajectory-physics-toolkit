@@ -209,6 +209,29 @@ class MortarTraceTests(unittest.TestCase):
         result = _seeded_shard_launch(state, data, 4106, peak)
         self.assertEqual(result["status"], "reference_worm_ambiguous")
 
+    def test_new_trace_uses_stable_instance_uid_for_duplicate_shard_ids(self):
+        data = trace()["samples"]
+        data[1]["objects"] = [
+            {"kind": "ru.pragmatix.wormix.weapons.ammo::Shard",
+             "id": "0", "trace_uid": i+1, "x": 100+i,
+             "y": 150, "vx": 15, "vy": 0}
+            for i in range(5)
+        ]
+        grouped = _projectile_series(data, "Shard")
+        self.assertEqual(len(grouped), 5)
+        self.assertEqual(sorted(grouped), [
+            "instance:1", "instance:2", "instance:3",
+            "instance:4", "instance:5"])
+
+    def test_mortar_physics_events_support_actual_swf_events_key(self):
+        s = snapshot()
+        t = trace()
+        t["events"] = [{"type": "bounce", "object_id": "0"}]
+        r = compare_mortar(s, t)
+        self.assertEqual(
+            r["subsystems"]["physics_and_terrain_events"]["real_event_counts"],
+            {"bounce": 1})
+
     def test_shard_name_filter_does_not_count_groundbreaker(self):
         data = trace()["samples"]
         data[1]["objects"].append({

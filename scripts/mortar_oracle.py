@@ -47,7 +47,14 @@ def _projectile_series(samples: list, class_name: str) -> dict[str, list]:
             kind = str(obj.get("kind", ""))
             if kind.rsplit("::", 1)[-1] != class_name:
                 continue
-            ident = str(obj.get("id"))
+            # Source GameObject.getId() returns 0 for every Mortar
+            # Shard, so it is not a valid trajectory key. New traces
+            # contain a stable per-object reference ID assigned by the
+            # read-only SWF recorder; old traces keep the old fallback.
+            uid = obj.get("trace_uid")
+            ident = ("instance:" + str(uid)
+                     if isinstance(uid, int) and uid > 0
+                     else str(obj.get("id")))
             grouped.setdefault(ident, []).append(
                 (frame.get("elapsed_ms"), obj))
     return grouped
@@ -279,7 +286,11 @@ def compare_mortar(snapshot: dict, trace: dict) -> dict:
     shard_ids = _projectile_series(samples, "Shard")
     shard_peak_ms, shard_peak_objs = _peak_shard_sample(samples)
     fired_main = _flight(snapshot, samples, missile_ids)
-    observed_events = trace.get("physics_events", [])
+    # SWF's actual shot recorder serializes these as trace.events,
+    # while old/synthetic fixtures use physics_events.
+    observed_events = trace.get("events")
+    if not isinstance(observed_events, list):
+        observed_events = trace.get("physics_events", [])
     real_damage_events = [
         event for event in trace.get("damage_events", [])
         if isinstance(event, dict)

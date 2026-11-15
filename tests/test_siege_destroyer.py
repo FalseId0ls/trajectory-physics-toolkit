@@ -87,6 +87,24 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertAlmostEqual(y, 200 + 21*math.sin(angle)
                                - 7*math.cos(angle))
 
+    def test_original_draw_damage_uses_full_crater_radius_edge(self):
+        # Original §_-Z1C§.drawGroundDamage forwards
+        # int(Math.round(explosionRadius)) to SceneGround.drawDamage,
+        # NOT radius-1. Real shot A hits a solid boundary at (938,934)
+        # only after (937,934) is erased by radius=65.
+        from bridge import Terrain
+        from shards import World
+        d = snapshot()
+        d["damage"] = 50
+        d["damage_radius"] = 90
+        d["explosion_radius"] = 65
+        terrain = Terrain.from_snapshot(d["terrain"])
+        world = World(terrain, terrain)
+        world.carve(873, 935, 65)
+        self.assertFalse(world.solid(937, 934))
+        # This is a mathematical raster-carve edge regression. The full
+        # source image-raster pipeline also needs live terrain probes.
+
     def test_air_mortar_constructor_truncates_fractional_barrel_origin(self):
         # §_-SU§(owner, int x, int y, ...) and initialize(Point)
         # both assign via GameObject.set x/y(int), which also changes

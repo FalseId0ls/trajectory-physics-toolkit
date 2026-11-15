@@ -331,10 +331,14 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
     frames_since_extra = 0
     main_damage = profile["main_damage"]
     main_radius = profile["main_damage_radius"]
-    main_crater = max(0, int(profile["main_explosion_radius"]) - 1)
+    # §_-Z1C§.drawGroundDamage passes int(Math.round(radius))
+    # UNMODIFIED to Scene.drawDamage. The old -1 excluded valid edge
+    # pixels, e.g. shot A (937,934), creating a false Shard collision
+    # one pixel earlier. Use the exact integer radius of the game.
+    main_crater = max(0, int(math.floor(profile["main_explosion_radius"] + 0.5)))
     shard_damage = profile["shard_damage"]
     shard_radius = profile["shard_damage_radius"]
-    shard_crater = max(0, int(profile["shard_explosion_radius"]) - 1)
+    shard_crater = max(0, int(math.floor(profile["shard_explosion_radius"] + 0.5)))
     details = {"damage_events": [], "explosions": [], "include_frames": False}
     for tick in range(MAX_FRAMES):
         # Original registry orders existing worms before spawned ammo.

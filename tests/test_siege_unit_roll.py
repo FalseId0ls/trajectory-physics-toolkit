@@ -46,15 +46,15 @@ class UnitSourceRollingTests(unittest.TestCase):
                          use_source_rolling=True, rollable=True)
         body = MotionBody(11., 11., 15., 4.)
         engine = process_ground_contact(world, unit, body, 10, 10)
-        self.assertLess(unit.rolling, -1)
+        self.assertGreater(unit.rolling, 1)
         self.assertEqual(unit.state, "rolling")
         self.assertEqual([body.x,body.y], [11,10])
         self.assertEqual([body.dx,body.dy], [0,0])
         self.assertFalse(engine.stable)
         before = unit.rolling
         step_source_rolling(world, unit)
-        self.assertGreater(unit.x, 0)
-        self.assertLess(unit.x, 11)
+        self.assertGreater(unit.x, 11)
+        self.assertLess(unit.x, world.width)
         self.assertEqual(unit.rolling, int(before * 0.9))
         self.assertEqual(unit.state, "rolling")
 

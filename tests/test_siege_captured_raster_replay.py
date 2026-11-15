@@ -28,6 +28,7 @@ class CapturedSiegeRasterReplayTests(unittest.TestCase):
         snap, trace = evidence(8)
         ground = Terrain.from_snapshot(snap["terrain"])
         world = World(ground, _permanent(snap, ground),
+                      scene_ground_half_pixel_y=True,
                       scene_ground_opaque_pixels=True)
         for e in trace["terrain_damage_events"]:
             world.carve(e["x"], e["y"], e["radius"])
@@ -35,6 +36,11 @@ class CapturedSiegeRasterReplayTests(unittest.TestCase):
         # observed these two support pixels as SOLID after every crater.
         self.assertTrue(world.solid(882, 1036))
         self.assertTrue(world.solid(884, 1035))
+        # AIR shard_ground_probes at scene frame 591: left flank of
+        # radius-30 shard crater (746,1045) is erased. A conservative
+        # full-pixel model for the SMALL crater incorrectly keeps it.
+        self.assertFalse(world.solid(718, 1052))
+        self.assertFalse(world.solid(718, 1055))
         # The older half-pixel hole removed the same two pixels.
         old = World(ground, _permanent(snap, ground),
                     scene_ground_half_pixel_y=True)
@@ -47,6 +53,7 @@ class CapturedSiegeRasterReplayTests(unittest.TestCase):
         snap, trace = evidence(8)
         ground = Terrain.from_snapshot(snap["terrain"])
         world = World(ground, _permanent(snap, ground),
+                      scene_ground_half_pixel_y=True,
                       scene_ground_opaque_pixels=True)
         for e in trace["terrain_damage_events"]:
             world.carve(e["x"], e["y"], e["radius"])

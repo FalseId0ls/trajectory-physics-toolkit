@@ -412,7 +412,7 @@ def compare(snapshot: dict, trace: dict) -> dict:
     permanent_info = dict(snapshot["terrain"])
     permanent_info["data"] = snapshot["terrain"].get(
         "permanent_data", snapshot["terrain"]["data"])
-    permanent = Terrain.from_snapshot(permanent_info)
+    permanent = Terrain.from_permanent_snapshot(permanent_info)
     worms = [Worm.from_snapshot(w, terrain) for w in snapshot["worms"]]
     shooter = Worm.from_snapshot(snapshot["shooter"], terrain)
     target_id = str(trace.get("target_id"))

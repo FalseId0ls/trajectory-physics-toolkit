@@ -67,6 +67,32 @@ class GroundBreakerShot1Differential(unittest.TestCase):
                      "sim_roll":[model["rolling"],model["rollable"]],
                      "AIR_pxpy":[actual["physics"]["px"],actual["physics"]["py"]],
                      "sim_pxpy":[model["px"],model["py"]]})
+        shard_first={}
+        shard_checks={}
+        shard_rows=[]
+        for f in trace["shard_frames"]:
+            tick=f["scene_frame"]-actual_frame0-1
+            if tick<0 or tick>=len(report["frames"]):continue
+            model_shards=report["frames"][tick]["shards"]
+            for item in f["objects"]:
+                idx=item["uid"]-2
+                if idx<0 or idx>=len(model_shards):continue
+                original=(item["x"],item["y"])
+                modeled=(model_shards[idx]["x"],model_shards[idx]["y"])
+                shard_checks[idx]=shard_checks.get(idx,0)+1
+                if original!=modeled and idx not in shard_first:
+                    shard_first[idx]={"tick":tick,"frame":f["scene_frame"],
+                        "game":original,"model":modeled,
+                        "game_velocity":[item["vx"],item["vy"]],
+                        "model_velocity":[model_shards[idx]["vx"],model_shards[idx]["vy"]]}
+                if idx==9 and (tick<=20 or tick in (38,50,56,60,65,70,74,76,80,85,86,87,88,89,90,91)):
+                    shard_rows.append({"tick":tick,"frame":f["scene_frame"],
+                        "game":original,"model":modeled,
+                        "game_vel":[item["vx"],item["vy"]],
+                        "model_vel":[model_shards[idx]["vx"],model_shards[idx]["vy"]]})
+        print("GROUNDBREAKER_SHOT1_SHARD_FIRST_DIFF",json.dumps({
+            "first":shard_first,"checked":shard_checks,
+            "last_shard_path":shard_rows},separators=(",",":")),flush=True)
         result=next(u for u in report["final_worms"] if u["id"]==target.id)
         actual_end=trace["original_target_frames"][-1]["unit"]
         print("GROUNDBREAKER_SHOT1_AIR_DIFFERENTIAL",json.dumps({

@@ -132,7 +132,7 @@ def step_source_rolling(world, worm, trace_out=None, frame_tick=-1):
             worm.state = "falling"
         else:
             worm.state = "rolling"
-    if worm.path[-1] != [worm.x, worm.y]:
+    if not worm.path or worm.path[-1] != [worm.x, worm.y]:
         worm.path.append([worm.x, worm.y])
     if trace_out is not None:
         trace_out.setdefault("source_rolling_steps", []).append({

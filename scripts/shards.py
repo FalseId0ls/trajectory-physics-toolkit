@@ -202,10 +202,10 @@ class World:
                 farthest_y2 = max(dy * dy, (dy + 1) ** 2)
                 # AIR drawWithQuality(BEST) rasterizes a Shape, so the
                 # fully-opaque edge is not a perfect mathematical disk.
-                # 0.1 px is the smallest tested stable allowance that
-                # retains the existing real shot-A contact (without it:
-                # a 1-pixel shard source error/1 HP), while shot 8's
-                # ground-foot probes and 2-pixel roll correction hold.
+                # A 0.1-px allowance is supported by the AIR replay
+                # sweep (0.05 through 0.38 px all preserve shots A/7/8;
+                # 0.0 px changes shot A by 1 HP). It retains shot 8's
+                # ground-foot probes and 2-pixel roll correction.
                 # Integer tenths avoid nondeterministic FP boundary ties.
                 scaled_radius = radius * 10 + 1
                 remaining100 = (scaled_radius * scaled_radius

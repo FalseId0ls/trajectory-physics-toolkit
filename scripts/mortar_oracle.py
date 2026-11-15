@@ -53,6 +53,105 @@ def _projectile_series(samples: list, class_name: str) -> dict[str, list]:
     return grouped
 
 
+
+def _peak_shard_sample(samples: list[dict]) -> tuple[float | None, list[dict]]:
+    """Count actual simultaneous Shard objects, not reused getId() values."""
+    peak_ms, peak_objs = None, []
+    for sample in samples:
+        objs = [
+            obj for obj in sample.get("objects", [])
+            if isinstance(obj, dict)
+            and str(obj.get("kind", "")).rsplit("::", 1)[-1] == "Shard"
+        ]
+        if len(objs) > len(peak_objs):
+            peak_ms, peak_objs = sample.get("elapsed_ms"), objs
+    return peak_ms, peak_objs
+
+
+def _seeded_shard_launch(snapshot: dict, trace: dict,
+                         peak_ms, peak_objs: list[dict]) -> dict:
+    """Compare first observed Shards against original-source seeded launches.
+
+    The target worm is a valid center proxy only if the original game
+    snapshot had no other worm inside main blast range. Even a match
+    validates shard SPAWNS alone, never every later physics contact.
+    """
+    if len(peak_objs) != 5:
+        return _state("not_all_five_shards_simultaneously_sampled",
+                      observed_simultaneously=len(peak_objs))
+    if trace.get("predicted_source_weapon_id") not in (304, 305):
+        return _state("source_variant_not_confirmed")
+    main = next((
+        event for event in trace.get("damage_events", [])
+        if isinstance(event, dict)
+        and str(event.get("source_kind", "")).endswith("::MortarMissile")
+        and str(event.get("victim_id")) == str(trace.get("target_id"))
+        and isinstance(event.get("source_position"), list)
+        and isinstance(event.get("victim_position"), list)), None)
+    if main is None:
+        return _state("main_explosion_center_not_recorded")
+    try:
+        impact = tuple(float(z) for z in main["source_position"])
+        victim = tuple(float(z) for z in main["victim_position"])
+        if (len(impact) != 2 or len(victim) != 2
+                or not all(math.isfinite(z) for z in (*impact, *victim))):
+            return _state("invalid_explosion_coordinates")
+        blast_radius = float(snapshot["damage_radius"])
+        other_in_circle = [
+            str(w["id"]) for w in snapshot["worms"]
+            if str(w["id"]) != str(trace["target_id"])
+            and math.hypot(float(w["x"]) - impact[0],
+                           float(w["y"]) - impact[1]) <= blast_radius
+        ]
+        if other_in_circle:
+            return _state("reference_worm_ambiguous",
+                          other_original_worm_ids=other_in_circle)
+        from game_rng import GameRNG
+        rng = GameRNG.from_snapshot(snapshot)
+        center = math.atan2(victim[1] - impact[1],
+                            victim[0] - impact[0])
+        expected = []
+        for _ in range(5):
+            angle = rng.get_num_in_range(
+                center - math.pi / 48, center + math.pi / 48)
+            expected.append({
+                "x": int(impact[0] + 10 * math.cos(angle)),
+                "y": int(impact[1] + 10 * math.sin(angle)),
+                "vx": 15 * math.cos(angle),
+                "vy": 15 * math.sin(angle),
+            })
+        unmatched = peak_objs[:]
+        velocity_errors = []
+        for pred in expected:
+            match = next((i for i, obj in enumerate(unmatched)
+                          if (int(obj["x"]) == pred["x"]
+                              and int(obj["y"]) == pred["y"]
+                              and abs(float(obj["vx"]) - pred["vx"]) < .0001
+                              and abs(float(obj["vy"]) - pred["vy"]) < .0001)),
+                         None)
+            if match is None:
+                continue
+            obj = unmatched.pop(match)
+            velocity_errors.append(
+                math.hypot(float(obj["vx"]) - pred["vx"],
+                           float(obj["vy"]) - pred["vy"]))
+        count = len(velocity_errors)
+        return _state(
+            "five_original_launches_match_captured_rng" if count == 5
+            else "captured_rng_launch_disagrees",
+            observed_simultaneously=len(peak_objs),
+            matched_spawn_position_velocity_pairs=count,
+            maximum_velocity_error=(
+                round(max(velocity_errors), 9) if velocity_errors else None),
+            source_main_impact=list(impact),
+            predicted_rng_after_five_launches=rng.state(),
+            peak_frame_elapsed_ms=peak_ms,
+            note="Original-source RNG spawn agreement is not proof of "
+                 "full engine physics parity or atomic fire-time capture.")
+    except (KeyError, ValueError, TypeError, OverflowError) as exc:
+        return _state("spawn_reconstruction_unavailable", error=str(exc))
+
+
 def _unique_motion(series: list) -> list:
     unique = []
     for elapsed, obj in series:
@@ -178,6 +277,7 @@ def compare_mortar(snapshot: dict, trace: dict) -> dict:
 
     missile_ids = _projectile_series(samples, "MortarMissile")
     shard_ids = _projectile_series(samples, "Shard")
+    shard_peak_ms, shard_peak_objs = _peak_shard_sample(samples)
     fired_main = _flight(snapshot, samples, missile_ids)
     observed_events = trace.get("physics_events", [])
     real_damage_events = [
@@ -206,15 +306,24 @@ def compare_mortar(snapshot: dict, trace: dict) -> dict:
     components = {
         "main_flight": fired_main,
         "five_shards": _state(
-            "five_unique_ids_sampled" if len(shard_ids) == 5 else
+            "five_simultaneous_shards_observed" if len(shard_peak_objs) == 5 else
             "partial_shard_observation" if shard_ids else
             "no_shard_objects_observed",
             observed_distinct_ids=len(shard_ids), expected_count=5,
+            max_simultaneous_objects=len(shard_peak_objs),
+            peak_frame_elapsed_ms=shard_peak_ms,
+            ids_unique_within_peak_frame=(
+                len({str(obj.get("id")) for obj in shard_peak_objs})
+                == len(shard_peak_objs)),
             samples_by_id={ident: len(rows) for ident, rows in shard_ids.items()},
             first_observed_states={
                 ident: rows[0][1] for ident, rows in shard_ids.items()},
-            note="Engine may create and destroy Shards between ENTER_FRAME samples."
+            all_objects_at_peak_frame=shard_peak_objs,
+            note="Original Shard getId() may be zero for all five projectiles. "
+                 "Count simultaneously visible objects instead of unique IDs."
         ),
+        "source_rng_shard_launch": _seeded_shard_launch(
+            snapshot, trace, shard_peak_ms, shard_peak_objs),
         "target_hp_damage": _state(
             "target_hp_observed_and_outside_modeled_range"
             if outside is True else "target_hp_observed_in_modeled_range"

@@ -162,7 +162,7 @@ class ReplayPlan:
             raise ValueError("target collision body outside captured terrain ROI")
         return cls(terrain, permanent, worms, shooter, target, current,
                    direction, step, gravity, wind_ax, damage, damage_radius,
-                   max(0, math.floor(radius) - 1), rng.seed, rng.counter,
+                   math.floor(radius), rng.seed, rng.counter,
                    tuple(profiles), origins, snapshot.get("id"),
                    unit_state_complete,
                    integer(snapshot["scene_frame"], "scene_frame", 0, 1e12)
@@ -301,13 +301,14 @@ def assess_raster_sensitivity(plan: ReplayPlan, prediction: dict) -> dict:
 
     The pcode sends the original radius (70/55) directly into
     SceneGround.drawDamage -> GroundTile.drawWithQuality(BEST, ERASE).
-    The production model contracts it by one pixel to approximate raster
-    coverage. Both radius inputs and both plausible analytic edge rules
-    must predict target drowning, with NO allied drowning, to pass.
+    Production now uses the exact source radius. Compare the source radius
+    against the legacy contracted radius as a sensitivity check, NOT as
+    a change to the production constants. Both radius inputs and both
+    approximate edge models must agree before recommending drowning.
     This is a sensitivity test, NEVER a proof of exact Flash raster.
     """
     cases = []
-    for radius in (plan.crater, plan.crater + 1):
+    for radius in (plan.crater, max(0, plan.crater - 1)):
         for policy in ("half_pixel_y", "full_pixel_erase"):
             if radius == plan.crater and policy == "half_pixel_y":
                 result = prediction

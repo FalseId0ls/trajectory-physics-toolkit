@@ -200,10 +200,19 @@ class World:
                 # shard probe near x=718,y=1052 would be wrong if abs(dx)+1
                 # were used symmetrically on both sides of the circle.
                 farthest_y2 = max(dy * dy, (dy + 1) ** 2)
-                remaining = r2 - farthest_y2
-                if remaining < 0:
+                # AIR drawWithQuality(BEST) rasterizes a Shape, so the
+                # fully-opaque edge is not a perfect mathematical disk.
+                # 0.1 px is the smallest tested stable allowance that
+                # retains the existing real shot-A contact (without it:
+                # a 1-pixel shard source error/1 HP), while shot 8's
+                # ground-foot probes and 2-pixel roll correction hold.
+                # Integer tenths avoid nondeterministic FP boundary ties.
+                scaled_radius = radius * 10 + 1
+                remaining100 = (scaled_radius * scaled_radius
+                                - 100 * farthest_y2)
+                if remaining100 < 0:
                     continue
-                half = math.isqrt(remaining)
+                half = math.isqrt(remaining100) // 10
                 left = max(0, cx - half)
                 right = min(self.width - 1, cx + half - 1)
             elif self.scene_ground_half_pixel_y:

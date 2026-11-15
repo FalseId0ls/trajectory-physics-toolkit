@@ -34,6 +34,46 @@ def compatible_trace():
 
 
 class PhysicsOracleTests(unittest.TestCase):
+    def test_shard_sampled_paths_match_spawn_identity_and_report_first_gap(self):
+        from physics_oracle import _compare_shard_sampled_paths
+        model = {
+            "shard_spawns": [{"x": 100, "y": 200,
+                              "vx": 3.0, "vy": -4.0}],
+            "frames": [
+                {"tick": 0, "shards": [
+                    {"x": 103, "y": 196, "vx": 3.0, "vy": -3.0,
+                     "live": True}]},
+                {"tick": 1, "shards": [
+                    {"x": 106, "y": 193, "vx": 3.0, "vy": -2.0,
+                     "live": True}]},
+            ],
+        }
+        pieces = {"17": [
+            (500, {"trace_uid": 10, "x": 100, "y": 200,
+                   "vx": 3.0, "vy": -4.0}),
+            (517, {"trace_uid": 10, "x": 103, "y": 196,
+                   "vx": 3.0, "vy": -3.0}),
+            (530, {"trace_uid": 10, "x": 103, "y": 196,
+                   "vx": 3.0, "vy": -3.0}),
+            (550, {"trace_uid": 10, "x": 106, "y": 193,
+                   "vx": 3.0, "vy": -2.0}),
+        ]}
+        real = {"terrain_damage_events": [{
+            "source_trace_uid": 10, "source_kind": "BouncingShard",
+            "elapsed_ms": 600}]}
+        result = _compare_shard_sampled_paths(real, pieces, model)
+        self.assertEqual(result["shard_paths_compared"], 1)
+        self.assertEqual(result["shard_path_details"][0]["compared_unique_states"], 3)
+        self.assertIsNone(result["shard_path_first_mismatch"])
+        self.assertFalse(result["shard_path_engine_verified"])
+        pieces["17"][-1] = (550, {
+            "trace_uid": 10, "x": 112, "y": 190,
+            "vx": 3.0, "vy": -2.0})
+        diff = _compare_shard_sampled_paths(real, pieces, model)
+        self.assertEqual(diff["shard_path_status"], "sampled_path_disagrees")
+        self.assertEqual(diff["shard_path_first_mismatch"][
+            "first_difference"]["elapsed_ms"], 550)
+
     def test_shard_detonations_compare_actual_coordinates_not_event_counts(self):
         from physics_oracle import _compare_shard_detonations
         observed = {"terrain_damage_events": [

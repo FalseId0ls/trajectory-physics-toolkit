@@ -106,6 +106,21 @@ class _Actor:
     def disposed(self) -> bool:
         return self.state.state in ("dead", "drowned", "lost")
 
+    @property
+    def x(self) -> int:
+        """Live worm center required by Physics.isGameObjectInZone.
+
+        AmmoUnitTracker passes _Actor to the exact spatial-query helper,
+        which reads obj.x/obj.y rather than obj.state.x/state.y.
+        These MUST be properties: the blast and movement engine mutates
+        the wrapped WormState every frame.
+        """
+        return self.state.x
+
+    @property
+    def y(self) -> int:
+        return self.state.y
+
     def contains(self, x: int, y: int) -> bool:
         return (abs(int(x - self.state.x)) < self.width / 2
                 and abs(int(y - self.state.y)) < self.height / 2)

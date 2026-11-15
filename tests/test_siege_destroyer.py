@@ -87,6 +87,48 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertAlmostEqual(y, 200 + 21*math.sin(angle)
                                - 7*math.cos(angle))
 
+    def test_actor_adapter_satisfies_source_spatial_query(self):
+        # Regression for the original live crash:
+        # AttributeError: '_Actor' object has no attribute 'x'
+        from siege_destroyer import _Actor
+        from shards import WormState
+        from avm2_ammo_motion import AmmoUnitTracker
+        from avm2_physics_queries import get_game_objects_in_zone
+        state = WormState("enemy", True, 500, 130, 150, 130, 150)
+        actor = _Actor(state, 34, 36)
+        self.assertEqual((actor.x, actor.y), (130, 150))
+        self.assertEqual(get_game_objects_in_zone(110, 135, 135, 170,
+                                                   [actor]), [actor])
+        ammo = AmmoUnitTracker()
+        ammo.prepare(100, 150, 30.0, 0.0, [actor])
+        self.assertEqual(ammo.candidates, [actor])
+        self.assertEqual(ammo.get_hits(130, 150), [actor])
+        # A shell knocks the unit back; the adapter must then expose
+        # its NEW physical coordinates, not a stale cached snapshot.
+        state.x, state.y = 220, 170
+        self.assertEqual((actor.x, actor.y), (220, 170))
+        self.assertEqual(get_game_objects_in_zone(110, 135, 135, 170,
+                                                   [actor]), [])
+        self.assertEqual(get_game_objects_in_zone(210, 160, 230, 180,
+                                                   [actor]), [actor])
+
+    def test_live_mortar_projectile_unit_collision(self):
+        # Exercise the actual MotionBody -> AmmoUnitTracker ->
+        # Physics.getGameObjectsInZone path, not a mocked _step_ammo.
+        from siege_destroyer import _Actor, _spawn, _step_ammo
+        from shards import WormState, World
+        from bridge import Terrain
+        d = snapshot()
+        terrain = Terrain.from_snapshot(d["terrain"])
+        world = World(terrain, terrain)
+        state = WormState("enemy", True, 500, 130, 150, 130, 150)
+        actor = _Actor(state, 34, 36)
+        shell = _spawn("shell", 0.0, (100.0, 150.0), 30, -1)
+        impact = _step_ammo(shell, world, [actor])
+        self.assertIsNotNone(impact)
+        self.assertEqual(impact.victim, "enemy")
+        self.assertFalse(shell.live)
+
     def test_clever_shards_use_first_in_radius_not_arbitrary_target(self):
         # AIR MathUtil.PI_ONE_48 = PI/48 and RNG.getNumInRange
         # spans (hi-lo+1), even for floating angle ranges.

@@ -49,6 +49,10 @@ class GroundBreakerCrossShotAIRRegression(unittest.TestCase):
         for shot in (2,4,6):
             with self.subTest(shot=shot):
                 snap,trace,report,last,drowned,ally=replay(shot)
+                print("GROUND_BREAKER_CROSS_SHOT",json.dumps({
+                    "shot":shot,"model":last,"water_y":snap["terrain"]["water_y"],
+                    "drowned":drowned,"air_events":len(trace["damage_events"])
+                },separators=(",",":")),flush=True)
                 self.assertFalse(drowned, (shot,last))
                 self.assertFalse(ally, (shot,report["final_worms"]))
                 self.assertEqual(last["state"],"standing", (shot,last))

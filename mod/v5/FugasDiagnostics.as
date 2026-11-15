@@ -251,12 +251,12 @@ package {
                 TextField(focused).type == TextFieldType.INPUT) return;
             var code:int = int(event.keyCode);
             var digit:int = code >= 101 && code <= 105 ? code - 48 : code;
-            if (code != 80 && code != 112 &&
+            if (code != 80 &&
                 (digit < 53 || digit > 57)) return;
             // Do not trigger an existing in-game command for these keycodes.
             event.preventDefault();
             event.stopImmediatePropagation();
-            if (code == 80 || code == 112) {
+            if (code == 80) {
                 toggleControls();
                 return;
             }
@@ -271,7 +271,7 @@ package {
                 return;
             }
             if (characterSelectAction != null) {
-                try { characterSelectAction(digit - 54); }
+                try { characterSelectAction(digit - 53); }
                 catch (slotError:Error) { report(slotError); }
             }
         }

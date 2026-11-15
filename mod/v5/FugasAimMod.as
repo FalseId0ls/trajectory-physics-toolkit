@@ -105,9 +105,23 @@ package {
             // when a character dies. Only up to four hotkeys are exposed.
             for each (var member:Object in context.squad.getUnits(true)) {
                 if (roster.length >= 4) break;
+                var label:String = "Character " + (roster.length + 1);
+                var identity:String = "";
+                if (member != null) {
+                    try {
+                        var name:String = String(member.getNameHintInfoPanel());
+                        if (name != "" && name != "null") {
+                            name = name.replace(/\\s+/g, " ");
+                            label = name.substr(0, 20);
+                        }
+                    } catch (ignoredName:Error) {}
+                    try { identity = String(member.getId()); }
+                    catch (ignoredId:Error) {}
+                }
                 roster.push({
                     unit:member, active:member === context.active,
                     hp:member == null ? 0 : int(member.hp),
+                    name:label, id:identity,
                     available:member != null && !member.disposed &&
                                int(member.hp) > 0
                 });

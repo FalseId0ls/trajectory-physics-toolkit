@@ -67,9 +67,9 @@ from game_damage import adjust_physical_damage
 SHARDS_COUNT = 10
 SHARD_DAMAGE = 10.0
 SHARD_DAMAGE_RADIUS = 75.0
-# int(round(55)) in the game; the solver carves floor(r) - 1 like the main
-# crater, keeping the outermost ring solid.
-SHARD_CRATER = 54
+# Original BouncingShard inflictDamage(..., 10, 75, 55).
+# Flash BEST-quality ERASE is modeled separately; never alter source radius.
+SHARD_CRATER = 55
 BOUNCE_COEFF = 0.5
 SHARD_HALF = 2
 SPAWN_OFFSET = 10.0

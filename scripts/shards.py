@@ -50,8 +50,8 @@ drowning shot cannot be predicted deterministically. This module simulates
 the full post-blast world with seeded RNG samples and reports the drowning
 probability; the caller only surfaces results that drown in at least half of
 the samples. Captured level/attack/penetration/armor are now applied to
-physical damage when available. Rolling, some dynamic buffs and the
-unstick self-carve remain unmodeled (same limitations as deterministic).
+physical damage when available. Source-driven UnitPhysicModel rolling is shared with the Siege simulator.
+Some dynamic buffs and unstick self-carve remain unmodeled.
 """
 from __future__ import annotations
 
@@ -621,7 +621,8 @@ def spawn_shards(impact, flight_angle: float, rng: random.Random) -> list[ShardS
 def replay_snapshot_seed(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                          worms: list[Worm], gravity: float, main_crater: int,
                          main_damage: float, main_damage_radius: float,
-                         seed_state: dict) -> tuple[bool, bool, list, int]:
+                         seed_state: dict,
+                         shooter: Worm | None = None) -> tuple[bool, bool, list, int]:
     """One conditional replay from the RNG observed when snapshot was sent.
 
     The RNG is cloned afresh for each hypothetical shot, so testing one
@@ -634,7 +635,8 @@ def replay_snapshot_seed(terrain: Terrain, permanent: Terrain, impact, target: W
     before_counter = rng.counter
     enemy_drowned, ally_drowned, path = run_sample(
         terrain, permanent, impact, target, worms, gravity,
-        main_crater, main_damage, main_damage_radius, rng)
+        main_crater, main_damage, main_damage_radius, rng,
+        shooter=shooter)
     delta = (rng.counter - before_counter) % (1 << 32)
     return enemy_drowned, ally_drowned, path, delta
 
@@ -648,6 +650,16 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
     (enemy_drowned, any_ally_drowned, enemy_path)."""
     world = World(terrain, permanent)
     states = [WormState.from_worm(w) for w in worms]
+    # All Wormix units use UnitObject/UnitPhysicModel regardless of
+    # which weapon caused the knockback. GroundBreaker's legacy
+    # worm_collide ignored rollable fast ground contacts. Original
+    # shot #6 switches rollable on at the x=868,y=1142 shard hit;
+    # the old code then drove the target into water. Use the same
+    # source-driven rolling adapter as the validated Mortar replay.
+    for state in states:
+        state.use_source_rolling = True
+    world.siege_worms = states
+    world.active_shooter_id = shooter.id if shooter is not None else None
     attacker_stats = shooter.damage_stats if shooter is not None else None
     if trace_out is not None:
         trace_out["damage_inputs_captured"] = bool(
@@ -732,7 +744,8 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
 def sample_impact(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                   worms: list[Worm], gravity: float, main_crater: int,
                   main_damage: float, main_damage_radius: float,
-                  samples: int, seed_tag) -> tuple[float, float, int, list | None]:
+                  samples: int, seed_tag,
+                  shooter: Worm | None = None) -> tuple[float, float, int, list | None]:
     """Use every requested sample, never stop early because of a bad streak.
 
     The game's shard RNG is random. A fixed number of seeded trials reduces
@@ -746,7 +759,8 @@ def sample_impact(terrain: Terrain, permanent: Terrain, impact, target: Worm,
         rng = random.Random(f"{seed_tag}|{impact.x}|{impact.y}|{n}")
         drowned, ally_drowned, path = run_sample(
             terrain, permanent, impact, target, worms, gravity,
-            main_crater, main_damage, main_damage_radius, rng)
+            main_crater, main_damage, main_damage_radius, rng,
+            shooter=shooter)
         if drowned:
             drowns += 1
             if first_path is None:

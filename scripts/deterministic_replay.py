@@ -424,7 +424,7 @@ def search_snapshot(snapshot: dict, workers: int = 1,
         result = {
             **selected,
             "version": 2, "id": snapshot.get("id"),
-            "status": "conditional" if selected in safe else "unsafe",
+            "status": "unsafe" if selected["seeded_ally_drowned"] else "conditional",
             "message": (
                 "Deterministic snapshot-conditioned Python model reports "
                 "drowning%s. Original RGB crater sensitivity %s. "

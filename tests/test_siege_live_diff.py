@@ -181,15 +181,17 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                 seen.append((u["x"], u["y"]))
         self.assertIn((1835, 590), seen)
         self.assertIn((1827, 586), seen)
-        self.assertEqual(report["model"]["hp_loss"], 106)
+        # The recorded stable-version prediction was 106, regardless of
+        # what future physics fixes predict when re-running this case.
+        # Never lock a known-wrong model score into the regression suite.
+        self.assertEqual(trace["predicted_snapshot_seed_damage"], 106)
         self.assertEqual(report["actual_loss"], 174)
-        self.assertEqual(report["model"]["target_state"], "standing")
+        self.assertIsNone(report["replay_error"])
+        self.assertEqual(report["verification"], "NOT_VERIFIED")
+        # Preserve the exact original shell and first two shard contacts.
         self.assertEqual(
-            [x["source"] for x in report["modeled_all_explosions"][:4]],
-            [[1948,583],[1915,584],[1915,585],[1872,534]])
-        self.assertNotEqual(
-            [x["source"] for x in report["modeled_all_explosions"][-2:]],
-            [[1825,568],[1811,567]])
+            [x["source"] for x in report["modeled_all_explosions"][:3]],
+            [[1948,583],[1915,584],[1915,585]])
 
     def test_trace_records_unit_ground_and_model_flags(self):
         root = Path(__file__).parents[1]

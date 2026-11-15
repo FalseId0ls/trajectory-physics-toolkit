@@ -34,8 +34,7 @@ def compare_raster(snapshot: dict, trace: dict, *,
     if "permanent_data" not in terrain_data:
         raise ValueError("permanent terrain layer is required")
     terrain = Terrain.from_snapshot(terrain_data)
-    permanent = Terrain.from_snapshot({
-        **terrain_data, "data": terrain_data["permanent_data"]})
+    permanent = Terrain.from_permanent_snapshot(terrain_data)
     world = World(terrain, permanent,
                   scene_ground_half_pixel_y=half_pixel_y,
                   scene_ground_opaque_pixels=opaque_pixels)

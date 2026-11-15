@@ -23,6 +23,7 @@ package {
         private static var characterOpenAction:Function;
         private static var characterSelectAction:Function;
         private static var controlsVisible:Boolean = true;
+        private static var keysHeld:Object = {};
         private static var label:TextField;
         private static var status:TextField;
         private static var paths:Shape;
@@ -96,6 +97,8 @@ package {
             // Ignore native input text fields, so typing in chat is unaffected.
             nativeStage.addEventListener(
                 KeyboardEvent.KEY_DOWN, onKeyDown, true, 2147483647);
+            nativeStage.addEventListener(
+                KeyboardEvent.KEY_UP, onKeyUp, true, 2147483647);
             layout();
             mark("v5: MobileMain.init");
             setStatus("Waiting for game startup. Analysis does not connect until tapped.");
@@ -256,6 +259,9 @@ package {
             // Do not trigger an existing in-game command for these keycodes.
             event.preventDefault();
             event.stopImmediatePropagation();
+            // Native KEY_DOWN can auto-repeat while a key is held.
+            if (keysHeld[code]) return;
+            keysHeld[code] = true;
             if (code == 80) {
                 toggleControls();
                 return;
@@ -274,6 +280,15 @@ package {
                 try { characterSelectAction(digit - 53); }
                 catch (slotError:Error) { report(slotError); }
             }
+        }
+
+        private static function onKeyUp(event:KeyboardEvent):void {
+            var code:int = int(event.keyCode);
+            var digit:int = code >= 101 && code <= 105 ? code - 48 : code;
+            if (code != 80 && (digit < 53 || digit > 57)) return;
+            delete keysHeld[code];
+            event.preventDefault();
+            event.stopImmediatePropagation();
         }
 
         /** Display the current squad's ordered character slots. */

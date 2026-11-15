@@ -64,7 +64,9 @@ class WallBounceTests(unittest.TestCase):
         # with dy>0, ground beneath, speed>4, |dx/dy|>=.1 and
         # rollable=false, the game takes the bounce branch rather than
         # climbing up and stopping. The old Python helper always landed.
-        # A pixel on the low center diamond edge but not on the\n        # previous foot sweep exercises the bounce-vs-land source gate.\n        solid = lambda x, y: x == 100 and y == 201
+        # A pixel on the low center diamond edge but not on the
+        # previous foot sweep exercises the bounce-vs-land source gate.
+        solid = lambda x, y: x == 100 and y == 201
         landed = worm_collide(solid, 100, 181, 100, 182, 3.0, 6.0)
         self.assertFalse(landed[4])
         self.assertEqual(landed[:2], (100, 182))

@@ -980,6 +980,48 @@ package {
             }
         }
 
+        /**
+         * Compact pixel-accurate AIR ground/permanent masks ahead of each
+         * Siege Shard. The model's remaining 3 HP error starts when a late
+         * Shard meets terrain at (1811,887) instead of the AIR (1810,885).
+         * A 9x9 raster near the next projected substep will distinguish
+         * changed/anti-aliased ground from permanent pixels on later shots.
+         * Read-only Scene.hitTestPoint / hitTestPermanent; no mutations.
+         */
+        private static function sampleShardGroundPixels(trace:Object, sample:Object):void {
+            if (!shown || shown.state.weapon != "Mortar" || !sample.objects) return;
+            if (trace.samples.length > 0) {
+                var previous:Object = trace.samples[trace.samples.length - 1];
+                if (sample.scene_frame != null &&
+                    previous.scene_frame === sample.scene_frame) return;
+            }
+            var probes:Array = [];
+            try {
+                for each (var obj:Object in sample.objects) {
+                    if (String(obj.kind).indexOf("::Shard") < 0) continue;
+                    var px:int = int(Number(obj.x) + Number(obj.vx) * 0.6);
+                    var py:int = int(Number(obj.y) + Number(obj.vy) * 0.6);
+                    var groundBits:String = "";
+                    var permanentBits:String = "";
+                    for (var yy:int = -4; yy <= 4; yy++) {
+                        for (var xx:int = -4; xx <= 4; xx++) {
+                            var sx:int = px + xx, sy:int = py + yy;
+                            groundBits += shown.state.scene.hitTestPoint(sx, sy) ? "1" : "0";
+                            permanentBits += shown.state.scene.hitTestPermanent(sx, sy) ? "1" : "0";
+                        }
+                    }
+                    probes.push({
+                        trace_uid:obj.trace_uid, cx:px, cy:py,
+                        spacing:1, width:9, height:9,
+                        ground_bits:groundBits, permanent_bits:permanentBits
+                    });
+                }
+                if (probes.length > 0) sample.shard_ground_probes = probes;
+            } catch (e:Error) {
+                sample.shard_ground_probe_error = String(e);
+            }
+        }
+
         private static function sampleUnitPhysics(unit:Object):Object {
             // Source UnitPhysicModel.rolling and .rollable, and
             // AnimalPhysicModel.crawling, are public read-only accesses.
@@ -1079,6 +1121,7 @@ package {
             } catch (ignoredUnits:Error) { }
             sampleGameObjects(trace, sample);
             sampleTerrainProbes(trace, sample);
+            sampleShardGroundPixels(trace, sample);
             trace.samples.push(sample);
             // Retain some PRE-fire frames even after a 6s observation.
             // The old 360-frame cap could discard the initial missile

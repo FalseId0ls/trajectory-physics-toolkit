@@ -348,7 +348,7 @@ class SiegeDestroyerPortTests(TestCase):
         bridge = (__import__("pathlib").Path(__file__).resolve().parents[1] /
                   "scripts" / "bridge.py").read_text()
         self.assertIn(
-            'os.environ.setdefault("WORMIX_DETERMINISTIC_WORKERS", str(args.workers))',
+            'os.environ["WORMIX_DETERMINISTIC_WORKERS"] = str(args.workers)',
             bridge)
 
     def test_m2_pro_angle_batches_support_8_12_16_workers_and_match_serial(self):

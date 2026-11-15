@@ -599,8 +599,9 @@ def main() -> None:
     parser.add_argument("--print-snapshots", action="store_true",
                         help="print complete snapshot JSON to terminal")
     parser.add_argument("--workers", type=int,
-                        default=min(8, max(1, (os.cpu_count() or 2) - 2)),
-                        help="parallel CPU processes for shard-impact batches (default: auto)")
+                        default=min(16, max(1, (os.cpu_count() or 2) - 2)),
+                        help="parallel CPU processes for aim-angle and shard batches "
+                             "(1..16; default: CPU count minus two, up to 16)")
     parser.add_argument("--shard-samples", type=int, default=48,
                         help="random shard outcomes per impact, no early stopping (default: 48)")
     parser.add_argument("--max-shard-impacts", type=int, default=0,
@@ -632,8 +633,10 @@ def main() -> None:
         server.print_snapshots = args.print_snapshots
         if snapshot_dir is not None:
             LOG.info("snapshot capture enabled: %s", snapshot_dir)
-        LOG.info("shard worker processes=%d, samples/impact=%d, candidate limit=%s",
-                 args.workers, args.shard_samples, args.max_shard_impacts or "ALL")
+        LOG.info("angle-batch worker processes=%s (configured --workers=%d); "
+                 "shard samples/impact=%d, candidate limit=%s",
+                 os.environ.get("WORMIX_DETERMINISTIC_WORKERS"), args.workers,
+                 args.shard_samples, args.max_shard_impacts or "ALL")
         LOG.info("listening on 127.0.0.1:%d; use adb reverse tcp:%d tcp:%d", args.port, args.port, args.port)
         try:
             server.serve_forever()

@@ -296,6 +296,48 @@ class ReplayPlan:
         return result
 
 
+def assess_raster_sensitivity(plan: ReplayPlan, prediction: dict) -> dict:
+    """Bound a shot by independently modeled crater-edge interpretations.
+
+    The pcode sends the original radius (70/55) directly into
+    SceneGround.drawDamage -> GroundTile.drawWithQuality(BEST, ERASE).
+    The production model contracts it by one pixel to approximate raster
+    coverage. Both radius inputs and both plausible analytic edge rules
+    must predict target drowning, with NO allied drowning, to pass.
+    This is a sensitivity test, NEVER a proof of exact Flash raster.
+    """
+    cases = []
+    for radius in (plan.crater, plan.crater + 1):
+        for policy in ("half_pixel_y", "full_pixel_erase"):
+            if radius == plan.crater and policy == "half_pixel_y":
+                result = prediction
+            else:
+                result = plan.replay(
+                    prediction["angle"], prediction["charge"],
+                    prediction["power"], raster_policy=policy,
+                    crater_radius_override=radius)
+            cases.append({
+                "radius": radius, "policy": policy,
+                "model_outcome": result["model_outcome"],
+                "seeded_enemy_drowned": bool(result.get("seeded_enemy_drowned")),
+                "seeded_ally_drowned": bool(result.get("seeded_ally_drowned")),
+                "impact": result.get("impact")
+            })
+    robust = all(
+        case["model_outcome"] == "modeled_drowned"
+        and case["seeded_enemy_drowned"]
+        and not case["seeded_ally_drowned"]
+        for case in cases)
+    return {
+        "model_agreement": robust,
+        "interpretations_tested": len(cases),
+        "cases": cases,
+        "original_air_raster_verified": False,
+        "note": "A four-variant agreement does NOT verify Flash BEST ERASE "
+                "or other game engine state/event ordering.",
+    }
+
+
 def _batch(args):
     plan, indexed = args
     return [(index, plan.replay(*candidate))
@@ -334,15 +376,49 @@ def search_snapshot(snapshot: dict, workers: int = 1,
     unsafe = [r for r in reports if (
         r["model_outcome"] == "modeled_drowned"
         and r["seeded_ally_drowned"])]
-    selected = next(iter(safe), None) or next(iter(unsafe), None)
+    # New captures include ORIGINAL TileData.bitmapData RGB24. Even with
+    # exact initial pixels, Python does not execute Flash's antialiased
+    # drawWithQuality(BEST, ERASE) and can invent a drowning by deleting a
+    # single foothold. Fail closed on that ambiguity. Old non-RGB captures
+    # retain legacy model behavior but are never marked engine-verified.
+    has_original_rgb = plan.terrain.rgb24 is not None
+    checked_candidates = 0
+    rejected_raster_sensitive = 0
+    consensus_safe = []
+    consensus_unsafe = []
+    if has_original_rgb:
+        for candidate in safe + unsafe:
+            checked_candidates += 1
+            assessment = assess_raster_sensitivity(plan, candidate)
+            if not assessment["model_agreement"]:
+                rejected_raster_sensitive += 1
+                continue
+            audited = {**candidate, "raster_sensitivity": assessment}
+            if candidate in safe:
+                consensus_safe.append(audited)
+            else:
+                consensus_unsafe.append(audited)
+    else:
+        consensus_safe = safe
+        consensus_unsafe = unsafe
+    selected = next(iter(consensus_safe), None) or next(iter(consensus_unsafe), None)
     if selected is None:
+        if has_original_rgb and rejected_raster_sensitive:
+            explanation = (
+                "Cannot recommend a drowning shot: %d nominally drowning "
+                "candidate(s) disagreed across crater-edge models and/or "
+                "lost ally safety. The original Flash BEST ERASE raster, "
+                "physics events and fire-time RNG remain unverified."
+                % rejected_raster_sensitive)
+        else:
+            explanation = (
+                "No drowning result in the deterministic SNAPSHOT-SEED "
+                "Python model. This is not proof of an AIR-game safe miss. "
+                "Original event/state parity and fire-time seed are unverified.")
         result = {
             "version": 2, "id": snapshot.get("id"),
             "status": "incomplete",
-            "message": (
-                "No drowning result in the deterministic SNAPSHOT-SEED "
-                "Python model. This is not proof of an AIR-game safe miss. "
-                "Original event/state parity and fire-time seed are unverified."),
+            "message": explanation,
         }
     else:
         result = {
@@ -351,9 +427,12 @@ def search_snapshot(snapshot: dict, workers: int = 1,
             "status": "conditional" if selected in safe else "unsafe",
             "message": (
                 "Deterministic snapshot-conditioned Python model reports "
-                "drowning%s. NOT A VERIFIED GAME OUTCOME: physics/event "
-                "fidelity and atomic fire-time RNG are still missing." %
-                (" and allied drowning" if selected in unsafe else "")),
+                "drowning%s. Original RGB crater sensitivity %s. "
+                "NOT A VERIFIED GAME OUTCOME: exact Flash ERASE raster, "
+                "physics/event fidelity and fire-time RNG are missing." %
+                (" and allied drowning" if selected["seeded_ally_drowned"] else "",
+                 "passed four approximate policies" if has_original_rgb
+                 else "NOT checked without original RGB")),
         }
     if not plan.unit_motion_state_captured:
         # Old SWF snapshots cannot prove a 0-speed unit was actually
@@ -374,6 +453,13 @@ def search_snapshot(snapshot: dict, workers: int = 1,
         "unit_motion_state_captured": plan.unit_motion_state_captured,
         "seeded_safe_shots": len(safe),
         "seeded_unsafe_shots": len(unsafe),
+        "original_rgb_captured": has_original_rgb,
+        "raster_sensitivity_checked": has_original_rgb,
+        "raster_candidates_checked": checked_candidates,
+        "raster_sensitive_candidates_rejected": rejected_raster_sensitive,
+        "raster_consensus_safe_shots": len(consensus_safe),
+        "raster_consensus_unsafe_shots": len(consensus_unsafe),
+        "flash_best_erase_verified": False,
     })
     return result
 

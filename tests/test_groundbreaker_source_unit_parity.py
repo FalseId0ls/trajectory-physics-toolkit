@@ -109,7 +109,12 @@ class GroundBreakerSourceUnitParityTests(unittest.TestCase):
             snap["explosion_radius"], snap["current_angle"],
             snap["direction"], snap["angle_step"],
             trace["predicted_power"], [selected])
-        self.assertIsNone(result, "source-rolling scorer must reject the false positive")
+        # The scorer deliberately returns an explicit incomplete record
+        # instead of None when NO tested snapshot-seed candidate drowns.
+        # That is the correct no-recommendation contract, not a guarantee.
+        self.assertEqual(result["status"], "incomplete")
+        self.assertIn("No candidate drowns", result["message"])
+        self.assertEqual(result["rng_verified_at_fire"], False)
 
     def test_prediction_worker_forwards_shooter_damage_stats(self):
         snap, _, terrain, permanent, worms, shooter, target, impact = inputs()

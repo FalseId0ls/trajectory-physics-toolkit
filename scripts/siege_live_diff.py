@@ -57,11 +57,15 @@ def observed_zero_dx_target_moves(trace: dict, target_id: str) -> list[dict]:
             continue
         # Do not join two different battle scenes or post-turn resets.
         # Scene frame counter may wrap/reinitialize between observations.
-        contiguous_scene = (
+        frames_known = (
             previous is not None
             and isinstance(previous["scene_frame"], int)
             and isinstance(current["scene_frame"], int)
-            and 0 <= current["scene_frame"] - previous["scene_frame"] <= 1
+        )
+        contiguous_scene = (
+            previous is not None
+            and (not frames_known or
+                 0 <= current["scene_frame"] - previous["scene_frame"] <= 1)
         )
         if (contiguous_scene and current["x"] != previous["x"]
                 and current["hp"] == previous["hp"]

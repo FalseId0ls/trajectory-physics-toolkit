@@ -316,27 +316,8 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
         raise ValueError("target not found")
     target_initial = next(w.hp for w in source if w.id == target_id)
     states = [WormState.from_worm(u) for u in source]
-    for state, captured in zip(states, snapshot["worms"]):
-        # Original UnitObject.onDamaged/UnitPhysicModel.nextState; do not
-        # infer a rolling value when the snapshot lacks a source capture.
-        state.use_source_rolling = True
-        state.rollable = bool(captured.get("rollable", False))
-        state.rolling = int(captured.get("rolling", 0))
-        state.crawling = int(captured.get("crawling", 0))
-        if state.rolling:
-            state.state = "rolling"
     units = [_Actor(s, u.width, u.height) for s, u in zip(states, source)]
-    # AIR SceneGround.drawDamage uses a scaled bitmap stamp and Flash's
-    # antialiased ERASE blend. Recorded shot 8 retains support at two
-    # pixel-edge probes that the prior half-pixel carve deleted, producing
-    # a two-pixel rolling drift. Full-coverage pixel erasure matches those
-    # support probes and its first rolling transition (6->3) without
-    # changing GroundBreaker's original terrain model.
-    world = World(terrain, _permanent(snapshot, terrain),
-                  scene_ground_half_pixel_y=True,
-                  scene_ground_opaque_pixels=True)
-    world.siege_worms = states
-    world.active_shooter_id = shooter.id
+    world = World(terrain, _permanent(snapshot, terrain))
     origins = snapshot["launch_origins"]
     origin = origins.get(str(taps))
     if not isinstance(origin, list) or len(origin) != 2:
@@ -400,7 +381,7 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
                 shots_fired += 1
                 frames_since_extra = 0
         if (shots_fired > extra_count and all(not p.live for p in ammo)
-                and all(s.state not in ("falling", "rolling") for s in states)):
+                and all(s.state != "falling" for s in states)):
             break
     else:
         raise _Unknown("full attack did not settle inside MAX_FRAMES")

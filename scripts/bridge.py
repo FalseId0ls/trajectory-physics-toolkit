@@ -484,7 +484,17 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                                 snapshot.get("snapshot_id"),
                                 snapshot.get("rng_at_snapshot"))
                             original = json.loads(source.read_text(encoding="utf-8"))
-                            comparison = compare(original, snapshot)
+                            original_for_compare = original
+                            if snapshot.get("weapon") == "Mortar":
+                                # PR18 Siege captures Scene.hitTestPoint
+                                # occupancy, NOT auxiliary RGB diagnostics.
+                                # Apply the exact same adapter as the
+                                # pre-shot analyzer; keep raw original
+                                # snapshot and shot trace files unchanged.
+                                from weapon_analysis import siege_pr18_occupancy_snapshot
+                                original_for_compare = siege_pr18_occupancy_snapshot(
+                                    original)
+                            comparison = compare(original_for_compare, snapshot)
                             output = self.server.snapshot_dir / (
                                 f"physics-diff-{time.time_ns()}.json")
                             output.write_text(json.dumps(
@@ -530,7 +540,7 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                                 # the raw original AIR trace/diff from saving.
                                 try:
                                     from siege_live_diff import replay as replay_siege
-                                    detailed = replay_siege(original, snapshot)
+                                    detailed = replay_siege(original_for_compare, snapshot)
                                     ledger_path = self.server.snapshot_dir / (
                                         f"siege-ledger-{time.time_ns()}.json")
                                     ledger_path.write_text(json.dumps(

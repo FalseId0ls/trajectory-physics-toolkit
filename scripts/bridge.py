@@ -402,11 +402,17 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                                     "observed_target_hp_loss")
                                 result["predicted_expected_damage"] = comparison.get(
                                     "predicted_expected_damage")
+                                result["predicted_snapshot_seed_damage"] = comparison.get(
+                                    "predicted_snapshot_seed_damage")
                                 result["damage_outside_modeled_range"] = comparison.get(
                                     "damage_outside_modeled_range")
+                                # These are *snapshot-time* RNG predictions, not
+                                # an assertion that the seed persisted until fire.
                                 LOG.info("Mortar game-vs-model: actual target HP loss=%s, "
-                                         "modeled mean=%s, outside modeled range=%s",
+                                         "captured snapshot-seed=%s, scenario mean=%s, "
+                                         "outside modeled range=%s",
                                          result["observed_target_hp_loss"],
+                                         result["predicted_snapshot_seed_damage"],
                                          result["predicted_expected_damage"],
                                          result["damage_outside_modeled_range"])
                                 # Optional INDEPENDENT source-conditioned replay

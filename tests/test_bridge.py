@@ -56,6 +56,49 @@ class PhysicsTests(unittest.TestCase):
         self.assertFalse(t.solid(-1, 3))
         self.assertFalse(t.solid(13, 3))
 
+    def test_original_bitmap_rgb24_roi_decodes_and_checks_occupancy(self):
+        # Original AIR Scene.hitTestPoint is destructible getPixel!=0 OR
+        # permanent hitTest; a solid permanent pixel can have RGB 0.
+        t = terrain(13, 8, lambda x, y: (x, y) in {(6, 3), (7, 3)})
+        t["permanent_data"] = terrain(
+            13, 8, lambda x, y: (x, y) == (7, 3))["data"]
+        t["roi"] = {"left": 4, "right": 8, "top": 1, "bottom": 5,
+                    "cx": 6, "cy": 3, "radius": 2}
+        rgb = bytearray(5 * 5 * 3)
+        start = ((3 - 1) * 5 + (6 - 4)) * 3
+        rgb[start:start + 3] = b"\x00\x00\x01"
+        t["rgb_encoding"] = "zlib-base64-rgb24-roi-row-major"
+        t["rgb_source"] = "original TileData.bitmapData.getPixel"
+        t["rgb_data"] = base64.b64encode(zlib.compress(rgb)).decode()
+        t["rgb_checked_pixels"] = 13
+        t["rgb_tile_bounds"] = [{
+            "x": 0, "y": 0, "width": 13, "height": 8,
+            "tile_x": 0, "tile_y": 0, "bd_x": 0, "bd_y": 0,
+        }]
+        decoded = bridge.Terrain.from_snapshot(t)
+        self.assertEqual(decoded.rgb_at(6, 3), 1)
+        self.assertEqual(decoded.rgb_at(7, 3), 0)
+        self.assertIsNone(decoded.rgb_at(0, 0))
+        self.assertTrue(decoded.solid(6, 3))
+        self.assertTrue(decoded.solid(7, 3))
+        bad = copy.deepcopy(t)
+        bad["permanent_data"] = terrain(
+            13, 8, lambda x, y: False)["data"]
+        with self.assertRaisesRegex(ValueError, "RGB/occupancy mismatch"):
+            bridge.Terrain.from_snapshot(bad)
+        bad = copy.deepcopy(t)
+        bad["rgb_data"] = base64.b64encode(zlib.compress(rgb[:-1])).decode()
+        with self.assertRaisesRegex(ValueError, "RGB length"):
+            bridge.Terrain.from_snapshot(bad)
+        bad = copy.deepcopy(t)
+        bad["rgb_tile_bounds"] = []
+        with self.assertRaisesRegex(ValueError, "tile metadata"):
+            bridge.Terrain.from_snapshot(bad)
+        bad = copy.deepcopy(t)
+        bad["rgb_checked_pixels"] = 12
+        with self.assertRaisesRegex(ValueError, "coverage count"):
+            bridge.Terrain.from_snapshot(bad)
+
     def test_bad_terrain_streams(self):
         for raw in [b"", b"\0" * 99, b"\0" * 1000]:
             t = terrain(8, 100)

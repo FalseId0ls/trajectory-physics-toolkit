@@ -38,6 +38,14 @@ class GroundBreakerOriginalRasterTests(TestCase):
         self.assertIsNone(output["mismatches"])
         self.assertFalse(output["engine_verified"])
 
+    def test_missing_explosions_cannot_look_like_zero_errors(self):
+        trace = {**self.trace, "terrain_damage_events": []}
+        result = compare_raster(self.snapshot, trace)
+        self.assertEqual(result["status"],
+                         "NOT_COMPARABLE_NO_EXPLOSION_EVENTS")
+        self.assertIsNone(result["mismatches"])
+        self.assertFalse(result["engine_verified"])
+
     def test_wrong_rng_anchor_cannot_pair_two_battles(self):
         trace = {**self.trace,
                  "rng_at_snapshot": {"seed": 1, "counter": 1}}

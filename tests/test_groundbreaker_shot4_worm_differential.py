@@ -63,14 +63,18 @@ class OriginalAIRShot4CollisionDifferential(unittest.TestCase):
                 first={"tick":idx,"airframe":mainframe+1+idx,
                        "game":real,"model":predicted,
                        "actual_velocity":[air["speed_x"],air["speed_y"]],
-                       "model_velocity":[model["vx"],model["vy"]]}
+                       "model_velocity":[model["vx"],model["vy"]],
+                       "actual_fractional":[air["physics"]["px"],air["physics"]["py"]],
+                       "model_fractional":[model["px"],model["py"]]}
             stage=(real[2],predicted[2])
-            if stage!=prior_stage or idx in (0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,40,50,55,56,60,61,62,63,65,68,70,75,80,86,90,91,92,93,94,95,96,100):
+            if stage!=prior_stage or idx in (0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,40,44,48,49,50,51,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,74,75,80,84,85,86,87,88,89,90,91,92,93,94,95,96,100):
                 checkpoints.append({
                     "tick":idx,"airframe":mainframe+1+idx,
                     "game":real,"model":predicted,
                     "actual_velocity":[air["speed_x"],air["speed_y"]],
                     "model_velocity":[model["vx"],model["vy"]],
+                    "actual_fractional":[air["physics"]["px"],air["physics"]["py"]],
+                    "model_fractional":[model["px"],model["py"]],
                     "actual_stable":air.get("model_state",{}).get("model_stable"),
                     "model_state":model["state"]})
             prior_stage=stage

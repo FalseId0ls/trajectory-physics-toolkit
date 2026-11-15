@@ -108,6 +108,19 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                         if report["modeled_target_hits"] else None),
                 }, separators=(",",":")))
 
+    def test_new_trace_diagnostics_are_passive_and_autosaved(self):
+        root = Path(__file__).parents[1]
+        client = (root / "mod/v5/FugasAimMod.as").read_text()
+        bridge = (root / "scripts/bridge.py").read_text()
+        self.assertIn("source_trace_uid:traceInstanceId(source)", client)
+        self.assertIn("physics:readOriginalPhysParams(gameObject)", client)
+        self.assertIn("startWatchingTerrainDamage(shown.shotTrace)", client)
+        self.assertIn("onSceneTerrainDamage", client)
+        self.assertIn("terrain_damage_events:trace.terrain_damage_events", client)
+        self.assertIn("siege-ledger-", bridge)
+        self.assertIn("replay_siege(original, snapshot)", bridge)
+        self.assertIn("different units=%s; first crater mismatch=%s", bridge)
+
     def test_original_source_rng_shard_launch_parity(self):
         for name, snap, trace in self.cases():
             with self.subTest(name=name):

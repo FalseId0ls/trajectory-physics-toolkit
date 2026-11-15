@@ -64,7 +64,7 @@ class WallBounceTests(unittest.TestCase):
         # with dy>0, ground beneath, speed>4, |dx/dy|>=.1 and
         # rollable=false, the game takes the bounce branch rather than
         # climbing up and stopping. The old Python helper always landed.
-        solid = lambda x, y: y >= 200
+        # A pixel on the low center diamond edge but not on the\n        # previous foot sweep exercises the bounce-vs-land source gate.\n        solid = lambda x, y: x == 100 and y == 201
         landed = worm_collide(solid, 100, 181, 100, 182, 3.0, 6.0)
         self.assertFalse(landed[4])
         self.assertEqual(landed[:2], (100, 182))
@@ -74,7 +74,7 @@ class WallBounceTests(unittest.TestCase):
     def test_supported_shallow_contact_at_low_speed_can_land(self):
         # The original OR gate allows the climb at speed < 4 even if
         # the horizontal-to-vertical ratio exceeds .1.
-        solid = lambda x, y: y >= 200
+        solid = lambda x, y: x == 100 and y == 201
         landed = worm_collide(solid, 100, 181, 100, 182, 3.0, 1.0)
         self.assertTrue(landed[4])
         self.assertEqual(landed[2:4], (0.0, 0.0))

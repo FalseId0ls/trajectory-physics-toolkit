@@ -41,7 +41,7 @@ class PhysicsOracleTests(unittest.TestCase):
              "x": 100, "y": 200, "elapsed_ms": 500},
             *[{"source_kind": "ru.pragmatix.wormix.weapons.ammo::BouncingShard",
                "x": 100 + i, "y": 200 + i, "elapsed_ms": 600 + 50 * i,
-               "source_trace_uid": i + 2} for i in range(10)]}
+               "source_trace_uid": i + 2} for i in range(10)]]}
         model = {"explosions": [
             {"x": 100, "y": 200, "frame": -1},
             *[{"x": 100 + i, "y": 200 + i, "frame": 39 + 6 * i}

@@ -35,6 +35,12 @@ package {
         private static var shown:Object;
         private static var selectedTarget:String = "";
         private static var rngAtRequest:Object;
+        // Captured by a source-level hook in SceneGround.init BEFORE
+        // repeatCall() pops its GeneratedTilesData.tileDataArray.
+        // TileData.bitmapData is the ORIGINAL CPU bitmap GroundTile.hitTest
+        // calls getPixel() on, not a screenshot or a reconstructed mask.
+        private static var originalGroundLayer:Object;
+        private static var originalGroundTileData:Array;
         private static var traceSocket:Socket;
         private static var tracePendingBytes:ByteArray;
         private static var traceReplyLength:int = -1;
@@ -366,6 +372,55 @@ package {
             return state;
         }
 
+        /**
+         * Read-only hook for SceneGround.init(sceneTiles).
+         * Clone the array before the original juggler progressively pops it;
+         * keep references to the live mutable TileData bitmap objects.
+         */
+        public static function registerOriginalGroundTiles(layer:Object, tiles:Array):void {
+            if (layer == null || tiles == null) return;
+            originalGroundLayer = layer;
+            originalGroundTileData = tiles.concat();
+            FugasDiagnostics.mark("Original RGB ground tiles registered: " +
+                                  originalGroundTileData.length);
+        }
+
+        private static function rgbTileDescriptors():Array {
+            var result:Array = [];
+            if (originalGroundTileData == null) return result;
+            for each (var d:Object in originalGroundTileData) {
+                try {
+                    if (d == null || d.bitmapData == null) continue;
+                    var bitmap:Object = d.bitmapData;
+                    var tx:int = int(d.xWithOffset), ty:int = int(d.yWithOffset);
+                    var tw:int = int(bitmap.width), th:int = int(bitmap.height);
+                    if (tw > 0 && th > 0 && tw < 4096 && th < 4096) {
+                        result.push({tile:d, bitmap:bitmap, x:tx, y:ty,
+                                     width:tw, height:th});
+                    }
+                } catch (ignoredTile:Error) {}
+            }
+            return result;
+        }
+
+        private static function originalRgbAt(c:Object, x:int, y:int):uint {
+            var current:Object = c.rgbCurrentTile;
+            if (current == null || x < current.x || x >= current.x + current.width ||
+                y < current.y || y >= current.y + current.height) {
+                current = null;
+                for each (var tile:Object in c.rgbTiles) {
+                    if (x >= tile.x && x < tile.x + tile.width &&
+                        y >= tile.y && y < tile.y + tile.height) {
+                        current = tile;
+                        break;
+                    }
+                }
+                c.rgbCurrentTile = current;
+            }
+            if (current == null) return 0;
+            return uint(current.bitmap.getPixel(x - current.x, y - current.y)) & 0xFFFFFF;
+        }
+
         private static function encode(bytes:ByteArray):String {
             const alphabet:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
             var parts:Array = [];
@@ -392,11 +447,21 @@ package {
                 // marks unscanned pixels UNKNOWN, never known-empty.
                 bytes.length = stride * state.height;
                 permanentBytes.length = stride * state.height;
+                var rgbTiles:Array = rgbTileDescriptors();
+                var rgbBytes:ByteArray = new ByteArray();
+                var rgbWidth:int = roi.right - roi.left + 1;
+                var rgbHeight:int = roi.bottom - roi.top + 1;
+                if (rgbTiles.length > 0)
+                    rgbBytes.length = rgbWidth * rgbHeight * 3;
                 capture = {scene:state.scene, key:state.key, x:roi.left, y:roi.top,
                     left:roi.left, right:roi.right, top:roi.top, bottom:roi.bottom,
                     cx:roi.cx, cy:roi.cy, radius:roi.radius,
                     stride:stride, value:0, permanent:0,
-                    bits:0, bytes:bytes, permanentBytes:permanentBytes};
+                    bits:0, bytes:bytes, permanentBytes:permanentBytes,
+                    rgbTiles:rgbTiles, rgbBytes:rgbBytes, rgbWidth:rgbWidth,
+                    rgbHeight:rgbHeight, rgbCurrentTile:null,
+                    rgbAvailable:rgbTiles.length > 0, rgbError:null,
+                    rgbChecked:0, rgbDisagreements:0};
             }
             var began:int = getTimer();
             var count:int = 0;
@@ -405,10 +470,31 @@ package {
                 var relY:int = capture.y - capture.cy;
                 var inside:Boolean = relX * relX + relY * relY <=
                                      capture.radius * capture.radius;
-                capture.value = (capture.value << 1) |
-                    (inside && state.scene.hitTestPoint(capture.x, capture.y) ? 1 : 0);
-                capture.permanent = (capture.permanent << 1) |
-                    (inside && state.scene.hitTestPermanent(capture.x, capture.y) ? 1 : 0);
+                var solid:Boolean = inside &&
+                    Boolean(state.scene.hitTestPoint(capture.x, capture.y));
+                var permanent:Boolean = inside &&
+                    Boolean(state.scene.hitTestPermanent(capture.x, capture.y));
+                capture.value = (capture.value << 1) | (solid ? 1 : 0);
+                capture.permanent = (capture.permanent << 1) | (permanent ? 1 : 0);
+                if (capture.rgbAvailable && inside) {
+                    try {
+                        var rgb:uint = originalRgbAt(capture, capture.x, capture.y);
+                        var pos:int = ((capture.y - capture.top) * capture.rgbWidth +
+                                       capture.x - capture.left) * 3;
+                        capture.rgbBytes.position = pos;
+                        capture.rgbBytes.writeByte((rgb >> 16) & 255);
+                        capture.rgbBytes.writeByte((rgb >> 8) & 255);
+                        capture.rgbBytes.writeByte(rgb & 255);
+                        capture.rgbChecked++;
+                        // Scene.hitTestPoint = GroundTile.getPixel()!=0 OR
+                        // Scene.hitTestPermanent, per the original pcode.
+                        if (solid != (rgb != 0 || permanent))
+                            capture.rgbDisagreements++;
+                    } catch (rgbError:Error) {
+                        capture.rgbAvailable = false;
+                        capture.rgbError = String(rgbError);
+                    }
+                }
                 capture.x++; capture.bits++; count++;
                 if (capture.bits == 8 || capture.x > capture.right) {
                     // x begins on an eight-pixel boundary.
@@ -499,6 +585,33 @@ package {
                 roi:{left:capture.left, right:capture.right,
                      top:capture.top, bottom:capture.bottom,
                      cx:capture.cx, cy:capture.cy, radius:capture.radius}};
+            // Capture the actual original BitmapData RGB24 bytes within the
+            // same target ROI. These preserve pre-shot anti-aliased colors
+            // erased to zero by later drawWithQuality(..., ERASE, BEST).
+            // No invented black/white pixels or guessed raster thresholds.
+            if (capture.rgbAvailable && capture.rgbDisagreements == 0) {
+                snapshot.terrain.rgb_encoding = "zlib-base64-rgb24-roi-row-major";
+                snapshot.terrain.rgb_data = encode(capture.rgbBytes);
+                snapshot.terrain.rgb_source = "original TileData.bitmapData.getPixel";
+                snapshot.terrain.rgb_checked_pixels = capture.rgbChecked;
+                snapshot.terrain.rgb_tile_bounds = [];
+                for each (var tile:Object in capture.rgbTiles) {
+                    snapshot.terrain.rgb_tile_bounds.push({
+                        x:tile.x, y:tile.y,
+                        width:tile.width, height:tile.height,
+                        tile_x:Number(tile.tile.tileBounds.x),
+                        tile_y:Number(tile.tile.tileBounds.y),
+                        bd_x:Number(tile.tile.bdBounds.x),
+                        bd_y:Number(tile.tile.bdBounds.y)
+                    });
+                }
+            } else {
+                snapshot.terrain.rgb_capture_error = capture.rgbError != null ?
+                    capture.rgbError :
+                    (capture.rgbTiles.length == 0 ?
+                     "original SceneGround TileData not registered" :
+                     "RGB/Scene.hitTestPoint disagreement: " + capture.rgbDisagreements);
+            }
             var bytes:ByteArray = new ByteArray();
             bytes.writeUTFBytes(JSON.stringify(snapshot));
             if (bytes.length > 8 * 1024 * 1024) throw new Error("snapshot too large");

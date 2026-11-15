@@ -261,21 +261,22 @@ def _run_shard_batch(job):
     import shards
     (indexed, terrain, permanent, worms, gravity,
      main_crater, damage, damage_radius, samples, snapshot_id,
-     seed_state) = job
+     seed_state, shooter) = job
     output = []
     for index, item in indexed:
         _distance, (impact, _angle, _trajectory, target, _charge, _power) = item
         if seed_state is not None:
             drowned, ally_drowned, path, counter_delta = shards.replay_snapshot_seed(
                 terrain, permanent, impact, target, worms, gravity,
-                main_crater, damage, damage_radius, seed_state)
+                main_crater, damage, damage_radius, seed_state,
+                shooter=shooter)
             output.append((index, float(drowned), float(ally_drowned), 1,
                            path, counter_delta))
         else:
             probability, ally_probability, n, fall = shards.sample_impact(
                 terrain, permanent, impact, target, worms, gravity,
                 main_crater, damage, damage_radius, samples,
-                (snapshot_id, target.id))
+                (snapshot_id, target.id), shooter=shooter)
             output.append((index, probability, ally_probability, n, fall, None))
     return output
 
@@ -329,10 +330,16 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
     seed_state = snapshot.get("rng_state")
     if not isinstance(seed_state, dict):
         seed_state = None
+    # The old pre-fire worker silently omitted the original shooter's
+    # attack/level stats even though the post-fire oracle supplied them.
+    # Both knockback and HP loss must use adjusted game-event power.
+    shooter_info = snapshot.get("shooter") or {}
+    shooter = next((w for w in worms
+                    if w.id == str(shooter_info.get("id"))), None)
     jobs = [
         (batch, terrain, permanent, worms, gravity,
          max(0, math.floor(radius) - 1), damage, damage_radius,
-         samples, snapshot.get("id"), seed_state)
+         samples, snapshot.get("id"), seed_state, shooter)
         for batch in batch_groups if batch
     ]
     if workers == 1:

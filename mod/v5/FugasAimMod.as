@@ -965,6 +965,53 @@ package {
             }
         }
 
+        private static function sampleUnitPhysics(unit:Object):Object {
+            // Source UnitPhysicModel.rolling and .rollable, and
+            // AnimalPhysicModel.crawling, are public read-only accesses.
+            // These reveal whether the game begins a post-collision
+            // repositioning sequence after Python freezes a unit.
+            var result:Object = {unit_stable:null, model_stable:null,
+                                 rolling:null, rollable:null, crawling:null};
+            try { result.unit_stable = Boolean(unit.stable); }
+            catch (ignoredStable:Error) { }
+            try {
+                var model:Object = unit.getPhysicModel();
+                if (model != null) {
+                    if ("rolling" in model) result.rolling = int(model.rolling);
+                    if ("rollable" in model) result.rollable = Boolean(model.rollable);
+                    if ("crawling" in model) result.crawling = int(model.crawling);
+                    if ("stable" in model) result.model_stable = Boolean(model.stable);
+                }
+            } catch (modelError:Error) {
+                result.capture_error = String(modelError);
+            }
+            return result;
+        }
+
+        private static function sampleTargetGround(unit:Object, scene:Object):Object {
+            // Nine source Scene.hitTestPoint pixel observations surrounding
+            // the unit's feet and flanks. Unlike HitTest.unit(), these do
+            // not write to battleLogger or change physics state. Querying
+            // them cannot consume game RNG or move the worm.
+            try {
+                var x:int = int(unit.x), y:int = int(unit.y);
+                return {
+                    left_foot:Boolean(scene.hitTestPoint(x - 17, y + 18)),
+                    left_inner:Boolean(scene.hitTestPoint(x - 8, y + 18)),
+                    center_foot:Boolean(scene.hitTestPoint(x, y + 18)),
+                    right_inner:Boolean(scene.hitTestPoint(x + 8, y + 18)),
+                    right_foot:Boolean(scene.hitTestPoint(x + 17, y + 18)),
+                    below:Boolean(scene.hitTestPoint(x, y + 19)),
+                    left_flank:Boolean(scene.hitTestPoint(x - 17, y)),
+                    right_flank:Boolean(scene.hitTestPoint(x + 17, y)),
+                    above:Boolean(scene.hitTestPoint(x, y - 18))
+                };
+            } catch (terrainError:Error) {
+                return {capture_error:String(terrainError)};
+            }
+            return null;
+        }
+
         private static function observeShotFrame():Boolean {
             if (!shown || !shown.shotTrace) return false;
             var trace:Object = shown.shotTrace;
@@ -978,10 +1025,13 @@ package {
             }
             var sample:Object = {elapsed_ms:elapsed, rng:captureRngState(),
                                  units:[], crosshair_active:null, angle:null,
-                                 shooter_stable:null, scene_stable:null};
+                                 shooter_stable:null, scene_stable:null,
+                                 scene_frame:null};
             try {
                 sample.scene_stable = Boolean(
                     shown.state.scene.gameObjectProcessor.isSceneStable());
+                sample.scene_frame = int(
+                    shown.state.scene.gameObjectProcessor.getFrameCounter());
             } catch (ignoredScene:Error) { }
             try {
                 var active:Object = shown.state.unit;
@@ -996,13 +1046,20 @@ package {
                 var master:Object = singletons["_-t"].gameMaster;
                 for each (var observed:Object in master.getAllUnits()) {
                     if (!observed || observed.disposed) continue;
-                    sample.units.push({
-                        id:String(observed.getId()), x:Number(observed.x),
+                    var observedId:String = String(observed.getId());
+                    var unitEntry:Object = {
+                        id:observedId, x:Number(observed.x),
                         y:Number(observed.y), hp:Number(observed.hp),
                         speed_x:Number(observed.speedX),
                         speed_y:Number(observed.speedY),
                         physics:readOriginalPhysParams(observed)
-                    });
+                    };
+                    if (observedId == String(shown.result.target)) {
+                        unitEntry.model_state = sampleUnitPhysics(observed);
+                        unitEntry.ground_probe = sampleTargetGround(
+                            observed, shown.state.scene);
+                    }
+                    sample.units.push(unitEntry);
                 }
             } catch (ignoredUnits:Error) { }
             sampleGameObjects(trace, sample);

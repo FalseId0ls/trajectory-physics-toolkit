@@ -763,15 +763,39 @@ package {
                     target = event.currentTarget;
                 var source:Object = data.source;
                 var attacker:String = "";
+                var sourceId:String = "";
+                var sourcePosition:Array = null;
+                var victimPosition:Array = null;
                 try {
                     if (source != null && source.owner != null)
                         attacker = String(source.owner.getId());
                 } catch (ignoredAttacker:Error) { }
+                // Event-source identity + real position help distinguish
+                // MortarMissile's main blast from the 5 clever Shards.
+                // Not all original AIR damage sources expose these fields:
+                // absence must never discard the observed damage event.
+                try {
+                    if (source != null)
+                        sourceId = String(source.getId());
+                } catch (ignoredSourceId:Error) { }
+                try {
+                    if (source != null && isFinite(Number(source.x)) &&
+                        isFinite(Number(source.y)))
+                        sourcePosition = [Number(source.x), Number(source.y)];
+                } catch (ignoredSourcePosition:Error) { }
+                try {
+                    if (target != null && isFinite(Number(target.x)) &&
+                        isFinite(Number(target.y)))
+                        victimPosition = [Number(target.x), Number(target.y)];
+                } catch (ignoredVictimPosition:Error) { }
                 trace.damage_events.push({
                     elapsed_ms:getTimer() - int(trace.startMs),
                     victim_id:target != null ? String(target.getId()) : "",
                     attacker_id:attacker,
                     source_kind:source != null ? getQualifiedClassName(source) : "",
+                    source_object_id:sourceId,
+                    source_position:sourcePosition,
+                    victim_position:victimPosition,
                     event_power:Number(data.power),
                     hp_at_event:target != null ? Number(target.hp) : null
                 });

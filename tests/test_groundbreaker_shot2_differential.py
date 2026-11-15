@@ -48,6 +48,36 @@ class GroundBreakerShot2Differential(unittest.TestCase):
             if n>=len(report["frames"]):continue
             u=next(w for w in report["frames"][n]["worms"] if w["id"]==target.id)
             frames.append((n,u["x"],u["y"],u["hp"],u["state"]))
+        # Per-AIR physics frame alignment: the first observed frame is
+        # scene frame 844 immediately after the launch; scene frame 845
+        # is the state after model physics tick 0. Compare exact x/y,
+        # followed by velocity, reporting the *first* deviation per shard.
+        ammo_frames=trace.get("ammo_frames",[])
+        first_bad={}
+        checked={}
+        if ammo_frames:
+            frame0=ammo_frames[0]["scene_frame"]
+            for f in ammo_frames:
+                index=f["scene_frame"]-frame0-1
+                if index<0 or index>=len(report["frames"]):continue
+                model=report["frames"][index]["shards"]
+                for uid,x,y,vx,vy in f["ammo"]:
+                    sid=uid-2
+                    if sid<0 or sid>=len(model):continue
+                    predicted=model[sid]
+                    checked[sid]=checked.get(sid,0)+1
+                    error=abs(x-predicted["x"])+abs(y-predicted["y"])
+                    if error and sid not in first_bad:
+                        first_bad[sid]={
+                            "tick":index,"scene_frame":f["scene_frame"],
+                            "original":[x,y,round(vx,4),round(vy,4)],
+                            "python":[predicted["x"],predicted["y"],
+                                      round(predicted["vx"],4),
+                                      round(predicted["vy"],4)],
+                            "distance_L1":error}
+        print("GROUND_BREAKER_SHOT2_SHARD_FIRST_DIFF",
+              json.dumps({"checked":checked,"first_bad":first_bad},
+                         separators=(",",":")),flush=True)
         print("GROUND_BREAKER_SHOT2_DIFF",json.dumps({
             "game_target": {"x":1094,"y":1282,"hp":444,"drowned":False},
             "model_target":last,"model_drowned":drowned,

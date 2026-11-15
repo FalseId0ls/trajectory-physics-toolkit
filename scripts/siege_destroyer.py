@@ -218,7 +218,14 @@ def _seed_variants(snapshot: dict) -> list[GameRNG]:
 def _spawn(kind: str, angle: float, origin: tuple[float, float],
            power: float, tick: int) -> _Ammo:
     vx, vy = source_set_speed_vector(angle, power)
-    return _Ammo(kind, angle, MotionBody(origin[0], origin[1], vx, vy,
+    # ORIGINAL AIR (§_-SU§.pcode): constructor x/y are int; then
+    # initialize(Point) assigns both through GameObject.x/y setters,
+    # which coerce to int and set BOTH the discrete coordinate and the
+    # PhysParams.px/py coordinate. Python used a fractional barrel point,
+    # introducing subpixel offsets in missile flight and shard impacts.
+    # Shards already have integer launch coordinates from as3_int().
+    sx, sy = as3_int(origin[0]), as3_int(origin[1])
+    return _Ammo(kind, angle, MotionBody(float(sx), float(sy), vx, vy,
                                        forces=[(0.0, 1.0)]), tick)
 
 def _step_ammo(ammo: _Ammo, world: World, units: list[_Actor]) -> Impact | None:
@@ -488,7 +495,8 @@ def maximize_mortar_damage(snapshot: dict) -> dict:
         terrain,
         next(w for w in units if w.id == str(snapshot["shooter"]["id"])),
         units, chosen["angle"], SHELL_POWER, snapshot["gravity"], 0.0,
-        path, start=(barrel[0], barrel[1]))
+        path, start=(float(as3_int(barrel[0])),
+                     float(as3_int(barrel[1]))))
     # The SWF's shared overlay expects a main-shell impact and crater
     # radius. The main-shell path may exit the known ROI without a
     # validated hit; represent that as null, NOT a fabricated pixel.

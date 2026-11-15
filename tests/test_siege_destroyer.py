@@ -87,6 +87,19 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertAlmostEqual(y, 200 + 21*math.sin(angle)
                                - 7*math.cos(angle))
 
+    def test_air_mortar_constructor_truncates_fractional_barrel_origin(self):
+        # §_-SU§(owner, int x, int y, ...) and initialize(Point)
+        # both assign via GameObject.set x/y(int), which also changes
+        # PhysParams.px/py. This matters at 1-pixel collision edges.
+        from siege_destroyer import _spawn
+        shell = _spawn("shell", -0.43633231299858233,
+                       (688.7544721513524, 1002.1805172328185), 30, -1)
+        self.assertEqual((shell.body.x, shell.body.y), (688, 1002))
+        self.assertEqual((shell.body.px, shell.body.py), (688.0, 1002.0))
+        shard = _spawn("shard", 2.8, (-2.8, 12.9), 15, 7)
+        self.assertEqual((shard.body.x, shard.body.y), (-2, 12))
+        self.assertEqual((shard.body.px, shard.body.py), (-2.0, 12.0))
+
     def test_actor_adapter_satisfies_source_spatial_query(self):
         # Regression for the original live crash:
         # AttributeError: '_Actor' object has no attribute 'x'

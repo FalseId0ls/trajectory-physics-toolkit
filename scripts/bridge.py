@@ -182,6 +182,13 @@ class Terrain:
                    circle, rgb24, (left, top, right, bottom) if rgb24 is not None else None,
                    rgb_tile_bounds)
 
+    @classmethod
+    def from_permanent_snapshot(cls, data: dict) -> "Terrain":
+        """A permanent-layer bitset never carries destructible-layer RGB."""
+        value = {k: v for k, v in data.items() if not k.startswith("rgb_")}
+        value["data"] = data.get("permanent_data", data["data"])
+        return cls.from_snapshot(value)
+
     def solid(self, x: int, y: int) -> bool:
         if x < 0 or x >= self.width or y < 0 or y >= self.height:
             return False

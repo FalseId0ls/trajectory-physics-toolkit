@@ -4,10 +4,12 @@ package {
     import flash.display.Stage;
     import flash.events.Event;
     import flash.events.MouseEvent;
+    import flash.events.KeyboardEvent;
     import flash.events.UncaughtErrorEvent;
     import flash.net.SharedObject;
     import flash.text.TextField;
     import flash.text.TextFormat;
+    import flash.text.TextFieldType;
     import flash.utils.getTimer;
 
     /** Native display-list diagnostics: independent of Starling/menu startup. */
@@ -17,9 +19,12 @@ package {
         private static var button:Sprite;
         private static var targetPanel:Sprite;
         private static var targetCallback:Function;
+        private static var characterPanel:Sprite;
+        private static var characterOpenAction:Function;
+        private static var characterSelectAction:Function;
+        private static var controlsVisible:Boolean = true;
         private static var label:TextField;
         private static var status:TextField;
-        private static var boot:TextField;
         private static var paths:Shape;
         private static var action:Function;
         private static var history:Array = [];
@@ -41,11 +46,6 @@ package {
             layer.mouseEnabled = false;
             paths = new Shape();
             layer.addChild(paths);
-            boot = field(16, 0xFFE082);
-            boot.background = true;
-            boot.backgroundColor = 0x20242A;
-            boot.height = 78;
-            layer.addChild(boot);
             button = new Sprite();
             button.buttonMode = true;
             button.mouseChildren = false;
@@ -69,6 +69,14 @@ package {
             targetPanel.addEventListener(MouseEvent.MOUSE_UP, blockTargetPanelInput);
             targetPanel.addEventListener(MouseEvent.CLICK, blockTargetPanelInput);
             layer.addChild(targetPanel);
+            characterPanel = new Sprite();
+            characterPanel.visible = false;
+            characterPanel.mouseEnabled = true;
+            characterPanel.mouseChildren = true;
+            characterPanel.addEventListener(MouseEvent.MOUSE_DOWN, blockTargetPanelInput);
+            characterPanel.addEventListener(MouseEvent.MOUSE_UP, blockTargetPanelInput);
+            characterPanel.addEventListener(MouseEvent.CLICK, blockTargetPanelInput);
+            layer.addChild(characterPanel);
             status = field(17, 0xFFFFFF);
             status.background = true;
             status.backgroundColor = 0x20242A;
@@ -84,6 +92,10 @@ package {
                 UncaughtErrorEvent.UNCAUGHT_ERROR, onError, true, 2147483647);
             nativeStage.addEventListener(Event.RESIZE, layout);
             nativeStage.addEventListener(Event.ENTER_FRAME, keepVisible);
+            // Capture the shortcuts before Starling's own keyboard handlers.
+            // Ignore native input text fields, so typing in chat is unaffected.
+            nativeStage.addEventListener(
+                KeyboardEvent.KEY_DOWN, onKeyDown, true, 2147483647);
             layout();
             mark("v5: MobileMain.init");
             setStatus("Waiting for game startup. Analysis does not connect until tapped.");
@@ -91,12 +103,14 @@ package {
 
         private static function layout(event:Event = null):void {
             if (!nativeStage) return;
-            boot.x = 12; boot.y = 12;
-            boot.width = Math.max(180, nativeStage.stageWidth - 24);
             button.x = 16; button.y = Math.max(94, nativeStage.stageHeight - 66);
             if (targetPanel) {
                 targetPanel.x = button.x;
                 targetPanel.y = Math.max(84, button.y - targetPanel.height - 6);
+            }
+            if (characterPanel) {
+                characterPanel.x = button.x;
+                characterPanel.y = Math.max(84, button.y - characterPanel.height - 6);
             }
             status.x = 208; status.y = Math.max(94, nativeStage.stageHeight - 114);
             status.width = Math.max(120, nativeStage.stageWidth - 224);
@@ -116,6 +130,10 @@ package {
                 setStatus("Target selection closed. Tap Aim menu to choose again.");
                 return;
             }
+            if (characterPanel && characterPanel.visible) {
+                hideCharacters();
+                return;
+            }
             if (action != null) {
                 try { action(); } catch (error:Error) { report(error); }
             } else setStatus("Game not ready. Last startup step: " + lastCheckpoint);
@@ -130,6 +148,7 @@ package {
         public static function showTargets(enemies:Array, weapon:String,
                                            onSelect:Function):void {
             if (!targetPanel) return;
+            hideCharacters();
             targetCallback = onSelect;
             while (targetPanel.numChildren) targetPanel.removeChildAt(0);
             var title:TextField = field(18, 0xFFE082);
@@ -205,7 +224,112 @@ package {
             history.push(entry);
             if (history.length > 40) history.shift();
             trace("FugasAimMod: " + entry);
-            if (boot) boot.text = "Fugas v5 | " + history.slice(-3).join("\n");
+        }
+
+        /** P toggles the lower controls, while paths remain visible. */
+        public static function toggleControls():void {
+            controlsVisible = !controlsVisible;
+            if (!controlsVisible) {
+                hideTargets();
+                hideCharacters();
+            }
+            button.visible = controlsVisible;
+            status.visible = controlsVisible;
+        }
+
+        public static function setCharacterActions(open:Function,
+                                                   selectSlot:Function):void {
+            characterOpenAction = open;
+            characterSelectAction = selectSlot;
+        }
+
+        /** 5: chooser. 6-9: character slots 1-4. Keypad digits also work. */
+        private static function onKeyDown(event:KeyboardEvent):void {
+            if (!nativeStage) return;
+            var focused:Object = nativeStage.focus;
+            if (focused is TextField &&
+                TextField(focused).type == TextFieldType.INPUT) return;
+            var code:int = int(event.keyCode);
+            var digit:int = code >= 101 && code <= 105 ? code - 48 : code;
+            if (code != 80 && code != 112 &&
+                (digit < 53 || digit > 57)) return;
+            // Do not trigger an existing in-game command for these keycodes.
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (code == 80 || code == 112) {
+                toggleControls();
+                return;
+            }
+            if (digit == 53) {
+                if (!controlsVisible) toggleControls();
+                if (characterPanel && characterPanel.visible) {
+                    hideCharacters();
+                } else if (characterOpenAction != null) {
+                    try { characterOpenAction(); }
+                    catch (error:Error) { report(error); }
+                }
+                return;
+            }
+            if (characterSelectAction != null) {
+                try { characterSelectAction(digit - 54); }
+                catch (slotError:Error) { report(slotError); }
+            }
+        }
+
+        /** Display the current squad's ordered character slots. */
+        public static function showCharacters(roster:Array):void {
+            if (!characterPanel) return;
+            hideTargets();
+            while (characterPanel.numChildren)
+                characterPanel.removeChildAt(0);
+            var heading:TextField = field(18, 0xFFE082);
+            heading.text = "Choose character (6-9)";
+            heading.x = 8; heading.y = 6;
+            heading.width = 292; heading.height = 28;
+            characterPanel.addChild(heading);
+            var count:int = Math.min(4, roster.length);
+            for (var i:int = 0; i < count; i++) {
+                var entry:Object = roster[i];
+                var item:Sprite = new Sprite();
+                item.name = String(i + 1);
+                item.mouseChildren = false;
+                item.buttonMode = true;
+                item.graphics.beginFill(
+                    Boolean(entry.active) ? 0x387A40 : 0x29648B, 0.98);
+                item.graphics.drawRoundRect(4, 34 + i * 42, 284, 38, 8);
+                item.graphics.endFill();
+                var row:TextField = field(18, 0xFFFFFF);
+                row.text = String(i + 6) + "  Character " + (i + 1) +
+                           "  HP " + int(entry.hp) +
+                           (Boolean(entry.active) ? " (active)" : "");
+                row.x = 13; row.y = 39 + i * 42;
+                row.width = 268; row.height = 30;
+                item.addChild(row);
+                item.addEventListener(MouseEvent.CLICK, onCharacterClick);
+                characterPanel.addChild(item);
+            }
+            characterPanel.graphics.clear();
+            characterPanel.graphics.beginFill(0x20242A, 0.96);
+            characterPanel.graphics.drawRoundRect(
+                0, 0, 296, 42 + count * 42, 8);
+            characterPanel.graphics.endFill();
+            characterPanel.visible = controlsVisible;
+            if (characterPanel.visible)
+                layer.setChildIndex(characterPanel, layer.numChildren - 1);
+            layout();
+        }
+
+        private static function onCharacterClick(event:MouseEvent):void {
+            event.stopImmediatePropagation();
+            var slot:int = int(Sprite(event.currentTarget).name);
+            if (characterSelectAction != null) {
+                try { characterSelectAction(slot); }
+                catch (error:Error) { report(error); }
+            }
+        }
+
+        public static function hideCharacters():void {
+            if (characterPanel) characterPanel.visible = false;
         }
 
         private static function onError(event:UncaughtErrorEvent):void {
@@ -231,11 +355,6 @@ package {
             }
             mark("ERROR " + message);
             setStatus(message);
-            if (boot) {
-                boot.height = 180;
-                boot.text = "Fugas v5: " + lastCheckpoint;
-                boot.textColor = 0xFF8A80;
-            }
             try {
                 var saved:SharedObject = SharedObject.getLocal("fugas_diagnostics_v5");
                 saved.data.lastError = message;

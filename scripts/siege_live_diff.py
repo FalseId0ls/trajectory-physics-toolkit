@@ -48,6 +48,7 @@ def replay(snapshot: dict, trace: dict) -> dict:
         raise ValueError("barrel origin unavailable for actual signed taps")
     target_id = str(snapshot["target_id"])
     explosions, projectile_steps, worm_steps, spawns = [], [], [], []
+    model_unit_states = {}
     original_explode = siege.explode
     original_step_ammo = siege._step_ammo
     original_step_worm = siege.step_worm
@@ -66,6 +67,10 @@ def replay(snapshot: dict, trace: dict) -> dict:
         result = original_explode(
             world, bx, by, crater, damage, radius, worms, shards, **kw)
         events = details.get("damage_events", [])[index:] if details else []
+        # Record all impacted/adjacent worms (allied, enemy, shooter).
+        # Their HP and movement matter for FULL game-state parity.
+        for worm in worms:
+            model_unit_states[worm.ident] = worm_state(worm)
         explosions.append({
             "tick": kw.get("frame_tick"),
             "kind": "main" if damage == 50 and radius == 90 else "shard",
@@ -93,6 +98,7 @@ def replay(snapshot: dict, trace: dict) -> dict:
         before = worm_state(worm) if worm.ident == target_id else None
         result = original_step_worm(
             world, worm, gravity, trace_out, frame_tick)
+        model_unit_states[worm.ident] = worm_state(worm)
         if before is not None and before != worm_state(worm):
             worm_steps.append({"tick": frame_tick, "before": before,
                                "after": worm_state(worm)})
@@ -152,6 +158,26 @@ def replay(snapshot: dict, trace: dict) -> dict:
                    if str(w["id"]) == target_id)
     final = next((w for w in trace["samples"][-1].get("units", [])
                   if str(w.get("id")) == target_id), None)
+    game_unit_states = {
+        str(w["id"]): w for w in trace["samples"][-1].get("units", [])
+        if isinstance(w, dict) and "id" in w
+    }
+    all_unit_discrepancies = []
+    for ident, state in model_unit_states.items():
+        game = game_unit_states.get(ident)
+        if game is None:
+            all_unit_discrepancies.append(
+                {"id": ident, "status": "not_observed_at_end",
+                 "model": state})
+            continue
+        all_unit_discrepancies.append({
+            "id": ident, "status": "compared",
+            "hp_delta_model_minus_game": round(state["hp"] - game["hp"], 5),
+            "x_delta_model_minus_game": state["x"] - game["x"],
+            "y_delta_model_minus_game": state["y"] - game["y"],
+            "modeled": state,
+            "observed": game,
+        })
     return {
         "snapshot_id": snapshot["id"], "target_id": target_id,
         "captured_rng": snapshot["rng_state"],
@@ -165,6 +191,7 @@ def replay(snapshot: dict, trace: dict) -> dict:
         "real_target_hits": observed, "nearest_hit_pairs": aligned,
         "unmatched_modeled_hits": remaining, "shard_launches": spawns,
         "projectile_ticks": projectile_steps, "target_movement_ticks": worm_steps,
+        "all_unit_differences": all_unit_discrepancies,
         "verification": "NOT_VERIFIED",
     }
 

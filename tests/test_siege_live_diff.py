@@ -57,6 +57,14 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                         original["power"], delta=1e-5)
                 self.assertEqual(report["model"]["final_hp"],
                                  report["actual_target_final"]["hp"])
+                actual_final = report["actual_target_final"]
+                model_target = next(
+                    d for d in report["all_unit_differences"]
+                    if d["id"] == str(snap["target_id"]))
+                self.assertEqual(model_target["status"], "compared")
+                self.assertEqual(model_target["hp_delta_model_minus_game"], 0)
+                self.assertEqual(model_target["x_delta_model_minus_game"], 0)
+                self.assertEqual(model_target["y_delta_model_minus_game"], 0)
                 # The final worm position may still diverge; retain the
                 # comparison in CI instead of silently declaring parity.
                 print("SIEGE_LIVE_LEDGER", name, json.dumps({
@@ -79,6 +87,12 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                              e["target_after"]["hp"]}
                         for e in report["modeled_all_explosions"]],
                     "final":report["actual_target_final"],
+                    "all_unit_differences": [
+                        {"id": d["id"], "status": d["status"],
+                         "hp": d.get("hp_delta_model_minus_game"),
+                         "dx": d.get("x_delta_model_minus_game"),
+                         "dy": d.get("y_delta_model_minus_game")}
+                        for d in report["all_unit_differences"]],
                     "model_final_worm": (
                         report["target_movement_ticks"][-1]["after"]
                         if report["target_movement_ticks"]

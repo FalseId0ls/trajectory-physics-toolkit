@@ -35,9 +35,30 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                 self.assertEqual(report["actual_loss"], expected_actual[name])
                 self.assertEqual(len(report["shard_launches"]), 5)
                 self.assertEqual(report["verification"], "NOT_VERIFIED")
-                # Regression: inspect actual stage where impact/damage
-                # differs. We do not assert current modeled HP equals
-                # actual HP while collision parity is unverified.
+                # Exact source-conditional parity for THESE TWO originals,
+                # not a general AIR game-engine guarantee.
+                self.assertEqual(report["model"]["hp_loss"],
+                                 expected_actual[name])
+                real_hits = report["real_target_hits"]
+                modeled_hits = report["modeled_target_hits"]
+                self.assertEqual(len(modeled_hits), len(real_hits))
+                for original, modeled_hit in zip(real_hits, modeled_hits):
+                    self.assertEqual(modeled_hit["kind"], original["kind"])
+                    self.assertEqual(modeled_hit["source"], original["source"])
+                    self.assertEqual(
+                        [modeled_hit["target_before"]["x"],
+                         modeled_hit["target_before"]["y"]],
+                        original["victim"])
+                    self.assertEqual(modeled_hit["target_after"]["hp"],
+                                     original["hp_after"])
+                    self.assertEqual(len(modeled_hit["target_events"]), 1)
+                    self.assertAlmostEqual(
+                        modeled_hit["target_events"][0]["adjusted_power"],
+                        original["power"], delta=1e-5)
+                self.assertEqual(report["model"]["final_hp"],
+                                 report["actual_target_final"]["hp"])
+                # The final worm position may still diverge; retain the
+                # comparison in CI instead of silently declaring parity.
                 print("SIEGE_LIVE_LEDGER", name, json.dumps({
                     "real_loss": report["actual_loss"],
                     "model_loss": report["model"]["hp_loss"],
@@ -58,6 +79,11 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                              e["target_after"]["hp"]}
                         for e in report["modeled_all_explosions"]],
                     "final":report["actual_target_final"],
+                    "model_final_worm": (
+                        report["target_movement_ticks"][-1]["after"]
+                        if report["target_movement_ticks"]
+                        else report["modeled_target_hits"][-1]["target_after"]
+                        if report["modeled_target_hits"] else None),
                 }, separators=(",",":")))
 
     def test_original_source_rng_shard_launch_parity(self):

@@ -25,7 +25,11 @@ from physics_engine_core import as3_int
 def _engine(world, worm):
     params = PhysParams(65552)
     params.dx, params.dy = worm.dx, worm.dy
-    hit = HitTestAPI(world.solid, world.solid)
+    # AIR HitTest.point chooses Scene.hitTestPermanent when requested.
+    # Using the mutable ground union for both callbacks was wrong:
+    # permanent terrain survives drawDamage, ordinary terrain does not.
+    hit = HitTestAPI(world.solid,
+                     getattr(world, "permanent_solid", world.solid))
     engine = UnitEngineAPI(params, hit, SceneState(world.width, world.height))
     engine.x, engine.y = worm.x, worm.y
     engine.rolling = worm.rolling

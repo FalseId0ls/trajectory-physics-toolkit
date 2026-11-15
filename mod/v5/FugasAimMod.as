@@ -42,6 +42,12 @@ package {
         private static var watchedPhysics:Dictionary = new Dictionary(true);
         private static var watchedObjectIds:Dictionary = new Dictionary(true);
         private static var watchedDamageUnits:Dictionary = new Dictionary(true);
+        // Source GameObject.getId() is NOT unique for Mortar Shards: all
+        // five can report ID 0. This read-only weak-key dictionary labels
+        // each REAL object instance across frames and damage events.
+        private static var traceInstanceIds:Dictionary = new Dictionary(true);
+        private static var tracePhysicsInstanceIds:Dictionary = new Dictionary(true);
+        private static var nextTraceInstanceId:uint = 1;
         private static var unitDamageEventName:String = "";
 
         public static function bootstrap():void {
@@ -655,6 +661,32 @@ package {
          * and BouncingShard instances, before their disposed flags erase them.
          * This is a state sample, not a fabricated collision event.
          */
+        private static function traceInstanceId(object:Object):uint {
+            if (object == null) return 0;
+            try {
+                if (traceInstanceIds[object] === undefined)
+                    traceInstanceIds[object] = nextTraceInstanceId++;
+                return uint(traceInstanceIds[object]);
+            } catch (ignored:Error) { return 0; }
+        }
+
+        private static function readOriginalPhysParams(object:Object):Object {
+            // PUBLIC in source: GameObject.physParams and
+            // PhysParams.px,py,dx,dy getters. The integer game x/y
+            // otherwise lose the subpixel precision needed to identify
+            // the FIRST divergent physics substep.
+            try {
+                if (object == null) return null;
+                var p:Object = object.physParams;
+                if (p == null) return null;
+                var px:Number = Number(p.px), py:Number = Number(p.py);
+                var dx:Number = Number(p.dx), dy:Number = Number(p.dy);
+                if (!isFinite(px) || !isFinite(py) ||
+                    !isFinite(dx) || !isFinite(dy)) return null;
+                return {px:px, py:py, dx:dx, dy:dy};
+            } catch (ignored:Error) { return null; }
+        }
+
         private static function sampleGameObjects(trace:Object, sample:Object):void {
             sample.objects = [];
             try {
@@ -675,10 +707,12 @@ package {
                         trace.object_cap_exceeded = true;
                         break;
                     }
+                    var uid:uint = traceInstanceId(gameObject);
                     var entry:Object = {
-                        id:ident, kind:name,
+                        id:ident, trace_uid:uid, kind:name,
                         x:Number(gameObject.x), y:Number(gameObject.y),
                         vx:Number(gameObject.speedX), vy:Number(gameObject.speedY),
+                        physics:readOriginalPhysParams(gameObject),
                         stable:Boolean(gameObject.stable)
                     };
                     sample.objects.push(entry);
@@ -691,6 +725,7 @@ package {
                         if (model && watchedPhysics[model] !== true) {
                             watchedPhysics[model] = true;
                             watchedObjectIds[model] = ident;
+                            tracePhysicsInstanceIds[model] = uid;
                             model.addEventListener("bounce", onGamePhysicsEvent);
                             model.addEventListener("hit_wall", onGamePhysicsEvent);
                             model.addEventListener("stop_moving", onGamePhysicsEvent);
@@ -714,6 +749,7 @@ package {
                     elapsed_ms:getTimer() - int(trace.startMs),
                     type:String(event.type),
                     object_id:watchedObjectIds[physics],
+                    trace_uid:tracePhysicsInstanceIds[physics],
                     rng:captureRngState(),
                     physics_x:Number(physics.x),
                     physics_y:Number(physics.y),
@@ -794,8 +830,11 @@ package {
                     attacker_id:attacker,
                     source_kind:source != null ? getQualifiedClassName(source) : "",
                     source_object_id:sourceId,
+                    source_trace_uid:traceInstanceId(source),
                     source_position:sourcePosition,
+                    source_physics:readOriginalPhysParams(source),
                     victim_position:victimPosition,
+                    victim_physics:readOriginalPhysParams(target),
                     event_power:Number(data.power),
                     hp_at_event:target != null ? Number(target.hp) : null
                 });
@@ -818,6 +857,9 @@ package {
             }
             watchedPhysics = new Dictionary(true);
             watchedObjectIds = new Dictionary(true);
+            tracePhysicsInstanceIds = new Dictionary(true);
+            traceInstanceIds = new Dictionary(true);
+            nextTraceInstanceId = 1;
             for (var unit:Object in watchedDamageUnits) {
                 try {
                     unit.removeEventListener(unitDamageEventName, onUnitDamage);
@@ -896,7 +938,8 @@ package {
                         id:String(observed.getId()), x:Number(observed.x),
                         y:Number(observed.y), hp:Number(observed.hp),
                         speed_x:Number(observed.speedX),
-                        speed_y:Number(observed.speedY)
+                        speed_y:Number(observed.speedY),
+                        physics:readOriginalPhysParams(observed)
                     });
                 }
             } catch (ignoredUnits:Error) { }

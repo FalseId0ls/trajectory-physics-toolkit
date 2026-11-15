@@ -308,15 +308,17 @@ package {
                 var item:Sprite = new Sprite();
                 item.name = String(i + 1);
                 item.mouseChildren = false;
-                item.buttonMode = true;
+                item.buttonMode = Boolean(entry.available);
                 item.graphics.beginFill(
-                    Boolean(entry.active) ? 0x387A40 : 0x29648B, 0.98);
+                    !Boolean(entry.available) ? 0x42454A :
+                    (Boolean(entry.active) ? 0x387A40 : 0x29648B), 0.98);
                 item.graphics.drawRoundRect(4, 34 + i * 42, 284, 38, 8);
                 item.graphics.endFill();
-                var row:TextField = field(18, 0xFFFFFF);
-                row.text = String(i + 6) + "  Character " + (i + 1) +
+                var row:TextField = field(16, 0xFFFFFF);
+                row.text = String(i + 6) + "  " + String(entry.name) +
                            "  HP " + int(entry.hp) +
-                           (Boolean(entry.active) ? " (active)" : "");
+                           (!Boolean(entry.available) ? " (out)" :
+                            (Boolean(entry.active) ? " (active)" : ""));
                 row.x = 13; row.y = 39 + i * 42;
                 row.width = 268; row.height = 30;
                 item.addChild(row);

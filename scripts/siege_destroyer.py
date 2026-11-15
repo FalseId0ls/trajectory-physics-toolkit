@@ -317,7 +317,13 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
     target_initial = next(w.hp for w in source if w.id == target_id)
     states = [WormState.from_worm(u) for u in source]
     units = [_Actor(s, u.width, u.height) for s, u in zip(states, source)]
-    world = World(terrain, _permanent(snapshot, terrain))
+    # SceneGround uses a bitmap circle stamp, not an ideal integer disk.
+    # The half-pixel Y raster approximation matches 4/5 original shard
+    # contacts in the newly captured ID-305 ground-impact shot (previously
+    # 0/5); game-level renderer parity still requires further validation.
+    # GroundBreaker continues using the legacy circle model.
+    world = World(terrain, _permanent(snapshot, terrain),
+                  scene_ground_half_pixel_y=True)
     origins = snapshot["launch_origins"]
     origin = origins.get(str(taps))
     if not isinstance(origin, list) or len(origin) != 2:

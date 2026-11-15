@@ -92,18 +92,26 @@ class SiegeDestroyerPortTests(TestCase):
         # int(Math.round(explosionRadius)) to SceneGround.drawDamage,
         # NOT radius-1. Real shot A hits a solid boundary at (938,934)
         # only after (937,934) is erased by radius=65.
+        import json
         from bridge import Terrain
         from shards import World
-        d = snapshot()
-        d["damage"] = 50
-        d["damage_radius"] = 90
-        d["explosion_radius"] = 65
+        from siege_destroyer import _permanent
+        from pathlib import Path
+        file = (Path(__file__).parent / "fixtures" / "siege_live" /
+                "shotA_snapshot.json")
+        d = json.loads(file.read_text())
         terrain = Terrain.from_snapshot(d["terrain"])
-        world = World(terrain, terrain)
-        world.carve(873, 935, 65)
-        self.assertFalse(world.solid(937, 934))
-        # This is a mathematical raster-carve edge regression. The full
-        # source image-raster pipeline also needs live terrain probes.
+        permanent = _permanent(d, terrain)
+        old = World(terrain, permanent)
+        self.assertTrue(old.solid(937, 934))
+        old.carve(873, 935, 64)
+        self.assertTrue(old.solid(937, 934))
+        updated = World(terrain, permanent)
+        updated.carve(873, 935, 65)
+        self.assertFalse(updated.solid(937, 934))
+        self.assertTrue(updated.solid(938, 934))
+        # This checks the actual saved terrain at the disputed boundary.
+        # Flash's image rasterization still requires fuller live probes.
 
     def test_air_mortar_constructor_truncates_fractional_barrel_origin(self):
         # §_-SU§(owner, int x, int y, ...) and initialize(Point)

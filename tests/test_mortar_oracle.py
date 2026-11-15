@@ -4,7 +4,8 @@ import copy
 from pathlib import Path
 import unittest
 
-from mortar_oracle import compare_mortar, _projectile_series
+from mortar_oracle import (compare_mortar, _projectile_series,
+                          _peak_shard_sample, _seeded_shard_launch)
 from physics_oracle import compare
 from test_multi_weapon import MultiWeaponTests
 
@@ -134,6 +135,79 @@ class MortarTraceTests(unittest.TestCase):
         data["target_id"] = "other"
         with self.assertRaisesRegex(ValueError, "target IDs differ"):
             compare_mortar(state, data)
+
+    def test_original_siege_shards_share_id_zero_but_are_five_real_objects(self):
+        # Recorded original shot: snapshot 7, target 6, seed161430/8.
+        # All five Shards coexisted at elapsed_ms 4106 yet getId()==0.
+        # Original source RNG predicts each position and velocity to
+        # <0.000001. The old differential wrongly said "1 shard".
+        state = snapshot()
+        state["rng_state"] = {"seed": 161430, "counter": 8}
+        state["worms"][1]["x"], state["worms"][1]["y"] = 4250, 798
+        data = trace()
+        data["rng_at_snapshot"] = {"seed": 161430, "counter": 8}
+        data["damage_events"] = [{
+            "source_kind": "ru.pragmatix.wormix.weapons.ammo::MortarMissile",
+            "source_position": [4261, 767],
+            "victim_position": [4250, 798],
+            "victim_id": "enemy",
+            "event_power": 27.029298951462884,
+        }]
+        observed = [
+            (4253, 773, -11.3240385, 9.8369788),
+            (4252, 772, -12.2566204, 8.6472687),
+            (4251, 770, -13.8030497, 5.8716112),
+            (4256, 775, -7.2496733, 13.1317264),
+            (4251, 770, -13.9873413, 5.4179595),
+        ]
+        data["samples"][1]["objects"].extend([
+            {"id":"0", "kind":"ru.pragmatix.wormix.weapons.ammo::Shard",
+             "x":x, "y":y, "vx":vx, "vy":vy}
+            for x,y,vx,vy in observed
+        ])
+        peak_ms, peak = _peak_shard_sample(data["samples"])
+        self.assertEqual((peak_ms, len(peak)), (100, 5))
+        seeded = _seeded_shard_launch(state, data, peak_ms, peak)
+        self.assertEqual(seeded["status"],
+                         "five_original_launches_match_captured_rng")
+        self.assertEqual(seeded["matched_spawn_position_velocity_pairs"], 5)
+        self.assertEqual(seeded["predicted_rng_after_five_launches"],
+                         {"seed": 190955.0, "counter": 18})
+        self.assertLess(seeded["maximum_velocity_error"], 0.000001)
+        report = compare_mortar(state, data)
+        shards = report["subsystems"]["five_shards"]
+        self.assertEqual(shards["status"], "five_simultaneous_shards_observed")
+        self.assertEqual(shards["observed_distinct_ids"], 1)
+        self.assertEqual(shards["max_simultaneous_objects"], 5)
+        self.assertFalse(shards["ids_unique_within_peak_frame"])
+        self.assertEqual(
+            report["subsystems"]["source_rng_shard_launch"]["status"],
+            "five_original_launches_match_captured_rng")
+        self.assertEqual(report["verification"], "NOT_VERIFIED")
+        # A wrong velocity must not be presented as an exact RNG match.
+        altered = copy.deepcopy(peak)
+        altered[3]["vx"] += 0.5
+        check = _seeded_shard_launch(state, data, peak_ms, altered)
+        self.assertEqual(check["status"], "captured_rng_launch_disagrees")
+        self.assertEqual(check["matched_spawn_position_velocity_pairs"], 4)
+
+    def test_seeded_shard_match_requires_unambiguous_worm(self):
+        state = snapshot()
+        state["rng_state"] = {"seed": 161430, "counter": 8}
+        state["worms"][1]["x"], state["worms"][1]["y"] = 4250, 798
+        data = trace()
+        data["damage_events"] = [{
+            "source_kind": "ru.pragmatix.wormix.weapons.ammo::MortarMissile",
+            "source_position": [4261, 767],
+            "victim_position": [4250, 798],
+            "victim_id": "enemy",
+        }]
+        peak = [{"id": "0"}] * 5
+        # Another worm inside the radius could be the first unit
+        # selected by original getUnitsInCircle() instead.
+        state["worms"][0]["x"], state["worms"][0]["y"] = 4265, 767
+        result = _seeded_shard_launch(state, data, 4106, peak)
+        self.assertEqual(result["status"], "reference_worm_ambiguous")
 
     def test_shard_name_filter_does_not_count_groundbreaker(self):
         data = trace()["samples"]

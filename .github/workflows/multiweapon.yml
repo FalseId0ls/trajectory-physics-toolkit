@@ -45,6 +45,10 @@ jobs:
   compile-swf:
     runs-on: ubuntu-latest
     needs: python-tests
+    # SWF/UI compilation remains independently testable while historical
+    # GroundBreaker raster regressions are red. Do not hide Python failures:
+    # the overall workflow stays failed if physics tests fail.
+    if: ${{ !cancelled() }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

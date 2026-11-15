@@ -114,6 +114,71 @@ Flash's original RGB/alpha rasterizer. Keep recording these oracle
 failures until an original-runtime image/tile renderer or a more
 source-accurate verified draw is available.
 
+
+## Earliest shard physics/precision disagreement (shot #1)
+
+The original AIR trace contains 93 sampled shard frames and the underlying
+PhysParams \`px/py\`, not just the rounded integer \`x/y\`. Pairing these
+with the 10 exact seeded launch signatures gives these examples under the
+current half-pixel / 69+54 model:
+
+- First observed shard integer-position difference: shard #10 (index 9),
+  **scene frame 531**, a 1-pixel Y difference; velocity still agrees.
+- Earliest meaningful velocity difference: shard #3 (index 2),
+  **scene frame 559 / tick 31**, after earlier 1-pixel position drift:
+  game \`vx=-0.4892525, vy=0.318447\`, model
+  \`vx=-0.9785051, vy=2.3631061\`. The original game has already
+  bounced, while the Python model processes the equivalent bounce
+  a physics update later. This predates the first shard detonation.
+- Largest causal late difference: shard #9 (index 8),
+  **scene frame 608 / tick 80**. AIR reports
+  \`(1626,1266),vx=0.0989095,vy=11.5953509\`;
+  the model reports \`(1626,1265),vx=0.0494548,vy=-4.2976754\`,
+  because its \`GrenadePhysicModel\` contact has occurred prematurely.
+  AIR's comparable bounce is at scene frame 610, about 17px below.
+
+The source-radius-55 variant moves the shard #9 bounce to AIR's observed
+frame and produces the same post-bounce velocity, but at a Y coordinate
+2–3 px lower. It also worsens the final modeled worm outcome. Hence an
+early contact and a late erroneous bounce **both** trace to original
+terrain raster/collision differences; no arbitrary per-shard velocity
+patch should be used to conceal them.
+
+The model's full \`shard.frames\` trace now includes both integer
+\`x/y\` and fractional \`px/py\`; \`physics_oracle\` reports the first
+available **subpixel** difference separately, even if the integer
+coordinates and velocities still agree.
+
+## Why the current terrain snapshot is not information-complete
+
+The original \`GroundTile.hitTest\` pcode reads
+\`bitmapData.getPixel(localX, localY)\` and returns whether RGB is
+nonzero. \`drawObjectInBitmapData\` applies a BEST-quality
+antialiased \`ERASE\` blend to the original color data. The current
+snapshot stores **only one solid/empty bit per pixel**.
+
+Those bits discard information needed to calculate a partial erase:
+e.g. two pixels with different nonzero initial RGB intensities both
+encode as \`1\`, but under the same fractional erase one can round to
+RGB zero while the other stays nonzero. No deterministic function of
+the binary occupancy map and integer circle radius alone can
+reconstruct both outputs for arbitrary original terrain textures.
+
+**An exactness-enabling game capture must include:**
+1. The original per-tile color/alpha bytes from
+   \`GroundTile.data.bitmapData\` and tile-local coordinate/offset
+   transforms at the moment of the shot, or a proven mathematically
+   sufficient representation of them.
+2. The source \`Graphics.drawCircle\` and
+   \`BitmapData.drawWithQuality(StageQuality.BEST)\` raster/blend behavior
+   and GroundTile \`getPixel != 0\` evaluation.
+3. The original scene frame scheduling and full mutable unit/object
+   physics state, including all callback and RNG event ordering.
+
+Capturing only the hitTestPoint bitset is **insufficient** for a
+provable 100%-accurate post-crater trajectory simulator. A model can
+still be useful as an approximation with explicit uncertainty.
+
 ## Remaining blockers for 100% equivalence
 
 - Source method-port coverage is 149/179 **named** physics members, 7 partial, 23 unported; entire Scene/cache, object notifications, hit-test callbacks, anonymous ABC methods, mutable unit/weapon state and event queue lie outside that count.

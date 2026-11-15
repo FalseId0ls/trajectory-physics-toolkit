@@ -218,110 +218,10 @@ package {
             return s;
         }
 
-        /** Mortar/MortarMissile source inputs for full Siege Destroyer scoring.
-         * Missing protected secondary paramSetEx must NEVER be guessed.
-         */
-        private static function describeMortarUpgrade(weapon:Object, unit:Object,
-                                                     primary:Object):Object {
-            var result:Object = {valid:false, clever_shards:false,
-                                 extra_missiles:0, shard_params_valid:false,
-                                 barrel_geometry_valid:false};
-            try {
-                result.clever_shards = Boolean(weapon.getProperty("cleverShards"));
-                var extra:Number = Number(weapon.getProperty("additionalMissile"));
-                if (!isFinite(extra) || extra < 0 || extra > 12 || extra != int(extra))
-                    throw new Error("invalid additionalMissile");
-                result.extra_missiles = int(extra);
-                // Source Weapon.getBarrelPoint(angle): owner + clip +
-                // (barrelX*cos - direction*barrelY*sin,
-                //  barrelX*sin + direction*barrelY*cos).
-                // Reconstruct geometry from exact game calls, so even
-                // off-tap-grid ±5-degree extra shots use correct origins.
-                var p0:Point = weapon.getBarrelPoint(0, new Point());
-                var p180:Point = weapon.getBarrelPoint(Math.PI, new Point());
-                var p90:Point = weapon.getBarrelPoint(Math.PI / 2, new Point());
-                var cx:Number = (p0.x + p180.x) / 2;
-                var cy:Number = (p0.y + p180.y) / 2;
-                var bx:Number = (p0.x - p180.x) / 2;
-                var by:Number = (p0.y - p180.y) / (2 * int(unit.direction));
-                // A right-angle probe verifies the recovered transform
-                // against the real game's own getBarrelPoint implementation.
-                if (Math.abs(p90.x - (cx - unit.direction * by)) > 0.001 ||
-                    Math.abs(p90.y - (cy + bx)) > 0.001)
-                    throw new Error("unrecognized Mortar barrel transform");
-                result.barrel_center = [cx, cy];
-                result.barrel_x = bx;
-                result.barrel_y = by;
-                result.barrel_geometry_valid = true;
-                result.valid = true;
-            } catch (e:Error) { result.error = String(e); }
-            try {
-                // SOURCE: ru.pragmatix.wormix.model.items.§_-V1l§
-                // .getWeapon() reads the PUBLIC item field §_-G4§ and
-                // calls Weapon.§_-i1B§(§_-G4§), assigning the protected
-                // Weapon.paramSetEx. A forged Namespace/QName cannot
-                // reliably access an AVM2 ProtectedNamespace trait.
-                //
-                // Use the exact item by the equipped weapon's recordId.
-                // §_-O12§.getWeaponById() is a public static function.
-                var registry:Object = getDefinitionByName(
-                    "ru.pragmatix.wormix.model.items::_-O12");
-                var weaponId:int = int(weapon.recordId.value);
-                var item:Object = registry.getWeaponById(weaponId);
-                if (item == null)
-                    throw new Error("weapon item " + weaponId + " not in registry");
-                if (item.getWeaponClass() !==
-                    getDefinitionByName(getQualifiedClassName(weapon)))
-                    throw new Error("item class does not match equipped weapon");
-                var sourcePrimary:Object = item.ammoParams;
-                if (sourcePrimary != null) {
-                    // Reject a template whose actual main ammo differs
-                    // from the live equipped weapon: secondary stats may
-                    // also be modified by upgrades, buffs or events.
-                    var mainDamage:Number = Number(primary.damage.value);
-                    var mainRadius:Number = Number(primary.damageRadius.value);
-                    var mainCrater:Number = Number(primary.explosionRadius.value);
-                    if (Math.abs(Number(sourcePrimary.damage.value) -
-                                 mainDamage) > 0.00001 ||
-                        Math.abs(Number(sourcePrimary.damageRadius.value) -
-                                 mainRadius) > 0.00001 ||
-                        Math.abs(Number(sourcePrimary.explosionRadius.value) -
-                                 mainCrater) > 0.00001)
-                        throw new Error("item main-ammo values differ from active weapon");
-                    result.item_primary_matches = true;
-                } else {
-                    result.item_primary_matches = false;
-                }
-                var secondary:Object = item["_-G4"];
-                if (secondary == null)
-                    throw new Error("registered weapon has no secondaryParams");
-                result.shard_damage = Number(secondary.damage.value);
-                result.shard_damage_radius = Number(secondary.damageRadius.value);
-                result.shard_explosion_radius = Number(secondary.explosionRadius.value);
-                result.shard_params_valid =
-                    isFinite(result.shard_damage) &&
-                    isFinite(result.shard_damage_radius) &&
-                    isFinite(result.shard_explosion_radius) &&
-                    result.shard_damage >= 0 &&
-                    result.shard_damage_radius > 0 &&
-                    result.shard_explosion_radius >= 0;
-                if (!result.shard_params_valid)
-                    throw new Error("registered secondaryParams are nonfinite or invalid");
-                result.secondary_source = "weapon_item_record";
-                result.secondary_item_id = weaponId;
-                // Exact item record is confirmed by ID and class; the
-                // main ammo values additionally match when provided.
-                // Runtime parity of independently modified secondary
-                // stats remains unverified without an original-game hit.
-                result.secondary_runtime_verified = false;
-            } catch (e1:Error) {
-                result.shard_params_valid = false;
-                result.secondary_error = String(e1);
-            }
-            // Both normal and clever variants ALWAYS spawn five Shards;
-            // their collision damage uses the protected paramSetEx.
-            return result;
-        }
+        // Siege Destroyer (Mortar upgrade ID 304) damage, explosion radii,
+        // clever-shard count/power and additional-missile count are now
+        // defined in Python directly from the original game config pcode.
+        // The SWF supplies only the variant name and dynamic scene state.
 
         private static function describeUnit(unit:Object, enemy:Boolean):Object {
             var result:Object = {
@@ -367,6 +267,7 @@ package {
             var displayName:String = "";
             var profiles:Array = [];
             var ammoName:String = "";
+            var mortarVariant:String = "";
             if (className == "ru.pragmatix.wormix.weapons::GroundBreaker") {
                 weaponName = "GroundBreaker";
                 displayName = "Fugas";
@@ -377,7 +278,13 @@ package {
                 weaponName = "Mortar";
                 displayName = "Mortar";
                 try {
-                    if (Boolean(weapon.getProperty("cleverShards"))) displayName = "Siege Destroyer";
+                    // Only identify the equipped variant. The numeric
+                    // parameters are fixed in siege_destroyer.py, extracted
+                    // from WeaponsConfig + WeaponUpgradeConfig (ID 304).
+                    if (Boolean(weapon.getProperty("cleverShards"))) {
+                        displayName = "Siege Destroyer";
+                        mortarVariant = "siege_destroyer";
+                    }
                 } catch (ignoredMortar:Error) {}
                 modeName = "hit";
                 profiles = [{charge:0, power:30}];
@@ -407,13 +314,12 @@ package {
                 current_angle:Number(crosshair.getAngle()), angle_step:Number(crosshair.getAngleDelta()),
                 gravity:Number(force.GRAVITY.ay), wind_power:int(force.getWindPower()), wind_ax:Number(force.WIND.ax),
                 weapon:weaponName, weapon_display:displayName,
+                mortar_variant:mortarVariant,
                 mode:modeName, ammo_name:ammoName,
                 shot_profiles:profiles, charge:int(profiles[0].charge), power:Number(profiles[0].power),
                 damage:Number(ammo.damage.value), damage_radius:Number(ammo.damageRadius.value),
                 explosion_radius:Number(ammo.explosionRadius.value)};
-            if (weaponName == "Mortar")
-                state.mortar_upgrade = describeMortarUpgrade(weapon, unit, ammo);
-            if (state.width <= 0 || state.height <= 0 || Number(state.width) * state.height > LIMIT ||
+             if (state.width <= 0 || state.height <= 0 || Number(state.width) * state.height > LIMIT ||
                 !isFinite(state.current_angle) || !isFinite(state.angle_step) || state.angle_step <= 0 ||
                 (state.direction != 1 && state.direction != -1) ||
                 !isFinite(state.power) || state.power <= 0) return null;
@@ -457,7 +363,7 @@ package {
                 state.shot_profiles, selectedTarget, state.angle_step,
                 state.wind_power, state.gravity, state.wind_ax, state.damage,
                 state.damage_radius, state.explosion_radius,
-                state.mortar_upgrade]);
+                state.mortar_variant]);
             return state;
         }
 
@@ -551,8 +457,8 @@ package {
                 snapshot[key] = state[key];
             }
             snapshot.version = 2; snapshot.mode = state.mode;
-            if (state.weapon == "Mortar")
-                snapshot.mortar_upgrade = state.mortar_upgrade;
+            if (state.mortar_variant != "")
+                snapshot.mortar_variant = state.mortar_variant;
             snapshot.target_id = selectedTarget; snapshot.id = ++serial;
             // Save the precise RNG state present at snapshot SEND time.
             // Gameplay may consume more draws before the actual weapon fires,

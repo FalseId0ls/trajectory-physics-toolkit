@@ -659,7 +659,8 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                worms: list[Worm], gravity: float, main_crater: int,
                main_damage: float, main_damage_radius: float,
                rng: random.Random, trace_out: dict | None = None,
-               shooter: Worm | None = None):
+               shooter: Worm | None = None, *,
+               raster_policy: str = "half_pixel_y"):
     """Simulate the whole post-blast world once. Returns
     (enemy_drowned, any_ally_drowned, enemy_path)."""
     # AIR SceneGround.drawDamage uses an antialiased raster rather than a
@@ -673,7 +674,15 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
     # This is an OBSERVATION-CONSTRAINED raster approximation, not a
     # byte-exact port of Flash BEST antialiasing. Individual shard
     # contacts/explosions must still be checked against live AIR.
-    world = World(terrain, permanent, scene_ground_half_pixel_y=True)
+    # The original engine draws a vector circle into source BitmapData with
+    # BlendMode.ERASE at BEST quality. Neither candidate analytic raster is
+    # byte-for-byte Flash. Run both in the prediction audit and fail closed
+    # if modeled drowning depends on which crater edge survived.
+    if raster_policy not in ("half_pixel_y", "full_pixel_erase"):
+        raise ValueError("unsupported GroundBreaker raster policy")
+    world = World(
+        terrain, permanent, scene_ground_half_pixel_y=True,
+        scene_ground_opaque_pixels=(raster_policy == "full_pixel_erase"))
     states = [WormState.from_worm(w) for w in worms]
     # All Wormix units use UnitObject/UnitPhysicModel regardless of
     # which weapon caused the knockback. GroundBreaker's legacy

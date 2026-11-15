@@ -353,8 +353,8 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                     if snapshot.get("version") != 2:
                         raise ValueError("unsupported shot trace protocol")
                     samples = snapshot.get("samples")
-                    if not isinstance(samples, list) or len(samples) > 360:
-                        raise ValueError("shot trace samples must be a list <= 360")
+                    if not isinstance(samples, list) or len(samples) > 540:
+                        raise ValueError("shot trace samples must be a list <= 540")
                     for sample in samples:
                         if not isinstance(sample, dict) or not isinstance(
                                 sample.get("elapsed_ms"), (int, float)):
@@ -396,6 +396,19 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                                 "prediction_contradicted"]
                             result["main_flight_status"] = comparison[
                                 "subsystems"]["main_flight"]["status"]
+                            result["weapon"] = snapshot.get("weapon")
+                            if snapshot.get("weapon") == "Mortar":
+                                result["observed_target_hp_loss"] = comparison.get(
+                                    "observed_target_hp_loss")
+                                result["predicted_expected_damage"] = comparison.get(
+                                    "predicted_expected_damage")
+                                result["damage_outside_modeled_range"] = comparison.get(
+                                    "damage_outside_modeled_range")
+                                LOG.info("Mortar game-vs-model: actual target HP loss=%s, "
+                                         "modeled mean=%s, outside modeled range=%s",
+                                         result["observed_target_hp_loss"],
+                                         result["predicted_expected_damage"],
+                                         result["damage_outside_modeled_range"])
                             LOG.info("game-vs-solver physics diff: %s; "
                                      "contradiction=%s",
                                      output, result["prediction_contradicted"])

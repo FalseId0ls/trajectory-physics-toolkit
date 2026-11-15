@@ -879,7 +879,10 @@ package {
             sampleGameObjects(trace, sample);
             sampleTerrainProbes(trace, sample);
             trace.samples.push(sample);
-            if (trace.samples.length > 360) trace.samples.shift();
+            // Retain some PRE-fire frames even after a 6s observation.
+            // The old 360-frame cap could discard the initial missile
+            // launch (and its exact velocity) by the time we sent it.
+            if (trace.samples.length > 540) trace.samples.shift();
 
             if (sample.crosshair_active === true)
                 trace.sawCrosshair = true;
@@ -934,6 +937,14 @@ package {
                     predicted_impact:previous.result.impact,
                     predicted_charge:previous.result.charge,
                      predicted_power:previous.result.power,
+                    predicted_expected_damage:previous.result.expected_damage,
+                    predicted_minimum_modeled_damage:
+                        previous.result.minimum_modeled_damage,
+                    predicted_maximum_modeled_damage:
+                        previous.result.maximum_modeled_damage,
+                    predicted_snapshot_seed_damage:
+                        previous.result.snapshot_seed_damage,
+                    predicted_source_weapon_id:previous.result.source_weapon_id,
                     predicted_seeded_enemy_drowned:previous.result.seeded_enemy_drowned,
                     predicted_ally_drowned:previous.result.seeded_ally_drowned,
                     water_y:previous.state.water_y,
@@ -1021,6 +1032,22 @@ package {
                     } else if (result.physics_diff_saved != null) {
                         FugasDiagnostics.mark(
                             "Physics differential recorded (NOT engine verified).");
+                        if (result.weapon == "Mortar") {
+                            if (result.observed_target_hp_loss != null &&
+                                result.predicted_expected_damage != null) {
+                                var actualDamage:Number = Number(result.observed_target_hp_loss);
+                                var modeledDamage:Number = Number(result.predicted_expected_damage);
+                                FugasDiagnostics.setStatus(
+                                    "SIEGE DESTROYER REAL DAMAGE: " + actualDamage.toFixed(0) +
+                                    " HP | modeled mean " + modeledDamage.toFixed(1) +
+                                    " HP | delta " + (actualDamage - modeledDamage).toFixed(1) +
+                                    " HP. Physics NOT yet verified. Trace/diff saved.");
+                            } else {
+                                FugasDiagnostics.setStatus(
+                                    "Siege Destroyer shot trace and physics diff saved. " +
+                                    "Actual target damage not fully observed.");
+                            }
+                        }
                     }
                 } else
                     FugasDiagnostics.mark("Shot trace acknowledgment: " + result.status);

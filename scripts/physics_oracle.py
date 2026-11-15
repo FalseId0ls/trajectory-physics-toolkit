@@ -133,8 +133,11 @@ def compare(snapshot: dict, trace: dict) -> dict:
             and isinstance(trace.get("rng_at_snapshot"), dict)
             and snapshot["rng_state"] != trace["rng_at_snapshot"]):
         raise ValueError("snapshot/trace RNG anchors disagree: likely files from different battles")
+    if snapshot.get("weapon") == "Mortar" and trace.get("weapon") == "Mortar":
+        from mortar_oracle import compare_mortar
+        return compare_mortar(snapshot, trace)
     if snapshot.get("weapon") != "GroundBreaker" or trace.get("weapon") != "GroundBreaker":
-        raise ValueError("this oracle currently supports only GroundBreaker")
+        raise ValueError("this oracle supports GroundBreaker and Mortar only")
     observed = outcome_report(trace)
     samples = trace.get("samples", [])
     components = {}

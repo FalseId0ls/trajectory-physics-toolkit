@@ -19,9 +19,8 @@ package {
         private static var button:Sprite;
         private static var targetPanel:Sprite;
         private static var targetCallback:Function;
-        private static var characterPanel:Sprite;
-        private static var characterOpenAction:Function;
-        private static var characterSelectAction:Function;
+        private static var targetIds:Array = [];
+        private static var targetPickerAction:Function;
         private static var controlsVisible:Boolean = true;
         private static var keysHeld:Object = {};
         private static var label:TextField;
@@ -70,14 +69,6 @@ package {
             targetPanel.addEventListener(MouseEvent.MOUSE_UP, blockTargetPanelInput);
             targetPanel.addEventListener(MouseEvent.CLICK, blockTargetPanelInput);
             layer.addChild(targetPanel);
-            characterPanel = new Sprite();
-            characterPanel.visible = false;
-            characterPanel.mouseEnabled = true;
-            characterPanel.mouseChildren = true;
-            characterPanel.addEventListener(MouseEvent.MOUSE_DOWN, blockTargetPanelInput);
-            characterPanel.addEventListener(MouseEvent.MOUSE_UP, blockTargetPanelInput);
-            characterPanel.addEventListener(MouseEvent.CLICK, blockTargetPanelInput);
-            layer.addChild(characterPanel);
             status = field(17, 0xFFFFFF);
             status.background = true;
             status.backgroundColor = 0x20242A;
@@ -111,10 +102,6 @@ package {
                 targetPanel.x = button.x;
                 targetPanel.y = Math.max(84, button.y - targetPanel.height - 6);
             }
-            if (characterPanel) {
-                characterPanel.x = button.x;
-                characterPanel.y = Math.max(84, button.y - characterPanel.height - 6);
-            }
             status.x = 208; status.y = Math.max(94, nativeStage.stageHeight - 114);
             status.width = Math.max(120, nativeStage.stageWidth - 224);
         }
@@ -133,10 +120,6 @@ package {
                 setStatus("Target selection closed. Tap Aim menu to choose again.");
                 return;
             }
-            if (characterPanel && characterPanel.visible) {
-                hideCharacters();
-                return;
-            }
             if (action != null) {
                 try { action(); } catch (error:Error) { report(error); }
             } else setStatus("Game not ready. Last startup step: " + lastCheckpoint);
@@ -151,11 +134,11 @@ package {
         public static function showTargets(enemies:Array, weapon:String,
                                            onSelect:Function):void {
             if (!targetPanel) return;
-            hideCharacters();
             targetCallback = onSelect;
+            targetIds = [];
             while (targetPanel.numChildren) targetPanel.removeChildAt(0);
             var title:TextField = field(18, 0xFFE082);
-            title.text = weapon + " | Choose enemy HP";
+            title.text = weapon + " | Select opponent (6-9)";
             title.x = 8; title.y = 6; title.width = 296; title.height = 28;
             targetPanel.addChild(title);
             var i:int = 0;
@@ -163,6 +146,7 @@ package {
                 if (!enemy.enemy || Number(enemy.hp) <= 0) continue;
                 var item:Sprite = new Sprite();
                 item.name = String(enemy.id);
+                targetIds.push(String(enemy.id));
                 item.buttonMode = true;
                 // The label is presentation only. The whole filled row is
                 // one large hit target, including taps on its text.
@@ -171,7 +155,8 @@ package {
                 item.graphics.drawRoundRect(4, 34 + i * 42, 284, 38, 8);
                 item.graphics.endFill();
                 var titleText:TextField = field(18, 0xFFFFFF);
-                titleText.text = "HP " + int(enemy.hp) + "  (ID " + enemy.id + ")";
+                titleText.text = (i < 4 ? String(i + 6) + "  " : "") +
+                                 "HP " + int(enemy.hp) + "  (ID " + enemy.id + ")";
                 titleText.x = 13; titleText.y = 39 + i * 42;
                 titleText.width = 268; titleText.height = 30;
                 item.addChild(titleText);
@@ -199,22 +184,36 @@ package {
 
         private static function onTargetClick(event:MouseEvent):void {
             event.stopImmediatePropagation();
-            var selected:String = Sprite(event.currentTarget).name;
-            // hideTargets intentionally clears targetCallback. Keep the
-            // callback BEFORE hiding, otherwise every selection is dropped.
+            chooseTarget(Sprite(event.currentTarget).name);
+        }
+
+        /** Keyboard and mouse share the SAME opponent ID callback. */
+        private static function chooseTarget(id:String):void {
+            if (!targetPanel || !targetPanel.visible || targetCallback == null)
+                return;
             var callback:Function = targetCallback;
             hideTargets();
-            mark("target selected: ID " + selected);
-            if (callback != null) {
-                try { callback(selected); } catch (error:Error) { report(error); }
-            } else {
-                setStatus("Target selection expired. Open Aim menu again.");
+            mark("target selected: ID " + id);
+            try { callback(id); } catch (error:Error) { report(error); }
+        }
+
+        /** Slot 1-4 corresponds to the first four rows of the mouse menu. */
+        public static function selectTargetSlot(slot:int):void {
+            if (!targetPanel || !targetPanel.visible || targetCallback == null) {
+                setStatus("Press 5 to open the opponent selection menu.");
+                return;
             }
+            if (slot < 1 || slot > 4 || slot > targetIds.length) {
+                setStatus("No opponent is available in that menu slot.");
+                return;
+            }
+            chooseTarget(String(targetIds[slot - 1]));
         }
 
         public static function hideTargets():void {
             if (targetPanel) targetPanel.visible = false;
             targetCallback = null;
+            targetIds = [];
         }
 
         public static function setStatus(message:String):void {
@@ -234,19 +233,16 @@ package {
             controlsVisible = !controlsVisible;
             if (!controlsVisible) {
                 hideTargets();
-                hideCharacters();
             }
             button.visible = controlsVisible;
             status.visible = controlsVisible;
         }
 
-        public static function setCharacterActions(open:Function,
-                                                   selectSlot:Function):void {
-            characterOpenAction = open;
-            characterSelectAction = selectSlot;
+        public static function setTargetPickerAction(open:Function):void {
+            targetPickerAction = open;
         }
 
-        /** 5: chooser. 6-9: character slots 1-4. Keypad digits also work. */
+        /** 5: opponents menu. 6-9: first four opponent rows, NOT allied units. */
         private static function onKeyDown(event:KeyboardEvent):void {
             if (!nativeStage) return;
             var focused:Object = nativeStage.focus;
@@ -268,18 +264,16 @@ package {
             }
             if (digit == 53) {
                 if (!controlsVisible) toggleControls();
-                if (characterPanel && characterPanel.visible) {
-                    hideCharacters();
-                } else if (characterOpenAction != null) {
-                    try { characterOpenAction(); }
+                if (targetPanel && targetPanel.visible) {
+                    hideTargets();
+                    setStatus("Opponent selection closed. Press 5 to reopen.");
+                } else if (targetPickerAction != null) {
+                    try { targetPickerAction(); }
                     catch (error:Error) { report(error); }
                 }
                 return;
             }
-            if (characterSelectAction != null) {
-                try { characterSelectAction(digit - 53); }
-                catch (slotError:Error) { report(slotError); }
-            }
+            selectTargetSlot(digit - 53);
         }
 
         private static function onKeyUp(event:KeyboardEvent):void {
@@ -289,64 +283,6 @@ package {
             delete keysHeld[code];
             event.preventDefault();
             event.stopImmediatePropagation();
-        }
-
-        /** Display the current squad's ordered character slots. */
-        public static function showCharacters(roster:Array):void {
-            if (!characterPanel) return;
-            hideTargets();
-            while (characterPanel.numChildren)
-                characterPanel.removeChildAt(0);
-            var heading:TextField = field(18, 0xFFE082);
-            heading.text = "Choose character (6-9)";
-            heading.x = 8; heading.y = 6;
-            heading.width = 292; heading.height = 28;
-            characterPanel.addChild(heading);
-            var count:int = Math.min(4, roster.length);
-            for (var i:int = 0; i < count; i++) {
-                var entry:Object = roster[i];
-                var item:Sprite = new Sprite();
-                item.name = String(i + 1);
-                item.mouseChildren = false;
-                item.buttonMode = Boolean(entry.available);
-                item.graphics.beginFill(
-                    !Boolean(entry.available) ? 0x42454A :
-                    (Boolean(entry.active) ? 0x387A40 : 0x29648B), 0.98);
-                item.graphics.drawRoundRect(4, 34 + i * 42, 284, 38, 8);
-                item.graphics.endFill();
-                var row:TextField = field(16, 0xFFFFFF);
-                row.text = String(i + 6) + "  " + String(entry.name) +
-                           "  HP " + int(entry.hp) +
-                           (!Boolean(entry.available) ? " (out)" :
-                            (Boolean(entry.active) ? " (active)" : ""));
-                row.x = 13; row.y = 39 + i * 42;
-                row.width = 268; row.height = 30;
-                item.addChild(row);
-                item.addEventListener(MouseEvent.CLICK, onCharacterClick);
-                characterPanel.addChild(item);
-            }
-            characterPanel.graphics.clear();
-            characterPanel.graphics.beginFill(0x20242A, 0.96);
-            characterPanel.graphics.drawRoundRect(
-                0, 0, 296, 42 + count * 42, 8);
-            characterPanel.graphics.endFill();
-            characterPanel.visible = controlsVisible;
-            if (characterPanel.visible)
-                layer.setChildIndex(characterPanel, layer.numChildren - 1);
-            layout();
-        }
-
-        private static function onCharacterClick(event:MouseEvent):void {
-            event.stopImmediatePropagation();
-            var slot:int = int(Sprite(event.currentTarget).name);
-            if (characterSelectAction != null) {
-                try { characterSelectAction(slot); }
-                catch (error:Error) { report(error); }
-            }
-        }
-
-        public static function hideCharacters():void {
-            if (characterPanel) characterPanel.visible = false;
         }
 
         private static function onError(event:UncaughtErrorEvent):void {

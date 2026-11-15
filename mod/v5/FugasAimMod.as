@@ -49,6 +49,8 @@ package {
         private static var tracePhysicsInstanceIds:Dictionary = new Dictionary(true);
         private static var nextTraceInstanceId:uint = 1;
         private static var unitDamageEventName:String = "";
+        private static var terrainDamageEventName:String = "";
+        private static var watchedTerrainScene:Object;
 
         public static function bootstrap():void {
             if (initialized) return;
@@ -582,9 +584,11 @@ package {
                                  startMs:getTimer(), samples:[], triggerMs:-1,
                                  reason:"", sawCrosshair:false, unstableFrames:0,
                                  sent:false, events:[], damage_events:[],
+                                 terrain_damage_events:[],
                                  ammo_seen:{}, object_cap_exceeded:false
                              }};
                     startWatchingDamage(shown.shotTrace);
+                    startWatchingTerrainDamage(shown.shotTrace);
                     FugasDiagnostics.mark(result.status + " " + pending.state.weapon +
                         " shot: target " + result.target);
                     var firstTaps:int = int(Math.round((Number(result.angle) - state.current_angle) /
@@ -789,6 +793,54 @@ package {
             }
         }
 
+        /**
+         * Original §_-Z1C§.drawGroundDamage emits the public scene event
+         * §_-U1b§.§_-IH§ after every Scene.drawDamage, including Shards
+         * which hit empty terrain and never dispatch an HP damage event.
+         * It contains §_-E11§(source, null, radius). Passive observer.
+         */
+        private static function startWatchingTerrainDamage(trace:Object):void {
+            try {
+                var eventClass:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.events::_-U1b");
+                terrainDamageEventName = String(eventClass["_-IH"]);
+                watchedTerrainScene = singletons["_-t"].scene;
+                watchedTerrainScene.addEventListener(
+                    terrainDamageEventName, onSceneTerrainDamage);
+            } catch (e:Error) {
+                trace.terrain_damage_capture_error = String(e);
+                watchedTerrainScene = null;
+            }
+        }
+
+        private static function onSceneTerrainDamage(event:*,
+                                                      payload:* = null):void {
+            if (!shown || !shown.shotTrace) return;
+            var trace:Object = shown.shotTrace;
+            try {
+                var data:Object = payload;
+                if (data == null && event != null) data = event.data;
+                if (data == null || data.source == null) return;
+                var source:Object = data.source;
+                var radius:Number = Number(data.power);
+                trace.terrain_damage_events.push({
+                    elapsed_ms:getTimer() - int(trace.startMs),
+                    source_kind:getQualifiedClassName(source),
+                    source_object_id:String(source.getId()),
+                    source_trace_uid:traceInstanceId(source),
+                    x:Number(source.x), y:Number(source.y),
+                    radius:isFinite(radius) ? radius : null,
+                    source_physics:readOriginalPhysParams(source)
+                });
+                if (trace.terrain_damage_events.length > 256) {
+                    trace.terrain_damage_events.shift();
+                    trace.terrain_damage_events_truncated = true;
+                }
+            } catch (err:Error) {
+                trace.terrain_damage_capture_error = String(err);
+            }
+        }
+
         private static function onUnitDamage(event:*, payload:* = null):void {
             if (!shown || !shown.shotTrace) return;
             var trace:Object = shown.shotTrace;
@@ -850,6 +902,14 @@ package {
         }
 
         private static function stopWatchingPhysics():void {
+            if (watchedTerrainScene != null && terrainDamageEventName != "") {
+                try {
+                    watchedTerrainScene.removeEventListener(
+                        terrainDamageEventName, onSceneTerrainDamage);
+                } catch (ignoredTerrain:Error) { }
+                watchedTerrainScene = null;
+                terrainDamageEventName = "";
+            }
             for (var model:Object in watchedPhysics) {
                 try {
                     model.removeEventListener("bounce", onGamePhysicsEvent);
@@ -1025,6 +1085,10 @@ package {
                     samples:trace.samples,
                     physics_events:trace.events,
                     damage_events:trace.damage_events,
+                    terrain_damage_events:trace.terrain_damage_events,
+                    terrain_damage_capture_error:trace.terrain_damage_capture_error,
+                    terrain_damage_events_truncated:
+                        trace.terrain_damage_events_truncated,
                     damage_event_capture_error:trace.damage_event_capture_error,
                     damage_events_truncated:trace.damage_events_truncated,
                     ammo_seen:trace.ammo_seen,

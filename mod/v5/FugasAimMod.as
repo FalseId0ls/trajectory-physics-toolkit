@@ -527,6 +527,21 @@ package {
                 " | " + powerText;
             if (state.weapon == "WatermelonBomb")
                 prefix = "HELLMELON MAIN BLAST ONLY (approximate) | " + prefix;
+            if (state.weapon == "Mortar" &&
+                result.hasOwnProperty("taps_up") &&
+                result.hasOwnProperty("taps_down")) {
+                // This line reports taps from the LIVE crosshair angle at
+                // reply time. If the user changed aim while the solver was
+                // working, LIVE 0/0 does not mean that the snapshot-based
+                // optimizer selected its original angle. Show both.
+                var capturedTaps:int = int(result.taps_down) -
+                                       int(result.taps_up);
+                if (capturedTaps != taps)
+                    prefix += " | FROM SNAPSHOT: UP " +
+                        Math.max(0, -capturedTaps) + " / DOWN " +
+                        Math.max(0, capturedTaps) +
+                        " (aim changed during analysis)";
+            }
             if (state.weapon == "Mortar" && result.hasOwnProperty("expected_damage")) {
                 prefix += " | TOTAL HP ~" + Number(result.expected_damage).toFixed(1) +
                     " (modeled average, not guaranteed)";

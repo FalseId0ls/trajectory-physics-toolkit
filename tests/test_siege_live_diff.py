@@ -200,6 +200,8 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
         self.assertIn("result.crawling = int(model.crawling)", client)
         self.assertIn("sample.scene_frame = int(", client)
         self.assertIn("unitEntry.ground_probe", client)
+        self.assertIn("FROM SNAPSHOT: UP ", client)
+        self.assertIn("(aim changed during analysis)", client)
 
     def test_new_trace_diagnostics_are_passive_and_autosaved(self):
         root = Path(__file__).parents[1]

@@ -8,7 +8,7 @@ from game_rng import GameRNG
 from siege_destroyer import (
     _barrel, _check_profile, _clever_shards, _evaluate,
     _seed_variants, _shot, maximize_mortar_damage,
-    ENSEMBLE_SIZE, SHELL_POWER, SHARDS_PER_SHELL,
+    ENSEMBLE_SIZE, SHELL_POWER, SHARDS_PER_SHELL, SIEGE_DESTROYER_CONFIG,
 )
 from bridge import Impact
 from test_multi_weapon import MultiWeaponTests
@@ -38,7 +38,13 @@ def stats(armor=0):
 
 def snapshot():
     d = MultiWeaponTests().mortar_snapshot()
-    d["mortar_upgrade"] = upgrade()
+    d["mortar_variant"] = "siege_destroyer"
+    d["weapon_display"] = "Siege Destroyer"
+    # Actual fixed damage/radii are taken from original game pcode, not
+    # the synthetic generic Mortar main-shell values of the fixture.
+    d["damage"] = 45
+    d["damage_radius"] = 80
+    d["explosion_radius"] = 50
     d["rng_state"] = {"seed": 12345, "counter": 6}
     d["terrain"]["permanent_data"] = d["terrain"]["data"]
     # Empty fixture's permanent layer must be empty, as its data is.
@@ -53,6 +59,14 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertEqual(SHELL_POWER, 30)
         self.assertEqual(SHARDS_PER_SHELL, 5)
         self.assertEqual(ENSEMBLE_SIZE, 8)
+        p = SIEGE_DESTROYER_CONFIG
+        self.assertEqual(p["source_weapon_id"], 304)
+        self.assertEqual((p["main_damage"], p["main_damage_radius"],
+                          p["main_explosion_radius"]), (45, 80, 50))
+        self.assertEqual((p["shard_damage"], p["shard_damage_radius"],
+                          p["shard_explosion_radius"]), (25, 40, 20))
+        self.assertTrue(p["clever_shards"])
+        self.assertEqual(p["extra_missiles"], 0)
 
     def test_exact_offgrid_barrel_geometry(self):
         d = upgrade()
@@ -93,22 +107,43 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertEqual(d["rng_state"], original)
         self.assertEqual(a[0], (12345., 6))
 
-    def test_swf_captures_public_item_secondary_not_protected_trait(self):
+    def test_swf_no_longer_reads_fragile_runtime_upgrade_params(self):
         from pathlib import Path
         client = (Path(__file__).parents[1] / "mod/v5/FugasAimMod.as").read_text()
-        self.assertIn('ru.pragmatix.wormix.model.items::_-O12', client)
-        self.assertIn('registry.getWeaponById(weaponId)', client)
-        self.assertIn('item.getWeaponClass()', client)
-        self.assertIn('item["_-G4"]', client)
-        self.assertNotIn('new QName(ns, "paramSetEx")', client)
-        self.assertIn('result.secondary_error = String(e1)', client)
+        self.assertIn("snapshot.mortar_variant = state.mortar_variant", client)
+        self.assertIn("mortarVariant = \"siege_destroyer\"", client)
+        self.assertNotIn("describeMortarUpgrade(", client)
+        self.assertNotIn("getWeaponById", client)
+        self.assertNotIn("paramSetEx", client)
+        self.assertNotIn("snapshot.mortar_upgrade", client)
 
-    def test_secondary_ammo_cannot_be_guessed_from_main(self):
+    def test_static_secondary_ammo_independent_of_failed_legacy_capture(self):
         d = snapshot()
-        d["mortar_upgrade"]["shard_params_valid"] = False
-        self.assertEqual(maximize_mortar_damage(d)["status"], "incomplete")
-        self.assertIn("secondary ammo", maximize_mortar_damage(d)["message"])
-        self.assertRaises(ValueError, _check_profile, d)
+        expected = _check_profile(d)
+        # Older builds send a failed protected trait capture. It must not
+        # override the source's fixed weapon ID304 parameters.
+        d["mortar_upgrade"] = {
+            "valid": False, "shard_params_valid": False,
+            "secondary_error": "paramSetEx unavailable",
+            "shard_damage": 99999, "extra_missiles": 12
+        }
+        self.assertEqual(_check_profile(d), expected)
+        self.assertEqual(expected["shard_damage"], 25)
+        self.assertEqual(expected["extra_missiles"], 0)
+
+    def test_variant_id_or_legacy_siege_display_is_required(self):
+        d = snapshot()
+        del d["mortar_variant"]
+        self.assertEqual(_check_profile(d)["source_weapon_id"], 304)
+        del d["weapon_display"]
+        with self.assertRaisesRegex(ValueError, "unsupported Mortar upgrade"):
+            _check_profile(d)
+
+    def test_static_primary_params_reject_wrong_game_configuration(self):
+        d = snapshot()
+        d["damage"] = 50
+        with self.assertRaisesRegex(ValueError, "differs from static ID 304"):
+            _check_profile(d)
 
     def test_selected_enemy_uses_source_level_and_armor(self):
         d = snapshot()
@@ -157,7 +192,6 @@ class SiegeDestroyerPortTests(TestCase):
 
     def test_full_attack_event_wiring_is_deterministic(self):
         d = snapshot()
-        d["mortar_upgrade"]["extra_missiles"] = 1
         def collide(ammo, world, actors):
             ammo.live = False
             worm = next(a for a in actors if a.id == "enemy")
@@ -167,8 +201,10 @@ class SiegeDestroyerPortTests(TestCase):
             a = _shot(d, 0.0, 0, GameRNG(12345, 6))
             b = _shot(d, 0.0, 0, GameRNG(12345, 6))
         self.assertEqual(a, b)
-        self.assertEqual(a["shells"], 2)
-        self.assertEqual(a["shards"], 10)
+        # Actual clever-shard Mortar ID 304: one missile and five
+        # shards, not the earlier speculative 2+10 barrage.
+        self.assertEqual(a["shells"], 1)
+        self.assertEqual(a["shards"], 5)
         self.assertGreater(a["hp_loss"], 0)
         self.assertLessEqual(a["hp_loss"], 500)
 

@@ -567,7 +567,7 @@ def compare(snapshot: dict, trace: dict) -> dict:
             drowned, ally_drowned, _path = run_sample(
                 terrain, permanent, impact, target, worms,
                 _num(snapshot, "gravity"),
-                max(0, math.floor(_num(snapshot, "explosion_radius")) - 1),
+                math.floor(_num(snapshot, "explosion_radius")),
                 _num(snapshot, "damage"), _num(snapshot, "damage_radius"),
                 rng, trace_out=model_trace, shooter=shooter)
             model_trace["predicted_drowned"] = drowned

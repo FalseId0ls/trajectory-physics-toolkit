@@ -32,6 +32,15 @@ def _engine(world, worm):
                      getattr(world, "permanent_solid", world.solid))
     engine = UnitEngineAPI(params, hit, SceneState(world.width, world.height))
     engine.x, engine.y = worm.x, worm.y
+    # PhysParams.x/y setters synchronize the fractional px/py with the
+    # integer center. That is correct for an *actual* AIR x/y write,
+    # but not when building this temporary Python source adapter.
+    # For example, original GroundBreaker shot #4 stops at x=1698
+    # while retaining px=1698.3430388 after the ground landing.
+    # Throwing the fraction away moves it 1 px too far left at frame
+    # 587, changing later knockback and whether it lands above water.
+    engine.phys_params.px = worm.px
+    engine.phys_params.py = worm.py
     engine.rolling = worm.rolling
     engine.rollable = worm.rollable
     engine.roll_distance = worm.roll_distance
@@ -48,6 +57,12 @@ def process_ground_contact(world, worm, state, previous_x, previous_y,
     """
     engine = _engine(world, worm)
     engine.x, engine.y = state.x, state.y
+    # The movement integrator's px/py are the source PhysParams state
+    # immediately before processCollision. Only original collision
+    # writes may quantize/reset one axis; adapter initialization must
+    # not silently overwrite that axis' carried fractional position.
+    engine.phys_params.px = state.px
+    engine.phys_params.py = state.py
     engine.phys_params.dx, engine.phys_params.dy = state.dx, state.dy
     def custom_damage(old_x, old_y, radius):
         if trace_out is not None:

@@ -28,8 +28,8 @@ class OriginalGroundBreakerPcodeTests(unittest.TestCase):
             self.assertIn(text, src)
         self.assertEqual((SHARD_DAMAGE, SHARD_DAMAGE_RADIUS,
                           BOUNCE_COEFF, SHARDS_COUNT), (10, 75, .5, 10))
-        # Model's 54px is an explicitly approximate raster contraction.
-        self.assertEqual(SHARD_CRATER, 54)
+        # Default crater radius must equal the pcode's literal radius.
+        self.assertEqual(SHARD_CRATER, 55)
         self.assertIn('callpropvoid QName(PackageNamespace(""),"inflictDamage"), 4',
                       src)
 
@@ -41,6 +41,13 @@ class OriginalGroundBreakerPcodeTests(unittest.TestCase):
                       src)
         self.assertIn('callpropvoid QName(PackageNamespace(""),"manage"), 1',
                       src)
+
+    def test_default_main_crater_never_silently_subtracts_one(self):
+        import inspect
+        from deterministic_replay import ReplayPlan
+        method = inspect.getsource(ReplayPlan.from_snapshot)
+        self.assertIn('math.floor(radius), rng.seed, rng.counter', method)
+        self.assertNotIn('math.floor(radius) - 1', method)
 
     def test_flash_erase_receives_source_radius_and_rgb_hit_test(self):
         scene = original("scene/SceneGround.pcode")

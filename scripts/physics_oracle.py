@@ -124,6 +124,58 @@ def _recommended_impact_confirmed_by_shards(snapshot, trace, pieces, main):
         return None
 
 
+def _compare_shard_detonations(trace: dict, model_trace: dict | None) -> dict:
+    """Compare actual terrain-damage callbacks to modeled explosions.
+
+    The game records GroundBreakerMissile/BouncingShard impact XY at the
+    explosion callback, independently of sampled visual frames. Align
+    BouncingShard explosions by chronological fuse order, not wall-clock
+    time: AIR render/frame timings are not exact substep timestamps.
+    This does NOT verify unobserved physics, ground raster or callbacks.
+    """
+    raw = trace.get("terrain_damage_events", [])
+    actual = sorted(
+        (e for e in raw
+         if isinstance(e, dict) and
+         "BouncingShard" in str(e.get("source_kind", "")) and
+         all(isinstance(e.get(k), (int, float)) and
+             not isinstance(e[k], bool) for k in ("x", "y", "elapsed_ms"))),
+        key=lambda e: e["elapsed_ms"],
+    ) if isinstance(raw, list) else []
+    modeled = ((model_trace or {}).get("explosions") or [])[1:]
+    pairs = []
+    for idx, (game, sim) in enumerate(zip(actual, modeled), start=1):
+        distance = _vector_diff((game["x"], game["y"]),
+                                (sim["x"], sim["y"]))
+        pairs.append({
+            "shard_ordinal": idx,
+            "game_source_trace_uid": game.get("source_trace_uid"),
+            "game_elapsed_ms": game["elapsed_ms"],
+            "game_xy": [game["x"], game["y"]],
+            "model_frame": sim.get("frame"),
+            "model_xy": [sim["x"], sim["y"]],
+            "error_px": round(distance, 6),
+        })
+    first = next((p for p in pairs if p["error_px"] != 0), None)
+    complete = len(actual) == 10 and len(modeled) == 10
+    if first is not None:
+        status = "detonation_position_diverges"
+    elif not complete:
+        status = "incomplete_detonation_comparison"
+    else:
+        status = "observed_detonation_positions_agree"
+    return {
+        "detonation_position_status": status,
+        "real_shard_detonations": len(actual),
+        "modeled_shard_detonations": len(modeled),
+        "first_detonation_mismatch": first,
+        "paired_detonation_errors_px": [p["error_px"] for p in pairs],
+        "detonation_comparison_pairs": pairs,
+        "detonation_alignment": "chronological_shard_fuse_order_not_wall_time",
+        "detonation_positions_engine_verified": False,
+    }
+
+
 def compare(snapshot: dict, trace: dict) -> dict:
     if snapshot.get("version") != 2 or trace.get("type") != "shot_trace":
         raise ValueError("expected v2 snapshot and shot_trace")
@@ -359,6 +411,8 @@ def compare(snapshot: dict, trace: dict) -> dict:
                     round(x, 3) for x in distances]
             model_events = Counter(x["type"] for x in
                                    model_trace.get("events", []))
+            components["shard_collisions_and_explosions"].update(
+                _compare_shard_detonations(trace, model_trace))
             components["shard_collisions_and_explosions"].update({
                 "modeled_ground_contacts": model_events.get(
                     "shard_ground_contact", 0),

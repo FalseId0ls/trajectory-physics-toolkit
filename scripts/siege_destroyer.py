@@ -333,6 +333,7 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
     # support probes and its first rolling transition (6->3) without
     # changing GroundBreaker's original terrain model.
     world = World(terrain, _permanent(snapshot, terrain),
+                  scene_ground_half_pixel_y=True,
                   scene_ground_opaque_pixels=True)
     world.siege_worms = states
     world.active_shooter_id = shooter.id

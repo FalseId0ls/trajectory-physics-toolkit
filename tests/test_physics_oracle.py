@@ -34,6 +34,39 @@ def compatible_trace():
 
 
 class PhysicsOracleTests(unittest.TestCase):
+    def test_shard_detonations_compare_actual_coordinates_not_event_counts(self):
+        from physics_oracle import _compare_shard_detonations
+        observed = {"terrain_damage_events": [
+            {"source_kind": "ru.pragmatix.wormix.weapons.ammo::GroundBreakerMissile",
+             "x": 100, "y": 200, "elapsed_ms": 500},
+            *[{"source_kind": "ru.pragmatix.wormix.weapons.ammo::BouncingShard",
+               "x": 100 + i, "y": 200 + i, "elapsed_ms": 600 + 50 * i,
+               "source_trace_uid": i + 2} for i in range(10)]}
+        model = {"explosions": [
+            {"x": 100, "y": 200, "frame": -1},
+            *[{"x": 100 + i, "y": 200 + i, "frame": 39 + 6 * i}
+              for i in range(10)]]}
+        exact = _compare_shard_detonations(observed, model)
+        self.assertEqual(exact["detonation_position_status"],
+                         "observed_detonation_positions_agree")
+        self.assertEqual(exact["real_shard_detonations"], 10)
+        self.assertFalse(exact["detonation_positions_engine_verified"])
+        # Same 10 events, but one actual detonation is 2 pixels away.
+        observed["terrain_damage_events"][5]["x"] += 2
+        diff = _compare_shard_detonations(observed, model)
+        self.assertEqual(diff["detonation_position_status"],
+                         "detonation_position_diverges")
+        self.assertEqual(diff["first_detonation_mismatch"]["shard_ordinal"], 5)
+        self.assertEqual(diff["first_detonation_mismatch"]["error_px"], 2.0)
+
+    def test_detonation_oracle_does_not_invent_unobserved_explosions(self):
+        from physics_oracle import _compare_shard_detonations
+        empty = _compare_shard_detonations({"terrain_damage_events": []},
+                                           {"explosions": [{"frame": -1}]})
+        self.assertEqual(empty["detonation_position_status"],
+                         "incomplete_detonation_comparison")
+        self.assertEqual(empty["real_shard_detonations"], 0)
+
     def test_all_eight_subsystems_default_to_unverified(self):
         snapshot = drowning_snapshot()
         trace = compatible_trace()

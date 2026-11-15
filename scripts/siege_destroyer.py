@@ -326,13 +326,14 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
         if state.rolling:
             state.state = "rolling"
     units = [_Actor(s, u.width, u.height) for s, u in zip(states, source)]
-    # SceneGround uses a bitmap circle stamp, not an ideal integer disk.
-    # The half-pixel Y raster approximation matches 4/5 original shard
-    # contacts in the newly captured ID-305 ground-impact shot (previously
-    # 0/5); game-level renderer parity still requires further validation.
-    # GroundBreaker continues using the legacy circle model.
+    # AIR SceneGround.drawDamage uses a scaled bitmap stamp and Flash's
+    # antialiased ERASE blend. Recorded shot 8 retains support at two
+    # pixel-edge probes that the prior half-pixel carve deleted, producing
+    # a two-pixel rolling drift. Full-coverage pixel erasure matches those
+    # support probes and its first rolling transition (6->3) without
+    # changing GroundBreaker's original terrain model.
     world = World(terrain, _permanent(snapshot, terrain),
-                  scene_ground_half_pixel_y=True)
+                  scene_ground_opaque_pixels=True)
     world.siege_worms = states
     world.active_shooter_id = shooter.id
     origins = snapshot["launch_origins"]

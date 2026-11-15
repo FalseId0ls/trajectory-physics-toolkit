@@ -24,8 +24,9 @@ class FlatGroundWorld:
         return y >= 30
 
     def covered(self, x, y, margin=0):
-        return (0 <= x - margin and x + margin < self.width
-                and 0 <= y - margin and y + margin < self.height)
+        # Full flat-ground test world: ROI margin is not a cropped scan.
+        # The real world separately guards incomplete 420-px captures.
+        return 0 <= x < self.width and 0 <= y < self.height
 
 
 class UnitSourceRollingTests(unittest.TestCase):

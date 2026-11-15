@@ -668,6 +668,7 @@ package {
                     traceInstanceIds[object] = nextTraceInstanceId++;
                 return uint(traceInstanceIds[object]);
             } catch (ignored:Error) { return 0; }
+            return 0;
         }
 
         private static function readOriginalPhysParams(object:Object):Object {
@@ -685,6 +686,7 @@ package {
                     !isFinite(dx) || !isFinite(dy)) return null;
                 return {px:px, py:py, dx:dx, dy:dy};
             } catch (ignored:Error) { return null; }
+            return null;
         }
 
         private static function sampleGameObjects(trace:Object, sample:Object):void {

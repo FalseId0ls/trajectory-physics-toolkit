@@ -300,6 +300,57 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertEqual(a["explosion_radius"], 50)
         self.assertEqual(a["impact_preview_source"], "single_main_shell_static_terrain")
 
+    def test_siege_workers_follow_bridge_setting_and_keep_result(self):
+        # Bridge --workers used to set WORMIX_WORKERS but Siege ignored it
+        # and silently used one process. Mock the pool to isolate the
+        # selection policy without spawning children in unit tests.
+        import os
+        d = snapshot()
+        calls = []
+        class InlinePool:
+            def __init__(self, max_workers):
+                calls.append(max_workers)
+            def __enter__(self):
+                return self
+            def __exit__(self, *_exc):
+                return False
+            def map(self, func, args):
+                return list(map(func, args))
+        def evaluate(job):
+            _, angle, taps = job
+            score = 75 if taps == 0 else 25
+            return {"complete": True, "taps": taps, "angle": angle,
+                    "mean_damage": score, "minimum_damage": score,
+                    "maximum_damage": score, "snapshot_seed_damage": score}
+        angles = [0.0, d["angle_step"], 2*d["angle_step"],
+                  3*d["angle_step"]]
+        with patch.dict(os.environ, {"WORMIX_WORKERS": "4"}, clear=True), \
+                patch("siege_destroyer.aim_candidates",
+                      return_value=angles), \
+                patch("siege_destroyer.ProcessPoolExecutor", InlinePool), \
+                patch("siege_destroyer._evaluate", side_effect=evaluate), \
+                patch("bridge.simulate", return_value=Impact(210, 165)):
+            threaded = maximize_mortar_damage(d)
+        with patch.dict(os.environ,
+                        {"WORMIX_DETERMINISTIC_WORKERS": "1",
+                         "WORMIX_WORKERS": "4"}, clear=True), \
+                patch("siege_destroyer.aim_candidates",
+                      return_value=angles), \
+                patch("siege_destroyer.ProcessPoolExecutor", InlinePool), \
+                patch("siege_destroyer._evaluate", side_effect=evaluate), \
+                patch("bridge.simulate", return_value=Impact(210, 165)):
+            serial = maximize_mortar_damage(d)
+        self.assertEqual(calls, [4])
+        self.assertEqual(threaded, serial)
+        self.assertEqual(threaded["expected_damage"], 75)
+        self.assertEqual(threaded["angles_checked"], 4)
+        self.assertEqual(threaded["total_damage_scenarios"], ENSEMBLE_SIZE)
+        bridge = (__import__("pathlib").Path(__file__).resolve().parents[1] /
+                  "scripts" / "bridge.py").read_text()
+        self.assertIn(
+            'os.environ.setdefault("WORMIX_DETERMINISTIC_WORKERS", str(args.workers))',
+            bridge)
+
     def test_preview_missing_impact_is_nullable_and_does_not_guess(self):
         d = snapshot()
         with patch("siege_destroyer._evaluate", return_value={

@@ -34,6 +34,37 @@ def compatible_trace():
 
 
 class PhysicsOracleTests(unittest.TestCase):
+    def test_fractional_shard_drift_can_precede_integer_xy_divergence(self):
+        from physics_oracle import _compare_shard_sampled_paths
+        modeled = {
+            "shard_spawns": [{"x": 100, "y": 200,
+                              "vx": 3.0, "vy": -4.0}],
+            "frames": [{"tick": 0, "shards": [
+                {"index": 0, "x": 103, "y": 196,
+                 "px": 103.1, "py": 196.05,
+                 "vx": 3.0, "vy": -3.0, "live": True}]}],
+        }
+        observed = {"47": [
+            (500, {"trace_uid": 10, "x": 100, "y": 200,
+                   "px": 100.0, "py": 200.0,
+                   "vx": 3.0, "vy": -4.0}),
+            (517, {"trace_uid": 10, "x": 103, "y": 196,
+                   "px": 103.2, "py": 196.05,
+                   "vx": 3.0, "vy": -3.0}),
+        ]}
+        diff = _compare_shard_sampled_paths(
+            {"terrain_damage_events": []}, observed, modeled)
+        self.assertEqual(diff["shard_paths_compared"], 1)
+        self.assertEqual(diff["shard_subpixel_states_compared"], 2)
+        self.assertIsNone(diff["shard_path_first_mismatch"])
+        first = diff["shard_subpixel_first_mismatch"]
+        self.assertEqual(first["model_shard_index"], 0)
+        self.assertEqual(
+            first["first_subpixel_difference"]["elapsed_ms"], 517)
+        self.assertAlmostEqual(
+            first["first_subpixel_difference"]["error_px"], .1)
+        self.assertFalse(diff["shard_path_engine_verified"])
+
     def test_shard_sampled_paths_match_spawn_identity_and_report_first_gap(self):
         from physics_oracle import _compare_shard_sampled_paths
         model = {

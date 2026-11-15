@@ -25,18 +25,25 @@ class ClientContractTests(unittest.TestCase):
         # implementation checked targetCallback after hiding and silently
         # ignored every tapped enemy.
         self.assertIn("var callback:Function = targetCallback;", UI)
-        handler = UI.split("private static function onTargetClick", 1)[1]
-        self.assertLess(handler.index("var callback:Function = targetCallback;"),
-                        handler.index("hideTargets();"))
-        self.assertLess(handler.index("hideTargets();"),
-                        handler.index("callback(selected);"))
+        mouse = UI.split("private static function onTargetClick(", 1)[1].split(
+            "private static function chooseTarget(", 1)[0]
+        self.assertIn("chooseTarget(Sprite(event.currentTarget).name);", mouse)
+        shared = UI.split("private static function chooseTarget(", 1)[1].split(
+            "public static function selectTargetSlot(", 1)[0]
+        self.assertLess(shared.index("var callback:Function = targetCallback;"),
+                        shared.index("hideTargets();"))
+        self.assertLess(shared.index("hideTargets();"),
+                        shared.index("callback(id);"))
+        self.assertIn("chooseTarget(String(targetIds[slot - 1]));", UI)
         self.assertIn("item.addEventListener(MouseEvent.CLICK, onTargetClick)", UI)
         self.assertNotIn("item.addEventListener(MouseEvent.MOUSE_DOWN, onTargetClick)", UI)
 
     def test_one_living_enemy_bypasses_second_menu(self):
-        request = MOD.split("public static function requestAnalysis()", 1)[1].split(
-            "private static function onTargetSelected", 1)[0]
-        self.assertIn("livingEnemies.length == 1", request)
+        request = MOD.split(
+            "public static function requestAnalysis(alwaysShowTargets:Boolean = false)",
+            1)[1].split("private static function onTargetSelected", 1)[0]
+        self.assertIn("livingEnemies.length == 1 && !alwaysShowTargets", request)
+        self.assertIn("requestAnalysis(true);", MOD)
         self.assertIn("onTargetSelected(String(onlyEnemy.id));", request)
         self.assertLess(request.index("livingEnemies.length == 1"),
                         request.index("FugasDiagnostics.showTargets"))

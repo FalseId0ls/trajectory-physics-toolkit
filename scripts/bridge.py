@@ -464,6 +464,15 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                                  snapshot.get("snapshot_id", "?"), len(samples))
                     result = {"version": 2, "id": snapshot.get("snapshot_id"),
                               "status": "trace_saved"}
+                    if snapshot.get("weapon") == "Mortar":
+                        # The HUD needs actual vs predicted damage even when
+                        # bridge.py runs WITHOUT --dump-snapshots. The SWF
+                        # transmits before-shot units and the final observed
+                        # frame in every trace. This read-only HP comparison
+                        # needs no source RGB tiles or full physics oracle.
+                        from mortar_oracle import observed_damage_from_trace
+                        result["weapon"] = "Mortar"
+                        result.update(observed_damage_from_trace(snapshot))
                     if getattr(self.server, "snapshot_dir", None) is not None:
                         # Compare against the actual matching shot snapshot
                         # automatically, but never let an incomplete trace
@@ -497,6 +506,15 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                                     "predicted_snapshot_seed_damage")
                                 result["damage_outside_modeled_range"] = comparison.get(
                                     "damage_outside_modeled_range")
+                                actual = result["observed_target_hp_loss"]
+                                seed = result["predicted_snapshot_seed_damage"]
+                                mean = result["predicted_expected_damage"]
+                                result["damage_delta_from_snapshot_seed"] = (
+                                    round(actual - seed, 4)
+                                    if actual is not None and seed is not None else None)
+                                result["damage_delta_from_mean"] = (
+                                    round(actual - mean, 4)
+                                    if actual is not None and mean is not None else None)
                                 # These are *snapshot-time* RNG predictions, not
                                 # an assertion that the seed persisted until fire.
                                 LOG.info("Mortar game-vs-model: actual target HP loss=%s, "

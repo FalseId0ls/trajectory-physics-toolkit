@@ -1,0 +1,28 @@
+name: Siege physics parity regressions
+
+on:
+  pull_request:
+    branches:
+      - feat/deterministic-physics-end-to-end
+    paths:
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/siege-physics-regression.yml'
+  push:
+    branches:
+      - fix/siege-fast-contact-source-parity
+  workflow_dispatch:
+
+jobs:
+  python-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile-check Python
+        run: python -m compileall -q scripts tests
+      - name: Full Python unit regression suite
+        run: python -m unittest discover -s tests -v

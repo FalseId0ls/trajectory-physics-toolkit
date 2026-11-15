@@ -33,7 +33,19 @@ def replay(snapshot: dict, trace: dict) -> dict:
     angle = float(trace["predicted_angle"])
     if not math.isfinite(angle):
         raise ValueError("invalid selected angle")
-    taps = int(trace.get("predicted_charge", 0))
+    # Mortar charge is always zero; it is NOT the signed aim tap index.
+    # Match maximize_mortar_damage's exact barrel-origin lookup.
+    current = float(snapshot["current_angle"])
+    step = float(snapshot["angle_step"])
+    direction = int(snapshot["direction"])
+    if step <= 0 or direction not in (-1, 1):
+        raise ValueError("invalid aim grid")
+    taps = int(round((angle - current) / (direction * step)))
+    legal_angle = current + (taps * direction * step)
+    if abs(legal_angle - angle) > 0.00001:
+        raise ValueError("recorded angle not on captured aim grid")
+    if str(taps) not in snapshot.get("launch_origins", {}):
+        raise ValueError("barrel origin unavailable for actual signed taps")
     target_id = str(snapshot["target_id"])
     explosions, projectile_steps, worm_steps, spawns = [], [], [], []
     original_explode = siege.explode
@@ -144,6 +156,7 @@ def replay(snapshot: dict, trace: dict) -> dict:
         "snapshot_id": snapshot["id"], "target_id": target_id,
         "captured_rng": snapshot["rng_state"],
         "captured_seed_prediction": trace.get("predicted_snapshot_seed_damage"),
+        "signed_aim_taps": taps,
         "actual_loss": init_hp - final["hp"] if final else None,
         "actual_target_final": final,
         "model": modeled, "replay_error": error,

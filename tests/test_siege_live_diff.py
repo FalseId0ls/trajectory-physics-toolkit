@@ -108,6 +108,44 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                         if report["modeled_target_hits"] else None),
                 }, separators=(",",":")))
 
+    def test_new_two_shots_model_vs_original_event_ledger(self):
+        expected = {"shotC": (276, 276), "shotD": (174, 106)}
+        for label, (actual, captured_seed_prediction) in expected.items():
+            with self.subTest(label=label):
+                snap = json.loads((FIXTURES / (label + "_snapshot.json")).read_text())
+                trace = json.loads((FIXTURES / (label + "_trace.json")).read_text())
+                self.assertEqual(snap["rng_state"], trace["rng_at_snapshot"])
+                self.assertEqual(snap["id"], trace["snapshot_id"])
+                self.assertEqual(trace["predicted_snapshot_seed_damage"],
+                                 captured_seed_prediction)
+                report = replay(snap, trace)
+                self.assertEqual(report["actual_loss"], actual)
+                craters = report["ordered_ground_damage_pairs"]
+                print("SIEGE_NEW_LEDGER", label, json.dumps({
+                    "actual": report["actual_loss"],
+                    "captured_seed_original": captured_seed_prediction,
+                    "modeled": report["model"],
+                    "replay_error": report["replay_error"],
+                    "real_target_hits": report["real_target_hits"],
+                    "modeled_target_hits": [
+                        {"tick": x["tick"], "kind": x["kind"],
+                         "source": x["source"], "victim_before": x["target_before"],
+                         "victim_after": x["target_after"],
+                         "events": x["target_events"] }
+                        for x in report["modeled_target_hits"]],
+                    "ordered_craters": craters,
+                    "all_unit_diffs": [
+                        {"id":d["id"],"status":d["status"],
+                         "hp":d.get("hp_delta_model_minus_game"),
+                         "x":d.get("x_delta_model_minus_game"),
+                         "y":d.get("y_delta_model_minus_game")}
+                        for d in report["all_unit_differences"]],
+                    "shard_spawns": report["shard_launches"],
+                }, separators=(",",":")))
+                self.assertEqual(len(trace.get("terrain_damage_events", [])),6)
+                self.assertEqual(len(trace["damage_events"]),5)
+                self.assertEqual(report["verification"], "NOT_VERIFIED")
+
     def test_new_trace_diagnostics_are_passive_and_autosaved(self):
         root = Path(__file__).parents[1]
         client = (root / "mod/v5/FugasAimMod.as").read_text()

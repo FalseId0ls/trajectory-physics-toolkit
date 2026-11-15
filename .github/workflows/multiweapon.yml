@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - feat/deterministic-physics-end-to-end
+      - fix/siege-fast-contact-source-parity
       - fix/target-roi-shard-diagnostics
       - feat/targeted-multiweapon-analysis
       - fix/visible-unsafe-shots-exhaustive-search

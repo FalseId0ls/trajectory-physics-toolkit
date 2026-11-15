@@ -197,6 +197,26 @@ def hellmelon_impact(terrain: Terrain, shooter: Worm, angle: float, power: float
     return None
 
 
+def siege_pr18_occupancy_snapshot(snapshot: dict) -> dict:
+    """Use only the original PR #18 Scene.hitTestPoint occupancy terrain.
+
+    Later SWF builds add RGB tile diagnostics for GroundBreaker and pixel
+    provenance. PR #18's Siege did not read those and must not be blocked
+    by their independently observed RGB/occupancy mismatch. Preserve the
+    original occupancy, permanent data, ROI, launch origins, units and RNG.
+    The source snapshot is never mutated.
+    """
+    terrain = snapshot.get("terrain")
+    if not isinstance(terrain, dict) or not any(
+            key.startswith("rgb_") for key in terrain):
+        return snapshot
+    return {
+        **snapshot,
+        "terrain": {k: v for k, v in terrain.items()
+                    if not k.startswith("rgb_")},
+    }
+
+
 def analyze_weapon(snapshot: dict) -> dict:
     started = time.perf_counter()
     if snapshot.get("version") != 2:
@@ -204,26 +224,11 @@ def analyze_weapon(snapshot: dict) -> dict:
     if snapshot.get("weapon") == "Mortar" and (
             snapshot.get("mortar_variant") == "siege_destroyer"
             or snapshot.get("weapon_display") == "Siege Destroyer"):
-        # PR #17's Siege solver uses the original Scene.hitTestPoint
-        # OCCUPANCY bitset and permanent mask, not later-added RGB tiles.
-        # Current bridge.Terrain.from_snapshot also cross-checks rgb_*,
-        # which can reject a perfectly usable Siege snapshot before the
-        # original angle search starts ("RGB/occupancy mismatch").
-        # Strip ONLY that optional RGB instrumentation for Siege; retain
-        # the exact original occupied/permanent pixels, circular ROI,
-        # launch origins, units and RNG. Do not mutate the received
-        # snapshot or relax validation for GroundBreaker/other weapons.
+        # Keep PR #18's Siege terrain decoder path identical for the
+        # pre-shot score and any later post-shot physics differential.
         from siege_destroyer import maximize_mortar_damage
-        siege_snapshot = snapshot
-        terrain_data = snapshot.get("terrain")
-        if isinstance(terrain_data, dict) and any(
-                key.startswith("rgb_") for key in terrain_data):
-            siege_snapshot = dict(snapshot)
-            siege_snapshot["terrain"] = {
-                key: value for key, value in terrain_data.items()
-                if not key.startswith("rgb_")
-            }
-        result = maximize_mortar_damage(siege_snapshot)
+        result = maximize_mortar_damage(
+            siege_pr18_occupancy_snapshot(snapshot))
     elif snapshot.get("weapon") == "Mortar":
         # Other Mortar variants are NOT the same config as ID 304.
         # Preserve explicitly labeled main-shell-only fallback.

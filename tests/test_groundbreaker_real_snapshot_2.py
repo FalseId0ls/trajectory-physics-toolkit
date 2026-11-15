@@ -56,6 +56,17 @@ class GroundBreakerRealObservationTests(TestCase):
               "contacts", first_shard_contacts, flush=True)
 
         target = next(w for w in model["final_worms"] if w["id"] == "4")
+        # Half-pixel SceneGround drawDamage sampling removes the old false
+        # drowning prediction on this independent original AIR capture.
+        # Actual AIR: alive (1494, 1139), 486 HP. Model still differs by
+        # a few pixels / HP, so explicitly retain NOT_VERIFIED status.
+        self.assertEqual(target["state"], "standing")
+        self.assertEqual(model["model_outcome"], "modeled_survived")
+        self.assertLessEqual(abs(target["x"] - REAL_TARGET[0]), 4)
+        self.assertLessEqual(abs(target["y"] - REAL_TARGET[1]), 5)
+        self.assertLessEqual(abs(target["hp"] - REAL_TARGET[2]), 2)
+        self.assertFalse(model["game_physics_verified"])
+
         print("REAL_GROUNDBREAKER_CASE_2 model_outcome=", model["model_outcome"],
               "model_final=", target, "original_final=", REAL_TARGET,
               "model_explosions=", model.get("explosions"),

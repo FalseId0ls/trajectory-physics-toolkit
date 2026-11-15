@@ -191,6 +191,8 @@ def _compare_shard_sampled_paths(trace: dict, pieces: dict,
     if not modeled_spawns or not modeled_frames:
         return {"shard_path_status": "model_path_unavailable",
                 "shard_paths_compared": 0, "shard_path_first_mismatch": None,
+                "shard_subpixel_states_compared": 0,
+                "shard_subpixel_first_mismatch": None,
                 "shard_path_engine_verified": False}
     deaths = {
         e.get("source_trace_uid"): float(e["elapsed_ms"])

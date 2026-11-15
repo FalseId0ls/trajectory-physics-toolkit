@@ -160,11 +160,11 @@ class MortarTraceTests(unittest.TestCase):
             (4256, 775, -7.2496733, 13.1317264),
             (4251, 770, -13.9873413, 5.4179595),
         ]
-        data["samples"][1]["objects"].extend([
+        data["samples"][1]["objects"] = data["samples"][1]["objects"][:1] + [
             {"id":"0", "kind":"ru.pragmatix.wormix.weapons.ammo::Shard",
              "x":x, "y":y, "vx":vx, "vy":vy}
             for x,y,vx,vy in observed
-        ])
+        ]
         peak_ms, peak = _peak_shard_sample(data["samples"])
         self.assertEqual((peak_ms, len(peak)), (100, 5))
         seeded = _seeded_shard_launch(state, data, peak_ms, peak)

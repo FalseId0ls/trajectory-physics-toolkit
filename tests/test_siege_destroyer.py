@@ -351,6 +351,81 @@ class SiegeDestroyerPortTests(TestCase):
             'os.environ.setdefault("WORMIX_DETERMINISTIC_WORKERS", str(args.workers))',
             bridge)
 
+    def test_m2_pro_angle_batches_support_8_12_16_workers_and_match_serial(self):
+        # Every legal angle and all eight RNG scenarios are retained.
+        # Model parallel scheduling without spawning processes in CI.
+        import os
+        from contextlib import ExitStack
+        d = snapshot()
+        step = d["angle_step"]
+        current, direction = d["current_angle"], d["direction"]
+        angles = [current + t * direction * step for t in range(-36, 37)]
+        attempted = []
+        pools = []
+
+        class InlinePool:
+            def __init__(self, max_workers):
+                self.workers = max_workers
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def map(self, fn, batches):
+                batches = list(batches)
+                pools.append((self.workers, batches))
+                return [fn(batch) for batch in batches]
+
+        def fake_eval(job):
+            _, angle, taps = job
+            attempted.append(taps)
+            dmg = float(100 - abs(taps))
+            return {"complete": True, "taps": taps, "angle": angle,
+                    "mean_damage": dmg, "minimum_damage": dmg - 2,
+                    "maximum_damage": dmg + 2,
+                    "snapshot_seed_damage": dmg}
+
+        def exercise(workers):
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(
+                    os.environ, {"WORMIX_DETERMINISTIC_WORKERS": str(workers)},
+                    clear=True))
+                stack.enter_context(patch("siege_destroyer.aim_candidates",
+                                          return_value=angles))
+                stack.enter_context(patch("siege_destroyer.ProcessPoolExecutor",
+                                          InlinePool))
+                stack.enter_context(patch("siege_destroyer._evaluate",
+                                          side_effect=fake_eval))
+                stack.enter_context(patch("bridge.simulate",
+                                          return_value=Impact(210, 165)))
+                return maximize_mortar_damage(d)
+
+        serial = exercise(1)
+        self.assertEqual(attempted, list(range(-36, 37)))
+        self.assertFalse(pools)
+        for requested in (8, 12, 16):
+            attempted.clear()
+            actual = exercise(requested)
+            self.assertEqual(actual, serial)
+            self.assertEqual(attempted, list(range(-36, 37)))
+            self.assertEqual(pools[-1][0], requested)
+            batches = pools[-1][1]
+            self.assertGreaterEqual(len(batches), requested)
+            self.assertLess(len(batches), len(angles))
+            # Each process task contains multiple independent legal angles,
+            # not one task + entire snapshot per angle.
+            flattened = []
+            for captured, work in batches:
+                self.assertIs(captured, d)
+                self.assertTrue(1 <= len(work) <= 9)
+                flattened.extend(taps for _, taps in work)
+            self.assertEqual(flattened, list(range(-36, 37)))
+
+        bridge = (__import__("pathlib").Path(__file__).resolve().parents[1] /
+                  "scripts" / "bridge.py").read_text()
+        self.assertIn(
+            'default=min(16, max(1, (os.cpu_count() or 2) - 2))', bridge)
+        self.assertIn("if not 1 <= args.workers <= 16:", bridge)
+
     def test_preview_missing_impact_is_nullable_and_does_not_guess(self):
         d = snapshot()
         with patch("siege_destroyer._evaluate", return_value={

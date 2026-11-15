@@ -23,6 +23,33 @@ def inject(source, reference, instructions):
     return source[:after_scope] + "\n" + instructions + "\n" + source[after_scope:]
 
 
+def hook_scene_ground_rgb(source):
+    """Register LIVE original TileData before SceneGround.init pops the array.
+
+    GroundTile.data is private, but SceneGround.init receives public
+    GeneratedTilesData.tileDataArray. TileData.bitmapData is the original
+    CPU bitmap used for collision. Cloning the array in the injected AS3
+    leaves real game drawing and RNG untouched.
+    """
+    refs = re.findall(r'(?m)^\s*refid "([^"]*SceneGround[^"]*/init)"', source)
+    if len(refs) != 1:
+        raise ValueError("expected one original SceneGround.init method")
+    reference = refs[0]
+    start = source.index('refid "' + reference + '"')
+    end = source.find("end ; code", start)
+    body = source[start:end]
+    if '"tileDataArray"' not in body or '"repeatCall"' not in body:
+        raise ValueError("SceneGround.init no longer consumes original TileData array")
+    instructions = (
+        '      getlex QName(PackageNamespace("", "#0"), "FugasAimMod")\n'
+        '      getlocal0\n'
+        '      getlocal1\n'
+        '      getproperty QName(PackageNamespace(""), "tileDataArray")\n'
+        '      callpropvoid QName(PackageNamespace("", "#0"), '
+        '"registerOriginalGroundTiles"), 2\n')
+    return inject(source, reference, instructions)
+
+
 def mark(message):
     return ('      getlex QName(PackageNamespace("", "#0"), "FugasDiagnostics")\n'
             '      pushstring ' + json.dumps(message) + '\n'
@@ -140,6 +167,11 @@ def main():
                 instructions += '      getlex QName(PackageNamespace("", "#0"), "FugasAimMod")\n      callpropvoid QName(PackageNamespace("", "#0"), "bootstrap"), 0\n'
             source = inject(source, reference, instructions)
         app.write_text(source)
+        # Source-anchored registration before the game asynchronously pops
+        # GeneratedTilesData.tileDataArray. This is not a screenshot: the
+        # original TileData objects retain live BitmapData as craters change.
+        ground_path = game / "SceneGround.class.asasm"
+        ground_path.write_text(hook_scene_ground_rgb(ground_path.read_text()))
         run(tools / "rabcasm", game / "game-0.main.asasm")
         result = work / "v5.swf"
         shutil.copyfile(baseline, result)
@@ -148,7 +180,8 @@ def main():
         run(tools / "rabcdasm", work / "v5-0.abc")
         rebuilt = work / "v5-0"
         allowed = {Path(name) for name in ("Application.class.asasm", "MobileMain.class.asasm",
-                   "FugasAimMod.class.asasm", "FugasAimMod.script.asasm")}
+                   "FugasAimMod.class.asasm", "FugasAimMod.script.asasm",
+                   "SceneGround.class.asasm")}
         unrelated = [str(path) for path, before in old.items() if path not in allowed and
                      instruction_template(before) != instruction_template((rebuilt / path).read_text())]
         if unrelated:
@@ -176,7 +209,9 @@ def main():
                   "v2_script_stack_defect": previous_stack,
                   "compiled_script_scopes": scopes, "compiled_script_stacks": stacks, "trace_calls_retained": True,
                   "unrelated_class_script_template_changes": unrelated,
-                  "expected_changed_game_classes": ["Application", "MobileMain", "FugasAimMod"],
+                  "expected_changed_game_classes": ["Application", "MobileMain",
+                                                    "FugasAimMod", "SceneGround"],
+                  "ground_rgb_source": "SceneGround.init -> GeneratedTilesData.tileDataArray -> TileData.bitmapData.getPixel",
                   "new_game_classes": ["FugasDiagnostics"],
                   "asasm_file_count": len(list(rebuilt.rglob("*.asasm"))),
                   "swf_changes": "DoABC only", "cws_fws_equal": True,

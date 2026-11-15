@@ -733,7 +733,10 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                 ],
                 "worms": [
                     {"id": p.ident, "x": p.x, "y": p.y,
-                     "vx": p.dx, "vy": p.dy, "hp": p.hp, "state": p.state}
+                     "px": p.px, "py": p.py,
+                     "vx": p.dx, "vy": p.dy, "hp": p.hp,
+                     "rolling": p.rolling, "rollable": p.rollable,
+                     "state": p.state}
                     for p in states
                 ]
             })

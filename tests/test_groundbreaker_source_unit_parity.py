@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 from bridge import Impact, Terrain, Worm
-from drown_solver import _run_shard_batch
+from drown_solver import _run_shard_batch, shard_assisted_result
 from game_rng import GameRNG
 from shards import replay_snapshot_seed, run_sample
 
@@ -93,6 +93,23 @@ class GroundBreakerSourceUnitParityTests(unittest.TestCase):
             shooter=shooter)
         self.assertFalse(seeded)
         self.assertEqual(counter, 40)  # Ten shards * two RNG calls * two ticks
+
+    def test_original_full_charge_is_no_longer_a_drowning_recommendation(self):
+        snap, trace, terrain, permanent, worms, shooter, target, impact = inputs()
+        # Exercise the actual pre-fire candidate scorer, including its
+        # single-worker seed replay and shooter-stat propagation. The old
+        # scorer returned a conditional drown recommendation for precisely
+        # this 20/20 charge and 157.5 degree impact.
+        selected = (
+            impact, trace["predicted_angle"], [[impact.x, impact.y]],
+            target, trace["predicted_charge"], trace["predicted_power"])
+        result = shard_assisted_result(
+            snap, terrain, permanent, worms, snap["gravity"],
+            snap["damage"], snap["damage_radius"],
+            snap["explosion_radius"], snap["current_angle"],
+            snap["direction"], snap["angle_step"],
+            trace["predicted_power"], [selected])
+        self.assertIsNone(result, "source-rolling scorer must reject the false positive")
 
     def test_prediction_worker_forwards_shooter_damage_stats(self):
         snap, _, terrain, permanent, worms, shooter, target, impact = inputs()

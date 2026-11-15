@@ -35,6 +35,7 @@ def observed_zero_dx_target_moves(trace: dict, target_id: str) -> list[dict]:
         if target is None:
             continue
         phys = target.get("physics") or {}
+        model = target.get("model_state") or {}
         try:
             current = {
                 "ms": frame.get("elapsed_ms"),
@@ -42,12 +43,27 @@ def observed_zero_dx_target_moves(trace: dict, target_id: str) -> list[dict]:
                 "x": int(target["x"]), "y": int(target["y"]),
                 "dx": float(phys.get("dx", target.get("speed_x"))),
                 "hp": float(target["hp"]),
-                "rolling": target.get("rolling"), "crawling": target.get("crawling"),
+                # The patched SWF nests the original UnitPhysicModel
+                # fields inside model_state; they are NOT unit top-level.
+                "rolling": model.get("rolling", target.get("rolling")),
+                "rollable": model.get("rollable", target.get("rollable")),
+                "crawling": model.get("crawling", target.get("crawling")),
+                "model_stable": model.get("model_stable"),
+                "unit_stable": model.get("unit_stable"),
+                "ground_probe": target.get("ground_probe"),
             }
         except (TypeError, ValueError, KeyError):
             previous = None
             continue
-        if (previous is not None and current["x"] != previous["x"]
+        # Do not join two different battle scenes or post-turn resets.
+        # Scene frame counter may wrap/reinitialize between observations.
+        contiguous_scene = (
+            previous is not None
+            and isinstance(previous["scene_frame"], int)
+            and isinstance(current["scene_frame"], int)
+            and 0 <= current["scene_frame"] - previous["scene_frame"] <= 1
+        )
+        if (contiguous_scene and current["x"] != previous["x"]
                 and current["hp"] == previous["hp"]
                 and current["dx"] == previous["dx"] == 0.0):
             transitions.append({

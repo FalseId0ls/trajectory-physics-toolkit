@@ -1,84 +1,88 @@
-"""Native v5 UI shortcut contract, anchored to the supplied game pcode.
+"""Source-regression checks for keyboard opponent targeting in v5.
 
-Static guards verify wiring and source intent; the patched SWF still
-requires manual key/focus validation inside the actual AIR game runtime.
+The UI must ONLY select enemy IDs for bridge analysis. Never switch the
+player's own active game character or call gameplay activation functions.
+The SWF compiler independently checks that ActionScript is valid.
 """
 from pathlib import Path
 import unittest
-import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DIAGNOSTICS = (ROOT / "mod" / "v5" / "FugasDiagnostics.as").read_text()
 AIM = (ROOT / "mod" / "v5" / "FugasAimMod.as").read_text()
-ORIGINAL = ROOT / "download" / "scripts.zip"
 
 
 class AimOverlayHotkeyTests(unittest.TestCase):
-    def test_upper_text_box_is_removed_not_just_hidden(self):
+    def test_upper_text_box_removed(self):
         self.assertNotIn("boot:TextField", DIAGNOSTICS)
         self.assertNotIn("layer.addChild(boot)", DIAGNOSTICS)
         self.assertNotIn("boot.text", DIAGNOSTICS)
         self.assertIn('status = field(17, 0xFFFFFF)', DIAGNOSTICS)
 
-    def test_p_toggles_bottom_controls_not_aim_paths(self):
-        start = DIAGNOSTICS.index("function toggleControls()")
-        end = DIAGNOSTICS.index("function setCharacterActions(", start)
-        method = DIAGNOSTICS[start:end]
-        self.assertIn("controlsVisible = !controlsVisible", method)
-        self.assertIn("button.visible = controlsVisible", method)
-        self.assertIn("status.visible = controlsVisible", method)
-        self.assertIn("hideTargets()", method)
-        self.assertIn("hideCharacters()", method)
-        self.assertNotIn("paths.visible", method)
-        self.assertNotIn("clearPaths()", method)
+    def test_p_hides_lower_controls_without_clearing_trajectory(self):
+        body = DIAGNOSTICS.split("function toggleControls():void", 1)[1].split(
+            "function setTargetPickerAction(", 1)[0]
+        self.assertIn("controlsVisible = !controlsVisible", body)
+        self.assertIn("button.visible = controlsVisible", body)
+        self.assertIn("status.visible = controlsVisible", body)
+        self.assertIn("hideTargets()", body)
+        self.assertNotIn("clearPaths()", body)
+        self.assertNotIn("paths.visible", body)
 
-    def test_five_opens_and_six_through_nine_select_squad_slot(self):
-        keyboard = DIAGNOSTICS.split("function onKeyDown(", 1)[1].split(
+    def test_five_opens_original_opponent_picker(self):
+        body = DIAGNOSTICS.split("function onKeyDown(", 1)[1].split(
             "function onKeyUp(", 1)[0]
-        self.assertIn("code == 80", keyboard)
-        self.assertIn("digit == 53", keyboard)
-        self.assertIn("characterOpenAction()", keyboard)
-        self.assertIn("characterSelectAction(digit - 53)", keyboard)
-        self.assertIn("code >= 101 && code <= 105", keyboard)
-        self.assertIn("if (keysHeld[code]) return", keyboard)
-        self.assertIn("event.stopImmediatePropagation()", keyboard)
+        self.assertIn("code == 80", body)
+        self.assertIn("digit == 53", body)
+        self.assertIn("targetPickerAction()", body)
+        self.assertIn("targetPanel && targetPanel.visible", body)
+        self.assertIn("hideTargets()", body)
+        self.assertIn("code >= 101 && code <= 105", body)
+        self.assertIn("if (keysHeld[code]) return", body)
+        self.assertIn("event.stopImmediatePropagation()", body)
         self.assertIn("KeyboardEvent.KEY_UP, onKeyUp", DIAGNOSTICS)
         self.assertIn("TextFieldType.INPUT", DIAGNOSTICS)
+        self.assertIn("FugasDiagnostics.setTargetPickerAction(openTargetPicker)", AIM)
+        self.assertIn("requestAnalysis(true)", AIM)
 
-    def test_picker_has_click_targets_and_uses_roster_identity(self):
-        self.assertIn("showCharacters(roster:Array)", DIAGNOSTICS)
-        self.assertIn("item.addEventListener(MouseEvent.CLICK, onCharacterClick)",
-                      DIAGNOSTICS)
-        self.assertIn("String(entry.name)", DIAGNOSTICS)
-        self.assertIn("int(entry.hp)", DIAGNOSTICS)
-        self.assertIn("getNameHintInfoPanel()", AIM)
-        self.assertIn("getUnits(true)", AIM)
-        self.assertIn("member.disposed", AIM)
-        self.assertIn("target.squad !== context.squad", AIM)
+    def test_six_through_nine_pick_first_four_mouse_menu_enemies(self):
+        body = DIAGNOSTICS.split("function onKeyDown(", 1)[1].split(
+            "function onKeyUp(", 1)[0]
+        self.assertIn("selectTargetSlot(digit - 53)", body)
+        self.assertIn("targetIds.push(String(enemy.id))", DIAGNOSTICS)
+        self.assertIn("item.name = String(enemy.id)", DIAGNOSTICS)
+        self.assertIn("if (!enemy.enemy || Number(enemy.hp) <= 0) continue", DIAGNOSTICS)
+        self.assertIn("slot > targetIds.length", DIAGNOSTICS)
+        self.assertIn("chooseTarget(String(targetIds[slot - 1]))", DIAGNOSTICS)
+        self.assertIn("chooseTarget(Sprite(event.currentTarget).name)", DIAGNOSTICS)
+        selector = DIAGNOSTICS.split("function chooseTarget(", 1)[1].split(
+            "function selectTargetSlot(", 1)[0]
+        self.assertIn("var callback:Function = targetCallback", selector)
+        self.assertIn("hideTargets()", selector)
+        self.assertIn("callback(id)", selector)
+        self.assertIn("targetIds = []", DIAGNOSTICS)
 
-    def test_switch_uses_source_game_mechanics_not_active_unit_assignment(self):
-        self.assertIn('context.master["_-i1o"](target)', AIM)
-        self.assertNotIn("context.master.activeUnit = target", AIM)
-        self.assertIn("FugasDiagnostics.clearPaths()", AIM)
-        self.assertIn("Boolean(master.charging)", AIM)
-        self.assertIn("!master.localTurn()", AIM)
-        self.assertIn("!active.squad.isLocal()", AIM)
-        self.assertIn("Finish the current analysis/shot before switching.", AIM)
-        with zipfile.ZipFile(ORIGINAL) as src:
-            method = next(
-                src.read(name).decode("utf-8")
-                for name in src.namelist()
-                if name.startswith("scripts/ru/pragmatix/wormix/game/")
-                and name.endswith(".pcode")
-                and "/squad/" not in name
-                and "public function §_-i1o§" in src.read(name).decode(
-                    "utf-8", errors="ignore")
-            ).split("public function §_-i1o§(", 1)[1].split(
-                "end ; method", 1)[0]
-            self.assertIn('callpropvoid QName(PackageNamespace(""),"deactivateUnit"), 0',
-                          method)
-            self.assertIn('callpropvoid QName(PackageNamespace(""),"activateUnit"), 0',
-                          method)
+    def test_shares_existing_physics_target_callback_and_one_enemy_menu(self):
+        self.assertIn("FugasDiagnostics.showTargets(livingEnemies, state.weapon_display, onTargetSelected)", AIM)
+        self.assertIn("if (enemy.enemy && Number(enemy.hp) > 0)", AIM)
+        self.assertIn("if (livingEnemies.length == 1 && !alwaysShowTargets)", AIM)
+        self.assertIn("public static function requestAnalysis(alwaysShowTargets:Boolean = false)", AIM)
+        self.assertIn("private static function onTargetSelected(id:String)", AIM)
+        self.assertIn("selectedTarget = id", AIM)
+        self.assertIn("if (candidate.enemy && candidate.id == id && candidate.hp > 0)", AIM)
+        self.assertIn("requested = true", AIM)
+        self.assertIn("if (!socket || !socket.connected) connect()", AIM)
+
+    def test_shortcuts_never_switch_local_active_character(self):
+        for old in (
+            "context.master", '["_-i1o"](target)', "localCharacterContext",
+            "localCharacterRoster", "selectCharacterSlot", "showCharacters",
+            "characterPanel", "hideCharacters", "setCharacterActions",
+            "context.squad", "activateUnit()", "activeUnit =",
+        ):
+            with self.subTest(disallowed=old):
+                self.assertNotIn(old, AIM)
+                self.assertNotIn(old, DIAGNOSTICS)
 
 
 if __name__ == "__main__":

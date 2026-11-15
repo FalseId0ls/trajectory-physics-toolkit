@@ -27,6 +27,39 @@ PYTHONPATH=scripts python3 scripts/physics_oracle.py \
 
 Inspect `subsystems.ten_shards.shard_path_details` and `shard_path_first_mismatch` to locate the first sampled movement discrepancy. Then inspect `subsystems.shard_collisions_and_explosions.detonation_comparison_pairs` and `first_detonation_mismatch` to locate the first visible detonation discrepancy. That identifies the earliest visible misplaced detonation **without** guessing from final worm HP. The first mismatching shard needs its frame/substep contact checked against the original `GrenadePhysicModel`, original `Scene.hitTestPoint`, and crater raster output. Do not assume the final shard is the first difference.
 
+## Source-grounded raster experiment (newest branch)
+
+I obtained the exact CI source artifact for PR #19 and replayed the complete
+user-uploaded snapshot #1 and AIR trace. The original center-sampled crater
+uses `World(terrain, permanent)`; the selected alternative uses
+`World(terrain, permanent, scene_ground_half_pixel_y=True)`. All ten
+original explosions are compared in fuse order. This affects only the
+GroundBreaker post-blast simulator and is a *tested approximation* to
+`SceneGround.drawDamage -> drawObject -> BitmapData.drawWithQuality(BEST)`;
+Flash's antialiased pixel stencil has not been cloned byte-exactly.
+
+| Independent AIR recording | Old center-sampled prediction | Half-pixel prediction | Original game |
+|---|---|---|---|
+| Uploaded shot #1, target 7 | drowned (1667,1272), 473 HP, five damage events | standing **(1679,1232), 470 HP, six events** | standing **(1679,1232), 470 HP**, six events |
+| Existing `tests/fixtures/groundbreaker_real_snapshot_2.json`, target 4 | drowned (1469,1254), 485 HP | standing (1492,1143), 484 HP | standing (1494,1139), 486 HP |
+
+Across the uploaded first shot, the old raster predicts shard detonation
+coordinate errors (in px) of
+`[1.414,0,5.099,0,0,1,10,0,1,37.363]`;
+the half-pixel raster predicts
+`[1.414,0,4.123,0,0,1,0,0,14,1]`.
+The total detonation error falls from roughly 55.9 px to 21.5 px.
+Other raster variations (exact radius 70/55, fully opaque pixel-only erase)
+were also checked; no variant matches every shard contact and all event
+powers. This makes the user-facing *outcome* correct for shot #1 but does
+**not** justify claiming 100% engine parity. In particular its ninth shard
+still detonates 14 px away in the half-pixel simulation.
+
+The source-backed `UnitPhysicModel` rolling adapter is already enabled
+in the latest GroundBreaker `run_sample()`; this is **not** an omitted
+feature in the newest commit. Earlier summaries based on older branches
+incorrectly described it as Siege-only.
+
 ## Remaining blockers for 100% equivalence
 
 - Source method-port coverage is 149/179 **named** physics members, 7 partial, 23 unported; entire Scene/cache, object notifications, hit-test callbacks, anonymous ABC methods, mutable unit/weapon state and event queue lie outside that count.

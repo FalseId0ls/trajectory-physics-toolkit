@@ -56,6 +56,33 @@ def snapshot():
 
 
 class SiegeDestroyerPortTests(TestCase):
+    def test_siege_uses_isolated_pr18_terrain_and_unit_physics(self):
+        # Restoring the PR18 main script was insufficient: later shared
+        # shards.py introduced a different circle raster, rolling states
+        # and a changed fast-oblique collision branch. Siege must retain
+        # its ORIGINAL PR18 helper implementation without reverting
+        # the current GroundBreaker helpers.
+        import inspect
+        import shards as modern
+        import siege_pr18_shards as original
+        import siege_pr18_drown
+        import siege_destroyer as siege
+        self.assertIs(siege.World, original.World)
+        self.assertIs(siege.WormState, original.WormState)
+        self.assertIs(siege.explode, original.explode)
+        self.assertIs(siege.step_worm, original.step_worm)
+        self.assertIsNot(siege.World, modern.World)
+        self.assertIsNot(siege.WormState, modern.WormState)
+        self.assertNotIn("scene_ground_half_pixel_y",
+                         inspect.signature(original.World.__init__).parameters)
+        self.assertNotIn("use_source_rolling",
+                         original.WormState.__dataclass_fields__)
+        self.assertIn("siege_pr18_drown", inspect.getsource(original))
+        self.assertNotIn("siege_unit_roll", inspect.getsource(original))
+        self.assertIn("elif not supported:",
+                      inspect.getsource(siege_pr18_drown.worm_collide))
+        self.assertIn("use_source_rolling", inspect.getsource(modern))
+
     def test_mortar_source_constants(self):
         self.assertEqual(SHELL_POWER, 30)
         self.assertEqual(SHARDS_PER_SHELL, 5)
@@ -375,8 +402,8 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertIn("terrain length or zlib stream mismatch",
                       result["message"])
 
-    def test_pr17_angle_jobs_preserve_serial_recommendation(self):
-        # PR #17 schedules one angle per ProcessPoolExecutor.map task.
+    def test_pr18_angle_jobs_preserve_serial_recommendation(self):
+        # PR #18 inherited one angle per ProcessPoolExecutor.map task.
         # Restore that exact algorithm, including eight-worker maximum,
         # while retaining bridge.py's configured worker count.
         import os
@@ -434,14 +461,14 @@ class SiegeDestroyerPortTests(TestCase):
             self.assertEqual(actual, serial)
             self.assertEqual(calls[-1], min(8, count))
             self.assertEqual(len(seen[-1]), len(angles))
-            # PR17 sends (snapshot, angle, taps) for EACH angle, not batches.
+            # PR18 sends (snapshot, angle, taps) for EACH angle, not batches.
             self.assertTrue(all(
                 len(job) == 3 and job[0] is d for job in seen[-1]))
             self.assertEqual([job[2] for job in seen[-1]],
                              list(range(-36, 37)))
 
         # The bridge still sets the requested deterministic worker count;
-        # PR #17's own max-eight clamp is preserved in the solver.
+        # PR #18's own max-eight clamp is preserved in the solver.
         bridge = (__import__("pathlib").Path(__file__).resolve().parents[1] /
                   "scripts" / "bridge.py").read_text()
         self.assertIn(

@@ -178,6 +178,30 @@ def replay(snapshot: dict, trace: dict) -> dict:
             "modeled": state,
             "observed": game,
         })
+    real_craters = [
+        {"kind": "main" if str(e.get("source_kind", "")).endswith(
+            "::MortarMissile") else "shard" if str(e.get("source_kind", ""))
+            .endswith("::Shard") else "other",
+         "source": [e.get("x"), e.get("y")],
+         "radius": e.get("radius"),
+         "elapsed_ms": e.get("elapsed_ms"),
+         "trace_uid": e.get("source_trace_uid")}
+        for e in trace.get("terrain_damage_events", [])
+        if isinstance(e, dict)
+    ]
+    crater_pairs = []
+    for n, source_crater in enumerate(real_craters):
+        modeled_crater = explosions[n] if n < len(explosions) else None
+        crater_pairs.append({
+            "observed": source_crater,
+            "modeled": ({"kind": modeled_crater["kind"],
+                         "source": modeled_crater["source"]}
+                        if modeled_crater else None),
+            "match": bool(
+                modeled_crater
+                and modeled_crater["kind"] == source_crater["kind"]
+                and modeled_crater["source"] == source_crater["source"])
+        })
     return {
         "snapshot_id": snapshot["id"], "target_id": target_id,
         "captured_rng": snapshot["rng_state"],
@@ -192,6 +216,10 @@ def replay(snapshot: dict, trace: dict) -> dict:
         "unmatched_modeled_hits": remaining, "shard_launches": spawns,
         "projectile_ticks": projectile_steps, "target_movement_ticks": worm_steps,
         "all_unit_differences": all_unit_discrepancies,
+        "real_ground_damage_events": real_craters,
+        "ordered_ground_damage_pairs": crater_pairs,
+        "ground_damage_capture_error": trace.get(
+            "terrain_damage_capture_error"),
         "verification": "NOT_VERIFIED",
     }
 

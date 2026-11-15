@@ -232,6 +232,23 @@ class MortarTraceTests(unittest.TestCase):
             r["subsystems"]["physics_and_terrain_events"]["real_event_counts"],
             {"bounce": 1})
 
+    def test_scene_ground_damage_events_captured_even_without_hp_events(self):
+        state = snapshot()
+        data = trace()
+        data["terrain_damage_events"] = [
+            {"source_kind":
+             "ru.pragmatix.wormix.weapons.ammo::MortarMissile",
+             "x": 873, "y": 935, "radius": 65},
+            {"source_kind": "ru.pragmatix.wormix.weapons.ammo::Shard",
+             "x": 938, "y": 934, "radius": 30}
+        ]
+        out = compare_mortar(state, data)
+        evidence = out["subsystems"]["all_ground_damage_explosions"]
+        self.assertEqual(evidence["status"], "craters_recorded")
+        self.assertEqual(evidence["observed_events"], 2)
+        self.assertEqual(evidence["original_events"][1]["x"], 938)
+        self.assertFalse(evidence["engine_verified"])
+
     def test_shard_name_filter_does_not_count_groundbreaker(self):
         data = trace()["samples"]
         data[1]["objects"].append({

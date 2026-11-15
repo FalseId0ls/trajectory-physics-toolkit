@@ -314,8 +314,33 @@ def compare_mortar(snapshot: dict, trace: dict) -> dict:
             motion = {"observed_target_dx": round(x1 - x0, 3),
                       "observed_target_dy": round(y1 - y0, 3)}
 
+    # Original scene-wide §_-Z1C§.drawGroundDamage emits each crater,
+    # even if it damages no worm. The new read-only SWF listener captures
+    # these events atomically with the ground carve.
+    recorded_craters = trace.get("terrain_damage_events")
+    terrain_hooked = isinstance(recorded_craters, list)
+    if not terrain_hooked:
+        recorded_craters = []
+    crater_rows = [
+        {"source_kind": str(e.get("source_kind", "")),
+         "source_trace_uid": e.get("source_trace_uid"),
+         "x": e.get("x"), "y": e.get("y"),
+         "radius": e.get("radius"), "elapsed_ms": e.get("elapsed_ms")}
+        for e in recorded_craters if isinstance(e, dict)
+    ]
     components = {
         "main_flight": fired_main,
+        "all_ground_damage_explosions": _state(
+            "craters_recorded" if crater_rows else
+            "recorder_active_no_craters" if terrain_hooked else
+            "older_swf_did_not_record_crater_events",
+            observed_events=len(crater_rows),
+            original_events=crater_rows,
+            capture_error=trace.get("terrain_damage_capture_error"),
+            truncated=bool(trace.get("terrain_damage_events_truncated")),
+            note="Original scene ground-damage event contains every main "
+                 "and Shard explosion, including explosions damaging no worm. "
+                 "Event observation does not prove engine parity."),
         "five_shards": _state(
             "five_simultaneous_shards_observed" if len(shard_peak_objs) == 5 else
             "partial_shard_observation" if shard_ids else

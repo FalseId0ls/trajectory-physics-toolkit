@@ -59,6 +59,26 @@ class WallBounceTests(unittest.TestCase):
     ledges (dx *= -0.3, dy *= -0.5, keep falling) instead of stopping it;
     only a landing with ground inside the diamond below ends the fall."""
 
+    def test_fast_oblique_supported_collision_must_not_land(self):
+        # Source UnitPhysicModel.processCollision ofs0064..ofs00d5:
+        # with dy>0, ground beneath, speed>4, |dx/dy|>=.1 and
+        # rollable=false, the game takes the bounce branch rather than
+        # climbing up and stopping. The old Python helper always landed.
+        solid = lambda x, y: y >= 200
+        landed = worm_collide(solid, 100, 181, 100, 182, 3.0, 6.0)
+        self.assertFalse(landed[4])
+        self.assertEqual(landed[:2], (100, 182))
+        self.assertAlmostEqual(landed[2], -0.9)
+        self.assertEqual(landed[3], 6.0)
+
+    def test_supported_shallow_contact_at_low_speed_can_land(self):
+        # The original OR gate allows the climb at speed < 4 even if
+        # the horizontal-to-vertical ratio exceeds .1.
+        solid = lambda x, y: y >= 200
+        landed = worm_collide(solid, 100, 181, 100, 182, 3.0, 1.0)
+        self.assertTrue(landed[4])
+        self.assertEqual(landed[2:4], (0.0, 0.0))
+
     def test_landing_with_ground_below_stops_the_fall(self):
         solid = lambda x, y: y == 200
         # Falling at (100, 182): feet V touches row 200, diamond below solid.

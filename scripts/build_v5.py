@@ -170,7 +170,11 @@ def main():
         # Source-anchored registration before the game asynchronously pops
         # GeneratedTilesData.tileDataArray. This is not a screenshot: the
         # original TileData objects retain live BitmapData as craters change.
-        ground_path = game / "SceneGround.class.asasm"
+        ground_paths = list(game.rglob("*SceneGround.class.asasm"))
+        if len(ground_paths) != 1:
+            raise ValueError("expected one source SceneGround class; found " +
+                             repr([str(p.relative_to(game)) for p in ground_paths[:12]]))
+        ground_path = ground_paths[0]
         ground_path.write_text(hook_scene_ground_rgb(ground_path.read_text()))
         run(tools / "rabcasm", game / "game-0.main.asasm")
         result = work / "v5.swf"
@@ -180,8 +184,8 @@ def main():
         run(tools / "rabcdasm", work / "v5-0.abc")
         rebuilt = work / "v5-0"
         allowed = {Path(name) for name in ("Application.class.asasm", "MobileMain.class.asasm",
-                   "FugasAimMod.class.asasm", "FugasAimMod.script.asasm",
-                   "SceneGround.class.asasm")}
+                   "FugasAimMod.class.asasm", "FugasAimMod.script.asasm")}
+        allowed.add(ground_path.relative_to(game))
         unrelated = [str(path) for path, before in old.items() if path not in allowed and
                      instruction_template(before) != instruction_template((rebuilt / path).read_text())]
         if unrelated:

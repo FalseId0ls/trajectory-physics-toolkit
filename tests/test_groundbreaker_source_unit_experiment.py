@@ -25,12 +25,14 @@ class GroundBreakerSourceUnitExperiment(TestCase):
         enemy=next(w for w in worms if w.id=="5")
         original_from=shards.WormState.from_worm.__func__
         real_craters=[(int(e["x"]),int(e["y"])) for e in trace["terrain_damage_events"]]
-        for source_units, main_crater, bitmap, shard_crater in [
-                (False,69,"legacy",54),(True,69,"legacy",54),
-                (True,70,"legacy",54),(True,70,"siege",54),
-                (True,69,"siege",54),
-                (True,70,"legacy",55),(True,70,"half",55),
-                (True,70,"siege",55),(True,69,"legacy",55)]:
+        for source_units, main_crater, bitmap, shard_crater, use_stats in [
+                (False,69,"legacy",54,True),(True,69,"legacy",54,True),
+                (True,69,"legacy",54,False),
+                (True,70,"legacy",54,True),(True,70,"siege",54,True),
+                (True,69,"siege",54,True),
+                (True,70,"legacy",55,True),(True,70,"half",55,True),
+                (True,70,"siege",55,True),(True,70,"siege",55,False),
+                (True,69,"legacy",55,True)]:
             def factory(cls, w):
                 out=original_from(cls,w)
                 if source_units:
@@ -50,7 +52,7 @@ class GroundBreakerSourceUnitExperiment(TestCase):
                 drowned,allies,path=shards.run_sample(t,permanent,
                     Impact(935,1210,None,-37.6505794,23.2207533),
                     enemy,worms,1.0,main_crater,50.0,90.0,
-                    GameRNG.from_snapshot(s),trace_out=report,shooter=shooter)
+                    GameRNG.from_snapshot(s),trace_out=report,shooter=(shooter if use_stats else None))
             target=next(w for w in report["final_worms"] if w["id"]=="5")
             explosions=[(e["x"],e["y"]) for e in report["explosions"]]
             damage=[(x["frame"],x["source_x"],x["source_y"],x["hp_loss"])
@@ -62,7 +64,7 @@ class GroundBreakerSourceUnitExperiment(TestCase):
                     x=next(z for z in frames[tick]["worms"] if z["id"]=="5")
                     movement.append((tick,x["x"],x["y"],round(x["vx"],2),round(x["vy"],2),x["state"],x["hp"]))
             print("GROUND_BREAKER_SOURCE_DIFF",json.dumps({"source_units":source_units,
-                "main_crater":main_crater,"shard_crater":shard_crater,"bitmap":bitmap,"drowned":drowned,
+                "main_crater":main_crater,"shard_crater":shard_crater,"with_stats":use_stats,"bitmap":bitmap,"drowned":drowned,
                 "final":target,"damage":damage,"explosions":explosions,
                 "path":movement,"real_craters":real_craters,"exact_craters":sum(a==b for a,b in zip(explosions,real_craters)),"crater_dist":sum(((a[0]-b[0])**2+(a[1]-b[1])**2)**.5 for a,b in zip(explosions,real_craters))},separators=(",",":")))
         self.assertTrue(True)

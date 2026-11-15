@@ -245,10 +245,10 @@ class SiegeDestroyerPortTests(TestCase):
         with patch("siege_destroyer._evaluate", side_effect=mocked), \
                 patch("siege_destroyer.aim_candidates",
                       return_value=[0.0]), \
-                patch("siege_destroyer.simulate", create=True,
-                      return_value=None):
+                patch("bridge.simulate", return_value=Impact(210, 165)) as preview:
             a = maximize_mortar_damage(d)
             b = maximize_mortar_damage(d)
+        self.assertEqual(preview.call_count, 2)
         self.assertEqual(a, b)
         self.assertEqual(a["expected_damage"], 75)
         self.assertEqual(a["angle"], 0)
@@ -257,6 +257,35 @@ class SiegeDestroyerPortTests(TestCase):
         self.assertFalse(a["physics_verified"])
         self.assertFalse(a["fire_time_rng_verified"])
         self.assertIsInstance(a["trajectory"], list)
+        self.assertEqual(a["impact"], [210, 165])
+        self.assertEqual(a["explosion_radius"], 50)
+        self.assertEqual(a["impact_preview_source"], "single_main_shell_static_terrain")
+
+    def test_preview_missing_impact_is_nullable_and_does_not_guess(self):
+        d = snapshot()
+        with patch("siege_destroyer._evaluate", return_value={
+            "complete": True, "taps": 0, "angle": 0.0,
+            "mean_damage": 30, "minimum_damage": 20,
+            "maximum_damage": 40, "snapshot_seed_damage": 25
+        }), patch("siege_destroyer.aim_candidates",
+                  return_value=[0.0]), patch("bridge.simulate",
+                                            return_value=None):
+            result = maximize_mortar_damage(d)
+        self.assertEqual(result["status"], "predicted")
+        self.assertIsNone(result["impact"])
+        self.assertEqual(result["explosion_radius"], 50)
+        self.assertEqual(result["impact_preview_source"],
+                         "not_observed_in_captured_terrain")
+
+    def test_swf_render_guards_missing_impact_and_original_error_stack(self):
+        from pathlib import Path
+        root = Path(__file__).parents[1]
+        client = (root / "mod/v5/FugasAimMod.as").read_text()
+        diag = (root / "mod/v5/FugasDiagnostics.as").read_text()
+        self.assertIn("if (result.impact is Array && result.impact.length == 2", client)
+        self.assertIn('result.hasOwnProperty("explosion_radius")', client)
+        self.assertIn("original.getStackTrace()", diag)
+        self.assertNotIn("var stack:String = Error(error).getStackTrace()", diag)
 
     def test_old_mortar_snapshot_still_uses_explicit_main_shell_fallback(self):
         d = MultiWeaponTests().mortar_snapshot()

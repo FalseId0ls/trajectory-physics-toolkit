@@ -484,13 +484,25 @@ def maximize_mortar_damage(snapshot: dict) -> dict:
     from bridge import simulate
     barrel = snapshot["launch_origins"][str(taps)]
     path = []
-    simulate(terrain, next(w for w in units if w.id == str(snapshot["shooter"]["id"])),
-             units, chosen["angle"], SHELL_POWER, snapshot["gravity"], 0.0,
-             path, start=(barrel[0], barrel[1]))
+    preview_impact = simulate(
+        terrain,
+        next(w for w in units if w.id == str(snapshot["shooter"]["id"])),
+        units, chosen["angle"], SHELL_POWER, snapshot["gravity"], 0.0,
+        path, start=(barrel[0], barrel[1]))
+    # The SWF's shared overlay expects a main-shell impact and crater
+    # radius. The main-shell path may exit the known ROI without a
+    # validated hit; represent that as null, NOT a fabricated pixel.
+    impact_point = ([preview_impact.x, preview_impact.y]
+                    if preview_impact is not None else None)
     result = {**base, "status": "predicted",
               "angle": chosen["angle"], "angle_degrees": math.degrees(chosen["angle"]),
               "taps_up": max(0, -taps), "taps_down": max(0, taps),
               "trajectory": path, "fall_path": [],
+              "impact": impact_point,
+              "explosion_radius": profile["main_explosion_radius"],
+              "impact_preview_source": ("single_main_shell_static_terrain"
+                                        if impact_point is not None else
+                                        "not_observed_in_captured_terrain"),
               "expected_damage": round(chosen["mean_damage"], 3),
               "minimum_modeled_damage": round(chosen["minimum_damage"], 3),
               "maximum_modeled_damage": round(chosen["maximum_damage"], 3),

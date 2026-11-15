@@ -609,12 +609,28 @@ package {
                 view:view, stageWidth:starling.stage.stageWidth, stageHeight:starling.stage.stageHeight};
             var result:Object = shown.result;
             var circle:Array = [];
-            for (var i:int = 0; i <= 48; i++) {
-                var t:Number = i * Math.PI / 24;
-                circle.push([Number(result.impact[0]) + Math.cos(t) * Number(result.explosion_radius),
-                    Number(result.impact[1]) + Math.sin(t) * Number(result.explosion_radius)]);
+            // Siege Destroyer returns the expected TOTAL HP score even
+            // when the static-terrain main-shell preview leaves the
+            // sampled region. Never index an absent result.impact:
+            // AVM2 throws TypeError #1010 and removes the recommendation.
+            if (result.impact is Array && result.impact.length == 2 &&
+                isFinite(Number(result.impact[0])) &&
+                isFinite(Number(result.impact[1])) &&
+                result.hasOwnProperty("explosion_radius") &&
+                isFinite(Number(result.explosion_radius)) &&
+                Number(result.explosion_radius) >= 0) {
+                var xImpact:Number = Number(result.impact[0]);
+                var yImpact:Number = Number(result.impact[1]);
+                var radius:Number = Number(result.explosion_radius);
+                for (var i:int = 0; i <= 48; i++) {
+                    var t:Number = i * Math.PI / 24;
+                    circle.push([xImpact + Math.cos(t) * radius,
+                                 yImpact + Math.sin(t) * radius]);
+                }
             }
-            FugasDiagnostics.draw(project(result.trajectory, map), project(result.fall_path, map), project(circle, map));
+            FugasDiagnostics.draw(project(result.trajectory, map),
+                                  project(result.fall_path, map),
+                                  project(circle, map));
         }
 
         private static function project(points:Array, map:Object):Array {

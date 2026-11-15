@@ -216,8 +216,18 @@ package {
         public static function report(error:*):void {
             var message:String = String(error);
             if (error is Error) {
-                var stack:String = Error(error).getStackTrace();
-                if (stack) message += "\n" + stack;
+                // Error(error) CONSTRUCTS a new Error on this AIR build,
+                // whose stack starts here in report(), hiding the true
+                // failing call (e.g. FugasAimMod.render). Keep the
+                // original Error object and its captured stack instead.
+                try {
+                    var original:Error = error as Error;
+                    var stack:String = original.getStackTrace();
+                    if (stack) message += "\n" + stack;
+                } catch (stackError:Error) {
+                    // Diagnostics must never throw while reporting another
+                    // failure; the original message is still displayed.
+                }
             }
             mark("ERROR " + message);
             setStatus(message);

@@ -662,7 +662,18 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
                shooter: Worm | None = None):
     """Simulate the whole post-blast world once. Returns
     (enemy_drowned, any_ally_drowned, enemy_path)."""
-    world = World(terrain, permanent)
+    # AIR SceneGround.drawDamage uses an antialiased raster rather than a
+    # center-sampled mathematical disk. Two independent original AIR
+    # GroundBreaker recordings reject the old center sampling:
+    #   shot #1 (user trace): old drowned (1667,1272), 473 HP vs
+    #   game alive (1679,1232), 470 HP. Vertical half-pixel sampling
+    #   restores the observed final (1679,1232), 470 HP and sixth hit.
+    #   real snapshot #2: old false drown, while half-pixel sampling
+    #   yields a survivor near game's (1494,1139).
+    # This is an OBSERVATION-CONSTRAINED raster approximation, not a
+    # byte-exact port of Flash BEST antialiasing. Individual shard
+    # contacts/explosions must still be checked against live AIR.
+    world = World(terrain, permanent, scene_ground_half_pixel_y=True)
     states = [WormState.from_worm(w) for w in worms]
     # All Wormix units use UnitObject/UnitPhysicModel regardless of
     # which weapon caused the knockback. GroundBreaker's legacy

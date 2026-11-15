@@ -175,7 +175,20 @@ class ReplayPlan:
                 yield angle, charge, power
 
     def replay(self, angle: float, charge: int, power: float,
-               include_frames: bool = False) -> dict:
+               include_frames: bool = False, *,
+               raster_policy: str = "half_pixel_y",
+               crater_radius_override: int | None = None) -> dict:
+        # Two independently justified but approximate rasterizations help
+        # expose terrain-sensitive outcomes. The original AIR engine's
+        # BEST-quality ERASE is not equivalent to either of these models.
+        if raster_policy not in ("half_pixel_y", "full_pixel_erase"):
+            raise ValueError("invalid GroundBreaker raster policy")
+        if crater_radius_override is not None and (
+                isinstance(crater_radius_override, bool)
+                or not isinstance(crater_radius_override, int)
+                or crater_radius_override < 0
+                or crater_radius_override > 10000):
+            raise ValueError("invalid crater radius override")
         # The angle/profile must be one of the original reachable controls.
         taps_f = (angle - self.current) / (self.direction * self.step)
         taps = int(round(taps_f))
@@ -212,6 +225,9 @@ class ReplayPlan:
             "rng_replay": "snapshot_conditioned",
             "unit_motion_state_captured": self.unit_motion_state_captured,
             "scene_frame_at_snapshot": self.scene_frame,
+            "terrain_raster_policy": raster_policy,
+            "modeled_crater_radius": (self.crater if crater_radius_override is None
+                                      else crater_radius_override),
         }
         if impact is None:
             result.update({
@@ -228,9 +244,11 @@ class ReplayPlan:
             detail = {"include_frames": bool(include_frames)}
             drowned, ally_drowned, path = run_sample(
                 self.terrain, self.permanent, impact, self.target,
-                list(self.worms), self.gravity, self.crater,
+                list(self.worms), self.gravity,
+                self.crater if crater_radius_override is None
+                else crater_radius_override,
                 self.damage, self.damage_radius, rng, trace_out=detail,
-                shooter=self.shooter)
+                shooter=self.shooter, raster_policy=raster_policy)
             counter_delta = (rng.counter - before) % (1 << 32)
             if counter_delta != 4 * SHARDS_COUNT:
                 # Fail closed on any unnoticed random-call-order change.

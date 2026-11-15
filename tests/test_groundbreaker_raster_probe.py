@@ -30,6 +30,24 @@ class GroundBreakerOriginalRasterTests(TestCase):
         self.assertEqual(original["incorrectly_cleared"], 207)
         self.assertFalse(original["engine_verified"])
 
+    def test_raw_swf_nested_probe_frames_match_compact_fixture(self):
+        original = compare_raster(self.snapshot, self.trace)
+        raw = {k: v for k, v in self.trace.items()
+               if k != "shard_ground_probes"}
+        raw["samples"] = [
+            {"elapsed_ms": frame["elapsed_ms"],
+             "scene_frame": frame.get("scene_frame"),
+             "shard_ground_probes": frame["probes"]}
+            for frame in self.trace["shard_ground_probes"]]
+        nested = compare_raster(self.snapshot, raw)
+        self.assertEqual(nested["probe_source"], "samples_nested")
+        self.assertEqual(original["probe_source"], "top_level")
+        for field in ("tested_pixels", "mismatches", "permanent_mismatches",
+                      "incorrectly_cleared", "incorrectly_left_solid",
+                      "first_differences"):
+            self.assertEqual(nested[field], original[field], field)
+        self.assertEqual(nested["tested_pixels"], 111540)
+
     def test_missing_ground_capture_is_not_zero_error(self):
         trace = {**self.trace, "shard_ground_probes": []}
         output = compare_raster(self.snapshot, trace)

@@ -165,6 +165,42 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
                 self.assertEqual(len(trace["damage_events"]),5)
                 self.assertEqual(report["verification"], "NOT_VERIFIED")
 
+    def test_new_live_target_ground_snapshots_expose_pending_parity_gap(self):
+        # Real D: ground settles at (1835,590) then the game moves the
+        # worm to (1827,586) WITHOUT another HP damage event. Python
+        # currently freezes it after the first position, so the two
+        # late shards miss. Never convert this into a guessed hit bonus.
+        snap = json.loads((FIXTURES / "shotD_snapshot.json").read_text())
+        trace = json.loads((FIXTURES / "shotD_trace.json").read_text())
+        report = replay(snap, trace)
+        seen = []
+        for frame in trace["samples"]:
+            u = next((u for u in frame.get("units", [])
+                      if str(u.get("id")) == "7"), None)
+            if u is not None:
+                seen.append((u["x"], u["y"]))
+        self.assertIn((1835, 590), seen)
+        self.assertIn((1827, 586), seen)
+        self.assertEqual(report["model"]["hp_loss"], 106)
+        self.assertEqual(report["actual_loss"], 174)
+        self.assertEqual(report["model"]["target_state"], "standing")
+        self.assertEqual(
+            [x["source"] for x in report["modeled_all_explosions"][:4]],
+            [[1948,583],[1915,584],[1915,585],[1872,534]])
+        self.assertNotEqual(
+            [x["source"] for x in report["modeled_all_explosions"][-2:]],
+            [[1825,568],[1811,567]])
+
+    def test_trace_records_unit_ground_and_model_flags(self):
+        root = Path(__file__).parents[1]
+        client = (root / "mod/v5/FugasAimMod.as").read_text()
+        self.assertIn("sampleUnitPhysics(observed)", client)
+        self.assertIn("sampleTargetGround(", client)
+        self.assertIn("result.rolling = int(model.rolling)", client)
+        self.assertIn("result.crawling = int(model.crawling)", client)
+        self.assertIn("sample.scene_frame = int(", client)
+        self.assertIn("unitEntry.ground_probe", client)
+
     def test_new_trace_diagnostics_are_passive_and_autosaved(self):
         root = Path(__file__).parents[1]
         client = (root / "mod/v5/FugasAimMod.as").read_text()

@@ -85,6 +85,16 @@ class AIRForcedExplosionIsolation(unittest.TestCase):
                 self.assertEqual(
                     [(e["x"],e["y"]) for e in report["explosions"][1:]],
                     coords)
+                self.assertFalse(drowned, (shot,modeled))
+                if shot == 4:
+                    # With all ten *observed AIR* shard contact locations
+                    # supplied instead of Python's final 6px-high miss,
+                    # the real worm's rightward landing AND final HP match
+                    # precisely; no conditional worm-motion fudge applied.
+                    self.assertEqual(
+                        (modeled["x"],modeled["y"],modeled["hp"],
+                         modeled["state"]),
+                        (1734,1289,455,"standing"))
 
 
 if __name__=="__main__":

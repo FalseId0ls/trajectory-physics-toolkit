@@ -39,10 +39,17 @@ class OriginalAIRShot4CollisionDifferential(unittest.TestCase):
         target=next(w for w in report["final_worms"] if w["id"]=="1")
         # GroundBreaker main event is AIR frame 521; frame 522 equals
         # the first ordinary model update (index 0).
-        mainframe=min(s["scene_frame"] for s in trace["samples"]
-                      if s["units"] and s["units"][0]["hp"]<540)
-        by_frame={s["scene_frame"]:s["units"][0]
-                  for s in trace["samples"] if s["units"]}
+        # Scene frame counter resets to zero AFTER the battle ends.
+        # The old min() incorrectly selected that reset as the shot's
+        # initial damage frame, aligning model tick 0 with AIR frame 1.
+        # Select the first *chronological* HP-drop observation instead.
+        first_main=next(s for s in trace["samples"]
+                        if s["units"] and s["units"][0]["hp"]<540)
+        mainframe=first_main["scene_frame"]
+        by_frame={}
+        for sample in trace["samples"]:
+            if sample["units"] and sample["scene_frame"]>=mainframe:
+                by_frame.setdefault(sample["scene_frame"],sample["units"][0])
         prior_stage=None
         first=None
         checkpoints=[]
@@ -80,7 +87,9 @@ class OriginalAIRShot4CollisionDifferential(unittest.TestCase):
             "unit_unsupported_contacts":report.get("unsupported_unit_contacts",[])
         },separators=(",",":")),flush=True)
         self.assertEqual(snap["rng_state"],trace["rng_at_snapshot"])
-        self.assertEqual((impact.x,impact.y),(1726,1057))
+        self.assertEqual(
+            (trace["terrain_damage_events"][0]["x"],
+             trace["terrain_damage_events"][0]["y"]), (1726,1057))
         self.assertEqual(len(report["explosions"]),11)
         self.assertEqual(len(trace["terrain_damage_events"]),11)
         self.assertTrue(report["damage_inputs_captured"])

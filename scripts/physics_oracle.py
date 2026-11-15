@@ -235,6 +235,7 @@ def _compare_shard_sampled_paths(trace: dict, pieces: dict,
         spawn = modeled_spawns[index]
         model_states = [{
             "tick": -1, "x": spawn["x"], "y": spawn["y"],
+            "px": float(spawn["x"]), "py": float(spawn["y"]),
             "vx": spawn["vx"], "vy": spawn["vy"],
         }]
         for frame in modeled_frames:
@@ -246,6 +247,8 @@ def _compare_shard_sampled_paths(trace: dict, pieces: dict,
             except (KeyError, TypeError, IndexError):
                 break
         cursor, seen, first_difference, compared = 0, set(), None, 0
+        first_subpixel_difference = None
+        subpixel_states_compared = 0
         uid = measured[0][1].get("trace_uid")
         last_ms = deaths.get(uid, math.inf)
         for elapsed, observed in measured:
@@ -256,9 +259,18 @@ def _compare_shard_sampled_paths(trace: dict, pieces: dict,
                          _num(observed, "vx"), _num(observed, "vy"))
             except (KeyError, TypeError, ValueError):
                 continue
-            if state in seen:
+            # Original AIR records PhysParams.px/py as 1e-7 precision.
+            # Keep observations with identical rounded XY and velocity but
+            # different fractional coordinates: these can diverge before
+            # any pixel-level mismatch or bounce event appears.
+            try:
+                fractional = (_num(observed, "px"), _num(observed, "py"))
+            except (KeyError, TypeError, ValueError):
+                fractional = None
+            identity = state + fractional if fractional is not None else state
+            if identity in seen:
                 continue
-            seen.add(state)
+            seen.add(identity)
             # The real and modeled tick counts can be offset at attachment,
             # and render frames may skip a physics tick. Beyond this small
             # window the result is UNALIGNED, not a proved collision fault.
@@ -278,6 +290,20 @@ def _compare_shard_sampled_paths(trace: dict, pieces: dict,
                                     (nearest["x"], nearest["y"]))
             velocity_error = _vector_diff(
                 state[2:], (nearest["vx"], nearest["vy"]))
+            if (fractional is not None
+                    and isinstance(nearest.get("px"), (int, float))
+                    and isinstance(nearest.get("py"), (int, float))):
+                subpixel_states_compared += 1
+                fractional_error = _vector_diff(
+                    fractional, (nearest["px"], nearest["py"]))
+                if (fractional_error > .00001
+                        and first_subpixel_difference is None):
+                    first_subpixel_difference = {
+                        "elapsed_ms": elapsed,
+                        "game_pxpy": list(fractional),
+                        "model_pxpy": [nearest["px"], nearest["py"]],
+                        "error_px": round(fractional_error, 7),
+                        "matched_model_tick": nearest.get("tick")}
             if xy_error > 1.0 or velocity_error > .05:
                 first_difference = {
                     "elapsed_ms": elapsed, "reason": "sampled_state_disagrees",
@@ -291,6 +317,8 @@ def _compare_shard_sampled_paths(trace: dict, pieces: dict,
         comparisons.append({
             "game_object_id": observed_id, "model_shard_index": index,
             "compared_unique_states": compared,
+            "subpixel_states_compared": subpixel_states_compared,
+            "first_subpixel_difference": first_subpixel_difference,
             "first_difference": first_difference,
         })
     mismatches = [
@@ -299,7 +327,16 @@ def _compare_shard_sampled_paths(trace: dict, pieces: dict,
     first = min(mismatches,
                 key=lambda e: e["first_difference"]["elapsed_ms"],
                 default=None)
+    subpixel = [e for e in comparisons
+                if e.get("first_subpixel_difference") is not None]
+    subpixel_first = min(
+        subpixel,
+        key=lambda e: e["first_subpixel_difference"]["elapsed_ms"],
+        default=None)
     return {
+        "shard_subpixel_first_mismatch": subpixel_first,
+        "shard_subpixel_states_compared": sum(
+            e["subpixel_states_compared"] for e in comparisons),
         "shard_path_status": ("sampled_path_disagrees" if first else
                               "sampled_paths_agree" if len(comparisons) == 10 else
                               "incomplete_path_comparison"),

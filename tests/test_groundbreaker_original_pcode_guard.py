@@ -49,6 +49,24 @@ class OriginalGroundBreakerPcodeTests(unittest.TestCase):
         self.assertIn('math.floor(radius), rng.seed, rng.counter', method)
         self.assertNotIn('math.floor(radius) - 1', method)
 
+    def test_all_groundbreaker_paths_use_source_radius(self):
+        from deterministic_replay import ReplayPlan
+        import inspect
+        self.assertIn(
+            'math.floor(radius), rng.seed, rng.counter',
+            inspect.getsource(ReplayPlan.from_snapshot))
+        solver = (Path(__file__).resolve().parents[1] /
+                  "scripts" / "drown_solver.py").read_text()
+        oracle = (Path(__file__).resolve().parents[1] /
+                  "scripts" / "physics_oracle.py").read_text()
+        self.assertIn('math.floor(radius), damage, damage_radius', solver)
+        self.assertIn('math.floor(radius) if weapon == "GroundBreaker"',
+                      solver)
+        self.assertIn(
+            'math.floor(_num(snapshot, "explosion_radius"))', oracle)
+        self.assertNotIn(
+            'math.floor(_num(snapshot, "explosion_radius")) - 1', oracle)
+
     def test_flash_erase_receives_source_radius_and_rgb_hit_test(self):
         scene = original("scene/SceneGround.pcode")
         ground = original("scene/tile/GroundTile.pcode")

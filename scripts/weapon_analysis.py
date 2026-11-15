@@ -204,10 +204,26 @@ def analyze_weapon(snapshot: dict) -> dict:
     if snapshot.get("weapon") == "Mortar" and (
             snapshot.get("mortar_variant") == "siege_destroyer"
             or snapshot.get("weapon_display") == "Siege Destroyer"):
-        # Original game's fixed upgrade ID 304 parameters live in
-        # siege_destroyer.py. No runtime protected ammo parameter capture.
+        # PR #17's Siege solver uses the original Scene.hitTestPoint
+        # OCCUPANCY bitset and permanent mask, not later-added RGB tiles.
+        # Current bridge.Terrain.from_snapshot also cross-checks rgb_*,
+        # which can reject a perfectly usable Siege snapshot before the
+        # original angle search starts ("RGB/occupancy mismatch").
+        # Strip ONLY that optional RGB instrumentation for Siege; retain
+        # the exact original occupied/permanent pixels, circular ROI,
+        # launch origins, units and RNG. Do not mutate the received
+        # snapshot or relax validation for GroundBreaker/other weapons.
         from siege_destroyer import maximize_mortar_damage
-        result = maximize_mortar_damage(snapshot)
+        siege_snapshot = snapshot
+        terrain_data = snapshot.get("terrain")
+        if isinstance(terrain_data, dict) and any(
+                key.startswith("rgb_") for key in terrain_data):
+            siege_snapshot = dict(snapshot)
+            siege_snapshot["terrain"] = {
+                key: value for key, value in terrain_data.items()
+                if not key.startswith("rgb_")
+            }
+        result = maximize_mortar_damage(siege_snapshot)
     elif snapshot.get("weapon") == "Mortar":
         # Other Mortar variants are NOT the same config as ID 304.
         # Preserve explicitly labeled main-shell-only fallback.

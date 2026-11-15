@@ -467,7 +467,7 @@ def analyze_drown(snapshot: dict) -> dict:
         raise ValueError("unsupported analysis mode/weapon")
     terrain_data = snapshot["terrain"]
     terrain = Terrain.from_snapshot(terrain_data)
-    permanent = Terrain.from_snapshot({**terrain_data, "data": terrain_data["permanent_data"]})
+    permanent = Terrain.from_permanent_snapshot(terrain_data)
     if not isinstance(snapshot["worms"], list) or not 1 <= len(snapshot["worms"]) <= 256:
         raise ValueError("invalid worm list")
     worms = [Worm.from_snapshot(w, terrain) for w in snapshot["worms"]]

@@ -173,6 +173,20 @@ class World:
             return True  # unknown terrain cannot be assumed empty
         return bool((self.rows[y] | self.perm[y]) >> (x + PAD) & 1)
 
+    def permanent_solid(self, x: int, y: int) -> bool:
+        """Scene.hitTestPermanent, distinct from Scene.hitTestPoint.
+
+        AIR HitTest.point(..., permanent=True) must query the immutable
+        ground image, not the union of mutable + permanent terrain.
+        Missing ROI pixels are UNKNOWN, conservatively treated solid.
+        This is a read-only adapter; explosions cannot modify self.perm.
+        """
+        if y < 0 or y >= self.height or x < 0 or x >= self.width:
+            return False
+        if not self.covered(x, y):
+            return True
+        return bool(self.perm[y] >> (x + PAD) & 1)
+
     def row_or(self, y: int) -> int:
         if y < 0 or y >= self.height:
             return 0

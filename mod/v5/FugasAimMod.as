@@ -94,7 +94,68 @@ package {
 
         /** Explicit opt-in native AIR main-warhead preview (not drowning). */
         public static function requestNativePreview():void {
+            if (nativeDisplay != null) {
+                runNativeGroundBreakerSingleShotDiagnostic();
+                return;
+            }
             requestTargetSelection(true, true);
+        }
+
+        /**
+         * Developer-only second-stage diagnostic. First use Native preview to
+         * select a target and finish the main-flight scan, then tap it again.
+         *
+         * This is NOT an original PhysicModel clone or trusted shot scorer.
+         * The active game, RNG, terrain and event queues are never advanced.
+         */
+        public static function runNativeGroundBreakerSingleShotDiagnostic():Object {
+            var unsupported:Object = {status:"unsupported", message:
+                "First complete a native main-shell preview."};
+            if (nativeDisplay == null || nativeDisplay.result == null)
+                return unsupported;
+            var before:Object = readState();
+            if (!before || before.scene !== nativeDisplay.state.scene ||
+                before.unit !== nativeDisplay.state.unit ||
+                before.key != nativeDisplay.state.key) {
+                FugasDiagnostics.clearPaths();
+                nativeDisplay = null;
+                return {status:"unsupported", message:"Battle changed before native replay."};
+            }
+            var selected:Object = nativeDisplay.result;
+            if (selected.impact == null || selected.impact_velocity == null)
+                return {status:"unsupported", message:"Main projectile has no known impact."};
+            var rng:Object = captureRngState();
+            if (rng == null)
+                return {status:"unsupported", message:"Native game RNG unavailable."};
+            var impact:Object = {x:int(selected.impact[0]), y:int(selected.impact[1]),
+                vx:Number(selected.impact_velocity[0]),
+                vy:Number(selected.impact_velocity[1]),
+                victim:selected.impact_victim};
+            var modeled:Object = FugasNativeShotReplay.run(
+                before, rgbTileDescriptors(), impact, String(selected.target), rng);
+            var after:Object = readState();
+            var afterRng:Object = captureRngState();
+            if (!after || after.scene !== before.scene || after.unit !== before.unit ||
+                after.key != before.key ||
+                afterRng == null || Number(afterRng.seed) != Number(rng.seed) ||
+                int(afterRng.counter) != int(rng.counter)) {
+                modeled.status = "unsupported";
+                modeled.message = "Live state/RNG changed during native diagnostic.";
+            }
+            if (modeled.status == "experimental_unverified_full_shot_model") {
+                FugasDiagnostics.draw(selected.trajectory,
+                    modeled.target_path is Array ? modeled.target_path : [], []);
+                FugasDiagnostics.setStatus(
+                    "UNVERIFIED PRIVATE SHOT MODEL, NOT AN AIM RECOMMENDATION. " +
+                    "Target " + String(modeled.target_final.state) +
+                    " / modeled HP " + Number(modeled.target_final.hp).toFixed(1) +
+                    " / " + int(modeled.explosion_count) + " explosions. " +
+                    "Source game physics and crater stencil NOT matched.");
+            } else {
+                FugasDiagnostics.setStatus(String(modeled.message));
+            }
+            FugasDiagnostics.mark("Native one-shot model status " + modeled.status);
+            return modeled;
         }
 
         private static function requestTargetSelection(

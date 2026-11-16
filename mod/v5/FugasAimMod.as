@@ -1665,7 +1665,9 @@ package {
                         } else if (nativeJob.status != "running") {
                             FugasDiagnostics.setStatus(String(nativeJob.message));
                             nativeJob = null;
-                        } else if (int(nativeJob.checked) % 25 == 0) {
+                        } else if (int(nativeJob.checked) >=
+                                   int(nativeJob.lastReported) + 25) {
+                            nativeJob.lastReported = int(nativeJob.checked);
                             FugasDiagnostics.setStatus("Native main-shell preview only: " +
                                 int(nativeJob.checked) + "/" + nativeJob.queue.length +
                                 " candidates; not a drowning prediction.");

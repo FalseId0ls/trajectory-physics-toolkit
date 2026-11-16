@@ -172,8 +172,11 @@ The new `FugasNativeShotObserver.as` is independent of the Python bridge:
   preview, start a *read-only* gameMaster/Scene target observer.
 - Sample actual target HP, x/y, speed and stable state while original
   game physics continue. Wait for 18 stable scene+target frames and
-  at least 3 seconds; give up after 15 seconds rather than invent an
-  outcome. A present, stable target with positive HP = **confirmed
+  at least 6 seconds to cover delayed shard fuses; give up after
+  18 seconds rather than invent an outcome. Read-only original game
+  object-cache sampling tracks whether a GroundBreaker missile or shards
+  were actually observed, so simply cancelling the crosshair cannot
+  establish a false-positive physics comparison. A present, stable target with positive HP = **confirmed
   observed survival**. An absent unit is **UNKNOWN**, not proof of
   drowning or HP death.
 - Compare **actual survival** with an available experimental full-shot

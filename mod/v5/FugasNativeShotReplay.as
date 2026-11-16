@@ -381,30 +381,25 @@ package {
         }
 
         /**
-         * One complete isolated model replay. Use only for diagnostics.
-         * A future stage must use original PhysicModel + Scene event
-         * adapters and byte-matching original damageShape before scoring.
+         * Start one shot without touching live actors, game RNG or shot
+         * callbacks. World bitmap clones remain private until finish/cancel.
+         * Original AIR physics + Scene listener parity remains UNVERIFIED.
          */
-        public static function run(state:Object, originalTiles:Array,
-                                   impact:Object, targetId:String,
-                                   rngState:Object, trace:Boolean = false):Object {
+        public static function begin(state:Object, originalTiles:Array,
+                                     impact:Object, targetId:String,
+                                     rngState:Object, trace:Boolean = false):Object {
             var started:int = getTimer();
             var world:Object = null;
-            var result:Object = {status:"unsupported",
-                native_game_physics_verified:false,
-                native_original_raster_verified:false,
-                fire_time_rng_verified:false,
-                battle_not_mutated:false};
             try {
                 if (state == null || state.weapon != "GroundBreaker" ||
                     impact == null || rngState == null ||
                     !valid(Number(rngState.seed)) ||
                     !valid(Number(impact.x)) || !valid(Number(impact.y)) ||
                     !valid(Number(impact.vx)) || !valid(Number(impact.vy)))
-                    throw new Error("missing stable GroundBreaker shot and source RNG");
+                    throw new Error("missing GroundBreaker impact/RNG");
                 if (state.scene == null ||
                     !state.scene.gameObjectProcessor.isSceneStable())
-                    throw new Error("original AIR scene is not stable");
+                    throw new Error("original game scene is not stable");
                 var units:Array = createUnits(state);
                 var target:Object = null;
                 for each (var u:Object in units) {
@@ -413,102 +408,178 @@ package {
                     }
                 }
                 if (target == null) throw new Error("target not found");
-                world = FugasNativeWorld.create(
-                    originalTiles, state.scene, int(state.width),
-                    int(state.height), Number(state.water_y));
+                world = FugasNativeWorld.create(originalTiles, state.scene,
+                    int(state.width), int(state.height), Number(state.water_y));
                 var rng:Object = {seed:Number(rngState.seed),
                                   counter:int(rngState.counter)};
-                var counterBefore:int = rng.counter;
-                var replay:Object = {world:world, units:units, target:target,
-                    shards:spawn(impact,rng), rng:rng,
-                    attacker_stats:state.shooter.damage_stats,
-                    gravity:Number(state.gravity), incomplete:false,
-                    all_damage_verified:true, damage_events:[],
-                    explosions:[], frames:[]};
+                var originalCounter:int = rng.counter;
+                var shards:Array = spawn(impact, rng);
+                if (int(rng.counter - originalCounter) != SHARDS * 4)
+                    throw new Error("shard RNG must advance exactly 40 ticks");
                 var launches:Array = [];
-                for each (var s:Object in replay.shards) {
-                    launches.push({index:s.index, x:s.x, y:s.y, dx:s.dx,
-                                   dy:s.dy, fuse:s.fuse});
-                }
-                if (int(rng.counter - counterBefore) != SHARDS * 4)
-                    throw new Error("shard RNG count mismatch");
-                explode(replay, int(impact.x), int(impact.y),
+                for each (var s:Object in shards)
+                    launches.push({index:s.index,x:s.x,y:s.y,
+                                   vx:s.dx,vy:s.dy,fuse:s.fuse});
+                var job:Object = {
+                    status:"running", world:world, units:units,
+                    target:target, target_id:targetId, rng:rng,
+                    source_counter:originalCounter,
+                    shards:shards, shard_spawns:launches, state:state,
+                    attacker_stats:state.shooter.damage_stats,
+                    gravity:Number(state.gravity), frame:0, trace:trace,
+                    incomplete:false, all_damage_verified:true,
+                    damage_events:[], explosions:[], frames:[],
+                    started_ms:started, result:null
+                };
+                // Source order: spawn shards, main blast, Scene.FRAME tick.
+                explode(job, int(impact.x), int(impact.y),
                         int(state.explosion_radius), Number(state.damage),
                         Number(state.damage_radius),
                         impact.victim == null ? null : String(impact.victim), -1);
-                // Collision-frame Scene.FRAME callbacks occur after spawn.
-                sceneFrame(replay, -1);
-                var frame:int;
-                for (frame = 0; frame < MAX_FRAMES; frame++) {
-                    for each (u in replay.units) stepUnit(replay, u);
-                    for each (s in replay.shards) stepShard(replay, s);
-                    var alive:Boolean = sceneFrame(replay, frame);
-                    if (trace) {
-                        var sampled:Array = [];
-                        for each (s in replay.shards)
-                            sampled.push({index:s.index, x:s.x, y:s.y,
-                                          dx:s.dx, dy:s.dy, live:s.live});
-                        replay.frames.push({frame:frame, shards:sampled,
-                                            target:[target.x,target.y,target.hp,
-                                                    target.state]});
-                    }
-                    var moving:Boolean = false;
-                    for each (u in replay.units) {
-                        if (u.state == "falling") moving = true;
-                    }
-                    if (!alive && !moving) break;
-                }
-                if (frame >= MAX_FRAMES) replay.incomplete = true;
-                var allUnits:Array = [];
-                var unitMotionUnverified:Boolean = false;
-                for each (u in replay.units) {
-                    if (u.rollable || u.state == "lost" || u.state == "falling")
-                        unitMotionUnverified = true;
-                    allUnits.push({id:u.id, x:u.x, y:u.y,
-                                   hp:u.hp, vx:u.dx, vy:u.dy, state:u.state});
-                }
-                result = {
-                    status:"experimental_unverified_full_shot_model",
-                    native_air_sandbox:true,
+                sceneFrame(job,-1);
+                return job;
+            } catch (error:Error) {
+                if (world != null) FugasNativeWorld.close(world);
+                return {status:"unsupported", result:{
+                    status:"unsupported", message:"Native shot init: " + error,
                     native_game_physics_verified:false,
                     native_original_raster_verified:false,
-                    fire_time_rng_verified:false,
-                    damage_stats_verified:Boolean(replay.all_damage_verified) &&
-                        replay.damage_events.length > 0,
-                    unit_motion_unverified:unitMotionUnverified,
-                    incomplete:Boolean(replay.incomplete),
-                    target:String(targetId), target_drowned_model:target.state == "drowned",
-                    target_final:{x:target.x, y:target.y, hp:target.hp,
-                                  state:target.state},
-                    final_units:allUnits, target_path:target.path, shard_spawns:launches,
-                    rng_after:{seed:rng.seed,counter:rng.counter},
-                    rng_counter_delta:int(rng.counter - counterBefore),
-                    explosion_count:replay.explosions.length,
-                    explosions:replay.explosions,
-                    damage_events:replay.damage_events,
-                    frames_simulated:frame + 1,
-                    frames:trace ? replay.frames : [],
-                    message:"Private AIR bitmap shot model (UNVERIFIED). " +
-                        "Original Scene/unit physics and event listeners were not replayed."
-                };
-            } catch (error:Error) {
-                result = {status:"unsupported",
-                          message:"Native shot replay failed closed: " + error,
-                          native_game_physics_verified:false,
-                          native_original_raster_verified:false,
-                          fire_time_rng_verified:false};
-            } finally {
-                if (world != null) {
-                    var unchanged:Boolean = FugasNativeWorld.close(world);
-                    result.battle_not_mutated = unchanged;
-                    if (!unchanged) {
-                        result.status = "unsupported";
-                        result.message = "LIVE TERRAIN MUTATION DETECTED; abort.";
+                    fire_time_rng_verified:false}};
+            }
+            return {status:"unsupported", result:{
+                status:"unsupported", message:"Native shot init incomplete."}};
+        }
+
+        /** Run at most the requested number of simulated Scene frames. */
+        public static function pump(job:Object, frameBudget:int = 1):Object {
+            if (job == null || job.status != "running") return job;
+            var steps:int = Math.max(1, Math.min(32, frameBudget));
+            try {
+                for (var n:int=0; n<steps; n++) {
+                    if (int(job.frame) >= MAX_FRAMES) {
+                        job.incomplete = true;
+                        finish(job);
+                        break;
+                    }
+                    var tickNumber:int = int(job.frame);
+                    // GameObjectProcessor source order: units, then shards,
+                    // then synchronous SceneEvent.FRAME callbacks.
+                    for each (var u:Object in job.units) stepUnit(job, u);
+                    for each (var s:Object in job.shards) stepShard(job, s);
+                    var stillLive:Boolean = sceneFrame(job, tickNumber);
+                    if (job.trace) {
+                        var positions:Array = [];
+                        for each (s in job.shards)
+                            positions.push({index:s.index,x:s.x,y:s.y,
+                                            vx:s.dx,vy:s.dy,live:s.live});
+                        job.frames.push({frame:tickNumber,shards:positions,
+                            target:[job.target.x,job.target.y,
+                                    job.target.hp,job.target.state]});
+                    }
+                    job.frame = tickNumber + 1;
+                    var moving:Boolean = false;
+                    for each (u in job.units) {
+                        if (u.state == "falling") { moving = true; break; }
+                    }
+                    if (!stillLive && !moving) {
+                        finish(job);
+                        break;
                     }
                 }
+                if (job.status == "running" && int(job.frame) >= MAX_FRAMES) {
+                    job.incomplete = true;
+                    finish(job);
+                }
+            } catch (error:Error) {
+                abort(job, "Native shot frame failed: " + error);
             }
-            result.elapsed_ms = getTimer() - started;
-            return result;
+            return job;
         }
+
+        private static function release(job:Object):Boolean {
+            if (job.world == null) return false;
+            var unchanged:Boolean = FugasNativeWorld.close(job.world);
+            job.world = null;
+            return unchanged;
+        }
+
+        private static function finish(job:Object):void {
+            var allUnits:Array = [];
+            var unverifiedUnitEvents:Boolean = false;
+            var anyAllyDrowned:Boolean = false;
+            for each (var u:Object in job.units) {
+                if (u.rollable || u.state == "lost" || u.state == "falling" ||
+                    u.state == "rolling" || u.state == "crawling")
+                    unverifiedUnitEvents = true;
+                if (!u.enemy && u.state == "drowned") anyAllyDrowned = true;
+                allUnits.push({id:u.id,x:u.x,y:u.y,hp:u.hp,
+                               vx:u.dx,vy:u.dy,state:u.state,enemy:u.enemy});
+            }
+            var target:Object = job.target;
+            var result:Object = {
+                status:"experimental_unverified_full_shot_model",
+                native_air_sandbox:true,
+                native_game_physics_verified:false,
+                native_original_raster_verified:false,
+                fire_time_rng_verified:false,
+                damage_stats_verified:Boolean(job.all_damage_verified) &&
+                    job.damage_events.length > 0,
+                unit_motion_unverified:unverifiedUnitEvents,
+                incomplete:Boolean(job.incomplete),
+                target:String(job.target_id),
+                target_drowned_model:target.state == "drowned",
+                ally_drowned_model:anyAllyDrowned,
+                target_final:{x:target.x,y:target.y,hp:target.hp,
+                              state:target.state},
+                final_units:allUnits,target_path:target.path,
+                shard_spawns:job.shard_spawns,
+                rng_after:{seed:job.rng.seed,counter:job.rng.counter},
+                rng_counter_delta:int(job.rng.counter - job.source_counter),
+                explosion_count:job.explosions.length,
+                explosions:job.explosions,
+                damage_events:job.damage_events,
+                frames_simulated:int(job.frame),
+                frames:job.trace ? job.frames : [],
+                message:"Private AIR bitmap shot model; original game "+
+                        "Physics/Scene parity NOT VERIFIED."
+            };
+            result.battle_not_mutated = release(job);
+            if (!result.battle_not_mutated) {
+                result.status = "unsupported";
+                result.message = "Native terrain integrity changed during shot.";
+            }
+            result.elapsed_ms = getTimer() - int(job.started_ms);
+            job.result = result;
+            job.status = result.status == "unsupported" ? "unsupported" : "complete";
+        }
+
+        private static function abort(job:Object, reason:String):void {
+            var unchanged:Boolean = release(job);
+            job.status = "unsupported";
+            job.result = {status:"unsupported",message:reason,
+                battle_not_mutated:unchanged,
+                native_game_physics_verified:false,
+                native_original_raster_verified:false,
+                fire_time_rng_verified:false};
+        }
+
+        /** Dispose private bitmaps promptly if the real battle changes. */
+        public static function cancel(job:Object):void {
+            if (job == null || job.status != "running") return;
+            abort(job, "Native shot cancelled.");
+        }
+
+        /** Synchronous compatibility entry point for developer diagnostics. */
+        public static function run(state:Object, originalTiles:Array,
+                                   impact:Object, targetId:String,
+                                   rngState:Object, trace:Boolean = false):Object {
+            var job:Object = begin(state,originalTiles,impact,targetId,
+                                   rngState,trace);
+            while (job.status == "running") pump(job,16);
+            return job.result is Object ? job.result :
+                {status:"unsupported", message:"No native model result.",
+                 native_game_physics_verified:false};
+        }
+
     }
 }

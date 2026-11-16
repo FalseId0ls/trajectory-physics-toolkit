@@ -257,10 +257,19 @@ class ReplayPlan:
             last_worms = detail.get("final_worms", [])
             target_state = next((w for w in last_worms
                                  if w["id"] == self.target.id), None)
+            # We now execute source-shaped synchronous unstick terrain
+            # erasure and AnimalPhysicModel crawling callbacks. But the
+            # Flash BEST erase raster and external AIR event receivers are
+            # NOT proven. An unresolved source side effect must never be
+            # turned into a confident drowning recommendation.
+            unverified_unit_events = bool(
+                detail.get("unit_custom_damage")
+                or detail.get("source_crawl_event_unverified"))
             unresolved = (
                 detail.get("incomplete_roi", False)
+                or unverified_unit_events
                 or target_state is None
-                or target_state["state"] in ("lost", "falling"))
+                or target_state["state"] in ("lost", "falling", "crawling"))
             outcome = (
                 "unknown_incomplete_state" if unresolved else
                 "modeled_drowned" if drowned else "modeled_survived")
@@ -281,6 +290,11 @@ class ReplayPlan:
                 "explosion_count": detail.get("explosion_count"),
                 "simulation_frames": detail.get("simulation_frames"),
                 "incomplete_roi": bool(detail.get("incomplete_roi", False)),
+                "unverified_unit_events": unverified_unit_events,
+                "unit_custom_damage_events": len(
+                    detail.get("unit_custom_damage", ())),
+                "source_crawl_event_receiver_verified": False,
+                "full_scene_event_order_verified": False,
                 "shard_spawns": detail.get("shard_spawns", []),
             })
             if include_frames:

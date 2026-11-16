@@ -212,6 +212,15 @@ package {
             } catch (error:Error) { fail(error); }
         }
 
+        /** Developer-only read-only audit of original native physics classes.
+         * Use AIR trace/logcat to inspect the resulting JSON. */
+        public static function auditNativePhysicsBindings():Object {
+            var result:Object = FugasNativePhysicsAudit.inspect(readState());
+            trace("FUGAS NATIVE PHYSICS AUDIT " + JSON.stringify(result));
+            FugasDiagnostics.mark("Native original-class inventory captured (no simulation).");
+            return result;
+        }
+
         private static function onTargetSelected(id:String):void {
             try {
                 selectedTarget = id;

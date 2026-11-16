@@ -65,10 +65,28 @@ def process_ground_contact(world, worm, state, previous_x, previous_y,
     engine.phys_params.py = state.py
     engine.phys_params.dx, engine.phys_params.dy = state.dx, state.dy
     def custom_damage(old_x, old_y, radius):
+        # UnitPhysicModel.processCollision calls
+        # Damage.customDamage(null, oldX, oldY, null, 0, 0,
+        #     UNIT_HALF_HEIGHT + 1, false).
+        # customDamage immediately invokes inflictDamage, whose FIRST
+        # action is drawGroundDamage before later collision responses.
+        # With zero HP power this is a terrain-only 19px erase.
+        # Raster edges remain approximate until Flash BEST ERASE is ported.
+        if not callable(getattr(world, "carve", None)):
+            raise RuntimeError(
+                "UnitPhysicModel.customDamage requires mutable SceneGround")
+        world.carve(old_x, old_y, radius)
         if trace_out is not None:
-            trace_out["unmodeled_unit_custom_damage"] = True
-            trace_out.setdefault("unsupported_unit_contacts", []).append(
-                {"x": old_x, "y": old_y, "radius": radius})
+            trace_out.setdefault("unit_custom_damage", []).append({
+                "x": old_x, "y": old_y, "radius": radius,
+                "kind": "unit_ground_unstick",
+                "raster_verified": False,
+            })
+            trace_out.setdefault("events", []).append({
+                "type": "unit_ground_unstick",
+                "x": old_x, "y": old_y, "radius": radius,
+            })
+            trace_out["flash_best_erase_verified"] = False
     engine.process_collision(
         None, previous_x, previous_y,
         custom_damage=custom_damage,
@@ -91,10 +109,16 @@ def process_ground_contact(world, worm, state, previous_x, previous_y,
 def step_source_rolling(world, worm, trace_out=None, frame_tick=-1):
     """Advance one game frame via UnitPhysicModel.nextState & nextRollPos."""
     engine = _engine(world, worm)
+    # UnitPhysicModel.nextState owns BOTH rolling and crawling branches.
+    # The original previous adapter only wired nextRollPos; any nonzero
+    # crawling was silently treated as a stationary unit by step_worm.
+    engine.crawling = worm.crawling
     state = UnitStepState(
         worm.x, worm.y, rolling=worm.rolling,
         roll_distance=worm.roll_distance, crawling=worm.crawling,
-        walk_energy=worm.walk_energy)
+        walk_energy=worm.walk_energy,
+        stable=worm.state == "standing",
+        disposed=worm.state in ("dead", "drowned", "lost"))
 
     def unit_collisions(_engine):
         # Invoke the translated ORIGINAL Physics.processEachUnitCollidingUnits
@@ -129,6 +153,14 @@ def step_source_rolling(world, worm, trace_out=None, frame_tick=-1):
                 # rolling to the other UnitPhysicModel, retains 40%,
                 # and returns false even after an actual collision.
                 keep_going = _engine.process_unit(unit, active_unit=active)
+                if trace_out is not None:
+                    trace_out.setdefault("unit_unit_contacts", []).append({
+                        "frame": frame_tick, "source": worm.ident,
+                        "target": unit._worm.ident,
+                        "active_shooter_excluded": unit is active,
+                        "source_rolling": _engine.rolling,
+                        "transferred_rolling": unit._model.rolling,
+                    })
                 if unit is not active:
                     state = unit._worm
                     state.rollable = unit._model.rollable
@@ -143,13 +175,38 @@ def step_source_rolling(world, worm, trace_out=None, frame_tick=-1):
             _engine, _ProcessUnits(), candidates)
 
     def move_roll(s, desired_x):
-        engine.x, engine.y = s.x, s.y
+        # Do not assign x/y unchanged: the original PhysParams setters
+        # overwrite fractional px/py, which the live AIR source preserves.
+        if engine.x != s.x:
+            engine.x = s.x
+        if engine.y != s.y:
+            engine.y = s.y
         engine.rolling = s.rolling
         result = engine.next_roll_pos(
             desired_x, process_collisions=unit_collisions,
             try_wall_crawl=engine.try_wall_crawl)
         s.x, s.y, s.rolling = engine.x, engine.y, engine.rolling
+        s.stable = engine.stable
         return result
+
+    def move_crawl(s, desired_x):
+        if engine.x != s.x:
+            engine.x = s.x
+        if engine.y != s.y:
+            engine.y = s.y
+        engine.crawling = s.crawling
+        def dispatch(kind):
+            if trace_out is not None:
+                trace_out.setdefault("events", []).append({
+                    "frame": frame_tick, "type": "unit_crawl_event",
+                    "source_event": kind, "id": worm.ident,
+                    "x": engine.x, "y": engine.y,
+                })
+        moved = engine.next_crawl_pos(
+            desired_x, dispatch_event=dispatch)
+        s.x, s.y = engine.x, engine.y
+        s.stable = engine.stable
+        return moved
 
     def stop_speed(_s):
         engine.set_speed_xy(0, 0)
@@ -166,19 +223,25 @@ def step_source_rolling(world, worm, trace_out=None, frame_tick=-1):
             worm.state = "lost"
 
     next_unit_state(state, UnitStepHooks(
-        next_roll_pos=move_roll, stop_speed=stop_speed,
-        check_bounds=check_bounds))
+        next_roll_pos=move_roll, next_crawl_pos=move_crawl,
+        stop_speed=stop_speed, check_bounds=check_bounds))
     worm.x, worm.y = state.x, state.y
-    worm.px, worm.py = float(state.x), float(state.y)
+    # Source position fields can retain a fraction even after the integer
+    # center stops changing. Do not overwrite them with float(state.x).
+    worm.px, worm.py = engine.phys_params.px, engine.phys_params.py
     worm.rolling = state.rolling
     worm.roll_distance = state.roll_distance
     worm.walk_energy = state.walk_energy
     worm.dx, worm.dy = engine.phys_params.dx, engine.phys_params.dy
     if worm.state not in ("drowned", "lost", "dead"):
-        if worm.rolling == 0:
-            worm.state = "falling"
-        else:
+        if worm.rolling != 0:
             worm.state = "rolling"
+        elif worm.crawling != 0 and state.stable:
+            worm.state = "crawling"
+        elif state.stable:
+            worm.state = "standing"
+        else:
+            worm.state = "falling"
     if not worm.path or worm.path[-1] != [worm.x, worm.y]:
         worm.path.append([worm.x, worm.y])
     if trace_out is not None:
@@ -186,5 +249,8 @@ def step_source_rolling(world, worm, trace_out=None, frame_tick=-1):
             "frame": frame_tick, "id": worm.ident,
             "x": worm.x, "y": worm.y,
             "rolling": worm.rolling,
-            "roll_distance": worm.roll_distance
+            "crawling": worm.crawling,
+            "walk_energy": worm.walk_energy,
+            "roll_distance": worm.roll_distance,
+            "px": worm.px, "py": worm.py,
         })

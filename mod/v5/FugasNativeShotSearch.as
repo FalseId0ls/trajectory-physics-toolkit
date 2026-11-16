@@ -11,11 +11,17 @@ package {
      * IMPORTANT: this is an unverified source-shaped model, NOT the original
      * game's private GenericPhysicModel/Scene event engine. Results are
      * exploratory and must not be shown as game-verified recommendations.
-     * No Worker, threads, game RNG writes, weapon.fire(), or scene writes.
+     * No Worker, threads, game RNG writes, weapon launching or scene writes.
      */
     public final class FugasNativeShotSearch {
         private static const MAX_HITS:int = 8000;
         private static const MAX_TERRAIN_PIXELS:int = 8 * 1024 * 1024;
+
+        /** A named static comparator avoids unlinked anonymous AVM2
+         * closure method IDs in the pinned RABCDAsm SWF patcher. */
+        private static function compareMainDamage(a:Object,b:Object):Number {
+            return Number(b.main_damage) - Number(a.main_damage);
+        }
 
         public static function begin(state:Object, originalTiles:Array,
                                      hits:Array, targetId:String,
@@ -46,9 +52,7 @@ package {
             var ordering:Array = hits.concat();
             // Prioritize main hits for earlier provisional model feedback,
             // but evaluate EVERY known hit, including zero direct damage.
-            ordering.sort(function(a:Object,b:Object):Number {
-                return Number(b.main_damage) - Number(a.main_damage);
-            });
+            ordering.sort(compareMainDamage);
             return {
                 status:"running", state:state, tiles:originalTiles,
                 hits:ordering, next:0, active:null, target_id:targetId,

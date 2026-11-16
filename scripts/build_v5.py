@@ -12,7 +12,7 @@ import zlib
 from build_mod import ROOT, digest, instruction_template, run, tags, uncompressed
 
 CLASSES = ("FugasAimMod", "FugasDiagnostics", "FugasNativeTerrainProbe",
-           "FugasNativeFlightSearch", "FugasNativeWorld", "FugasNativeShotReplay", "FugasNativePhysicsAudit")
+           "FugasNativeFlightSearch", "FugasNativeWorld", "FugasNativeShotReplay", "FugasNativeShotSearch", "FugasNativePhysicsAudit")
 
 
 def inject(source, reference, instructions):
@@ -161,7 +161,7 @@ def main():
             raise ValueError("diagnostic trace calls were stripped")
         main = game / "game-0.main.asasm"
         main.write_text(main.read_text().replace('#include "FugasAimMod.script.asasm"',
-            '#include "FugasDiagnostics.script.asasm"\n #include "FugasNativeTerrainProbe.script.asasm"\n #include "FugasNativeFlightSearch.script.asasm"\n #include "FugasNativeWorld.script.asasm"\n #include "FugasNativeShotReplay.script.asasm"\n #include "FugasNativePhysicsAudit.script.asasm"\n #include "FugasAimMod.script.asasm"'))
+            '#include "FugasDiagnostics.script.asasm"\n #include "FugasNativeTerrainProbe.script.asasm"\n #include "FugasNativeFlightSearch.script.asasm"\n #include "FugasNativeWorld.script.asasm"\n #include "FugasNativeShotReplay.script.asasm"\n #include "FugasNativeShotSearch.script.asasm"\n #include "FugasNativePhysicsAudit.script.asasm"\n #include "FugasAimMod.script.asasm"'))
         mobile = game / "MobileMain.class.asasm"
         mobile.write_text(inject(mobile.read_text(), "MobileMain/instance/MobileMain/init",
             '      getlex QName(PackageNamespace("", "#0"), "FugasDiagnostics")\n'
@@ -200,6 +200,7 @@ def main():
                    "FugasNativeFlightSearch.class.asasm", "FugasNativeFlightSearch.script.asasm",
                    "FugasNativeWorld.class.asasm", "FugasNativeWorld.script.asasm",
                    "FugasNativeShotReplay.class.asasm", "FugasNativeShotReplay.script.asasm",
+                   "FugasNativeShotSearch.class.asasm", "FugasNativeShotSearch.script.asasm",
                    "FugasNativePhysicsAudit.class.asasm", "FugasNativePhysicsAudit.script.asasm")}
         allowed.add(ground_path.relative_to(game))
         unrelated = [str(path) for path, before in old.items() if path not in allowed and
@@ -234,7 +235,7 @@ def main():
                   "ground_rgb_source": "SceneGround.init -> GeneratedTilesData.tileDataArray -> TileData.bitmapData.getPixel",
                   "new_game_classes": ["FugasDiagnostics", "FugasNativeTerrainProbe",
                                        "FugasNativeFlightSearch", "FugasNativeWorld",
-                                       "FugasNativeShotReplay", "FugasNativePhysicsAudit"],
+                                       "FugasNativeShotReplay", "FugasNativeShotSearch", "FugasNativePhysicsAudit"],
                   "asasm_file_count": len(list(rebuilt.rglob("*.asasm"))),
                   "swf_changes": "DoABC only", "cws_fws_equal": True,
                   "native_patch": "unchanged from v2", "native_sha256": native_hash, "device_tested": False,

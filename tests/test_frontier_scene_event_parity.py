@@ -38,8 +38,9 @@ class TestWorld:
         return False
 
     def covered(self, x, y, margin=0):
-        return 0 <= x - margin and x + margin < self.width and (
-            0 <= y - margin and y + margin < self.height)
+        # This is an uncropped synthetic world, not a limited terrain ROI.
+        # Do not pretend 18px around x=10 was missing from the snapshot.
+        return 0 <= x < self.width and 0 <= y < self.height
 
     def carve(self, x, y, radius):
         self.carves.append((x, y, radius))

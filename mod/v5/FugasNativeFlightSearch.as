@@ -233,7 +233,9 @@ package {
             // Comparison covers main-shell nominal damage only, before
             // armor, shards, blast knockback, falling or drowning.
             var rank:Number = damage;
-            if (rank > 0 && (job.best == null ||
+            // The best MAIN preview may have zero direct HP. Preserve
+            // any known impact so the full ten-shard search can still run.
+            if (flight.impact != null && (job.best == null ||
                 rank > Number(job.best_rank) + 0.0000001 ||
                 (Math.abs(rank - Number(job.best_rank)) < 0.0000001 &&
                  Math.abs(int(flight.candidate.taps)) <

@@ -30,6 +30,11 @@ def _game_frame_anchor(trace: dict) -> tuple[int | None, int | None]:
     events = trace.get("terrain_damage_events", [])
     if not events:
         return None, None
+    source_frame = events[0].get("scene_frame")
+    if isinstance(source_frame, int):
+        # New SWF: sampled INSIDE the actual terrain-damage callback.
+        # This is exact source timing, unlike the old stage-frame bracket.
+        return source_frame, 0
     start_ms = events[0].get("elapsed_ms")
     if not isinstance(start_ms, (int, float)):
         return None, None
@@ -145,6 +150,7 @@ def compare(snapshot: dict, trace: dict) -> dict:
 
     modeled_explosions = detail.get("explosions", [])
     explosion_differences = []
+    explosion_frame_differences = []
     for index in range(max(len(events), len(modeled_explosions))):
         actual = events[index] if index < len(events) else None
         modeled = modeled_explosions[index] if index < len(modeled_explosions) else None
@@ -157,6 +163,16 @@ def compare(snapshot: dict, trace: dict) -> dict:
                 "sequence_index": index,
                 "air": source, "python": predicted,
             })
+        if (main_frame is not None and actual is not None
+                and modeled is not None
+                and isinstance(actual.get("scene_frame"), int)):
+            predicted_frame = main_frame + modeled["frame"] + 1
+            if actual["scene_frame"] != predicted_frame:
+                explosion_frame_differences.append({
+                    "sequence_index": index,
+                    "air_scene_frame": actual["scene_frame"],
+                    "python_scene_frame": predicted_frame,
+                })
     return {
         "snapshot_id": snapshot["id"],
         "weapon": "GroundBreaker",
@@ -171,6 +187,7 @@ def compare(snapshot: dict, trace: dict) -> dict:
         "observed_explosions": len(events),
         "modeled_explosions": len(modeled_explosions),
         "explosion_mismatches": explosion_differences,
+        "exact_observed_explosion_frame_mismatches": explosion_frame_differences,
         "model_enemy_drowned": bool(drowned),
         "model_ally_drowned": bool(allied_drowning),
         "source_scheduled_events": len(detail.get("source_event_order", [])),

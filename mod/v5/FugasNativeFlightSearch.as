@@ -88,6 +88,7 @@ package {
             } catch (error:Error) {
                 return {status:"unsupported", message:"Native preview init: " + error};
             }
+            return {status:"unsupported", message:"Native preview initialization incomplete."};
         }
 
         private static function beginFlight(job:Object, candidate:Object):Object {

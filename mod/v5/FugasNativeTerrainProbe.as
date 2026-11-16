@@ -143,6 +143,9 @@ package {
                     try { tile.bitmap.dispose(); } catch (ignored:Error) {}
                 }
             }
+            return {status:"unsupported", reason:"Native terrain probe exited without a result",
+                    native_game_physics_verified:false,
+                    isolated_source_terrain:false};
         }
     }
 }

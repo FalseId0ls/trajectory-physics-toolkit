@@ -1,6 +1,7 @@
 package {
     import flash.net.SharedObject;
     import flash.utils.getTimer;
+    import flash.utils.getQualifiedClassName;
 
     /**
      * Read-only AIR post-shot observer for NATIVE previews.
@@ -17,8 +18,8 @@ package {
      * Charge and fire-time random seed cannot be verified by this helper.
      */
     public final class FugasNativeShotObserver {
-        private static const MIN_OBSERVE_MS:int = 3000;
-        private static const MAX_OBSERVE_MS:int = 15000;
+        private static const MIN_OBSERVE_MS:int = 6000;
+        private static const MAX_OBSERVE_MS:int = 18000;
         private static const STABLE_FRAMES:int = 18;
         private static const MAX_SAMPLES:int = 540;
 
@@ -52,6 +53,7 @@ package {
                 modeled_drowned:modeledDrowned,
                 modeled_hp:model == null ? null : model.target_final.hp,
                 started_ms:getTimer(), stable_frames:0,
+                saw_shot_object:false, saw_target_effect:false,
                 total_frames:0, samples:[], last:null, result:null
             };
         }
@@ -80,6 +82,30 @@ package {
                     scene_stable:sceneStable,
                     target_present:subject != null};
                 var quiet:Boolean = sceneStable;
+                // Public original game object cache, read-only. Crosshair
+                // deactivation by itself is NOT proof a weapon fired.
+                var shardCount:int = 0, missileCount:int = 0;
+                snap.object_cache_available = false;
+                try {
+                    var objects:Object =
+                        job.scene.gameObjectProcessor.cache.getAllObjects();
+                    snap.object_cache_available = true;
+                    for each (var object:Object in objects) {
+                        if (object == null || object.disposed) continue;
+                        var kind:String = getQualifiedClassName(object);
+                        if (kind.indexOf("BouncingShard") >= 0) shardCount++;
+                        if (kind.indexOf("GroundBreakerMissile") >= 0)
+                            missileCount++;
+                    }
+                } catch (cacheError:Error) {
+                    snap.object_cache_error = String(cacheError);
+                }
+                snap.active_shards = shardCount;
+                snap.active_groundbreaker_missiles = missileCount;
+                if (shardCount > 0 || missileCount > 0) {
+                    job.saw_shot_object = true;
+                    quiet = false;
+                }
                 if (subject != null) {
                     snap.x = Number(subject.x);
                     snap.y = Number(subject.y);
@@ -95,6 +121,10 @@ package {
                     quiet = quiet && snap.target_stable &&
                         Math.abs(snap.vx) < 0.001 &&
                         Math.abs(snap.vy) < 0.001;
+                    if (Math.abs(snap.x - Number(job.before_x)) > 0.5 ||
+                        Math.abs(snap.y - Number(job.before_y)) > 0.5 ||
+                        Math.abs(snap.hp - Number(job.before_hp)) > 0.01)
+                        job.saw_target_effect = true;
                 }
                 job.last = snap;
                 if (job.samples.length < MAX_SAMPLES)
@@ -134,8 +164,12 @@ package {
                 step > 0;
             var angleMatched:Boolean = angleKnown &&
                 Math.abs(radians) <= step * 0.51;
+            var shotEvidence:Boolean = job.saw_shot_object === true ||
+                job.saw_target_effect === true;
+            // A cancelled crosshair with an unchanged target cannot be
+            // used to convict a model of false-positive drowning.
             var disagrees:Boolean = settled && alive &&
-                job.model_available === true &&
+                shotEvidence && job.model_available === true &&
                 job.modeled_drowned === true;
             var note:String = "";
             if (outcome == "survived") {
@@ -155,6 +189,9 @@ package {
                 note = "Real target is unavailable or scene unsettled; " +
                     "cannot distinguish drowning, HP death, or removal.";
             }
+            if (!shotEvidence)
+                note += " No missile, shard, target damage or movement " +
+                    "was observed: cannot confirm a comparable shot fired.";
             if (job.model_available === true) {
                 note += " Model predicted " +
                     (job.modeled_drowned ? "DROWNED" : "NOT drowned") +
@@ -185,6 +222,9 @@ package {
                 fire_rng_verified:false,
                 modeled_drowned:job.modeled_drowned,
                 model_available:job.model_available,
+                shot_evidence_observed:shotEvidence,
+                projectile_or_shard_observed:Boolean(job.saw_shot_object),
+                target_effect_observed:Boolean(job.saw_target_effect),
                 prediction_disagrees_with_observation:disagrees,
                 settled:settled,
                 elapsed_ms:getTimer() - int(job.started_ms),

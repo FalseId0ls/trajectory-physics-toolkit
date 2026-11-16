@@ -82,7 +82,7 @@ package {
                     return {status:"unsupported", message:"Too many native candidates."};
                 return {status:"running", state:state, target:target,
                         target_id:targetId, queue:queue, next:0, active:null,
-                        checked:0, unknown:0, best:null, best_rank:-1,
+                        checked:0, unknown:0, hits:[], best:null, best_rank:-1,
                         start_time:getTimer(), complete:false,
                         original_angle:current, original_key:state.key};
             } catch (error:Error) {
@@ -221,6 +221,15 @@ package {
             job.checked++;
             if (flight.unknown) job.unknown++;
             var damage:Number = estimateDamage(job, flight);
+            if (flight.impact != null) {
+                // ALL known main-projectile impacts, including zero direct HP:
+                // a distant crater/shard can still cause target drowning.
+                // Never prune full-shot candidates using nominal damage.
+                job.hits.push({candidate:flight.candidate,
+                    impact:[flight.impact[0], flight.impact[1]],
+                    velocity:[flight.dx, flight.dy],
+                    victim:flight.victim, main_damage:damage});
+            }
             // Comparison covers main-shell nominal damage only, before
             // armor, shards, blast knockback, falling or drowning.
             var rank:Number = damage;
@@ -260,6 +269,18 @@ package {
                 job.active = null;
             }
             return job;
+        }
+
+        /** Reconstruct only the selected shot's flight path on demand.
+         * Keeping all 8K trajectories would consume excessive AIR memory. */
+        public static function traceCandidate(state:Object, hit:Object):Array {
+            if (state == null || hit == null || hit.candidate == null) return [];
+            var flight:Object = beginFlight({state:state}, hit.candidate);
+            var pumps:int = 0;
+            while (!flight.finished && pumps++ < MAX_TICKS * 4)
+                advance({state:state}, flight);
+            return flight.finished && flight.impact != null ?
+                flight.path : [];
         }
 
         public static function report(job:Object):Object {

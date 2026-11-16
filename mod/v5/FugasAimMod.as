@@ -41,6 +41,9 @@ package {
         private static var nativeJob:Object;
         private static var nativeFullJob:Object;
         private static var nativeDisplay:Object;
+        // Read-only real AIR target monitor persists after readState() is
+        // invalidated by fire/turn transitions. No socket or game writes.
+        private static var nativeObservation:Object;
         // Captured by a source-level hook in SceneGround.init BEFORE
         // repeatCall() pops its GeneratedTilesData.tileDataArray.
         // TileData.bitmapData is the ORIGINAL CPU bitmap GroundTile.hitTest
@@ -99,6 +102,12 @@ package {
          * After completion, another tap restarts with a fresh opponent.
          */
         public static function requestNativePreview():void {
+            if (nativeObservation != null) {
+                FugasDiagnostics.setStatus(
+                    "Observing the real shot and target HP; no new " +
+                    "prediction until this observation finishes.");
+                return;
+            }
             if (nativeFullJob != null) {
                 FugasNativeShotSearch.cancel(nativeFullJob);
                 nativeFullJob = null;
@@ -214,6 +223,33 @@ package {
             FugasDiagnostics.setStatus(updated);
             FugasDiagnostics.mark("Native one-shot model status " + modeled.status);
             return modeled;
+        }
+
+        /**
+         * The real crosshair became inactive; a shot may have been fired.
+         * Unlike readState(), this observer remains usable during real
+         * physics/turn changes and can CONFIRM target survival.
+         */
+        private static function observeNativeShotTransition():void {
+            var master:Object = null;
+            try { master = singletons["_-t"].gameMaster; }
+            catch (ignoredMaster:Error) {}
+            var watch:Object = FugasNativeShotObserver.begin(
+                nativeDisplay, master);
+            FugasDiagnostics.clearPaths();
+            nativeDisplay = null;
+            if (watch == null) {
+                FugasDiagnostics.setStatus(
+                    "Native aim became inactive. Real shot observation " +
+                    "unavailable; no drowning outcome has been validated.");
+                return;
+            }
+            nativeObservation = watch;
+            FugasDiagnostics.mark("Native model: real crosshair deactivated; " +
+                "collecting actual target HP and position.");
+            FugasDiagnostics.setStatus(
+                "Real shot transition observed. Comparing target survival " +
+                "with experimental native model. Do not assume drowning.");
         }
 
         private static function requestTargetSelection(
@@ -1756,6 +1792,31 @@ package {
 
         private static function onFrame(event:Event):void {
             try {
+                if (nativeObservation != null) {
+                    var monitor:Object = nativeObservation;
+                    var masterNow:Object = null;
+                    try { masterNow = singletons["_-t"].gameMaster; }
+                    catch (monitorError:Error) {}
+                    if (masterNow !== monitor.master ||
+                        singletons["_-t"].scene !== monitor.scene) {
+                        nativeObservation = null;
+                        FugasDiagnostics.setStatus(
+                            "Actual shot verification stopped: game scene changed. " +
+                            "Missing target is NOT proof of drowning.");
+                    } else {
+                        FugasNativeShotObserver.pump(monitor);
+                        if (monitor.status == "complete" ||
+                            monitor.status == "unsupported") {
+                            nativeObservation = null;
+                            FugasDiagnostics.setStatus(
+                                String(monitor.result.message));
+                            FugasDiagnostics.mark(
+                                "Native vs real shot: " +
+                                String(monitor.result.message));
+                        }
+                    }
+                    return;
+                }
                 if (nativeFullJob != null) {
                     var currentFull:Object = readState();
                     var rngFull:Object = captureRngState();
@@ -1831,7 +1892,9 @@ package {
                                 nativeDisplay = {state:liveNative, result:preview,
                                     hits:hitSamples, mainTotal:totalMain,
                                     mainUnknown:mainUnknown,
-                                    modelReplayDone:false};
+                                    modelReplayDone:false,
+                                    lastLiveAngle:Number(liveNative.current_angle),
+                                    mismatchFrames:0};
                                 renderNative();
                                 var instruction:String =
                                     nativePreviewMessage(liveNative, preview);
@@ -1853,14 +1916,40 @@ package {
                     }
                 }
                 if (nativeDisplay != null && !requested && !shown) {
+                    // readState() deliberately returns null after firing, so
+                    // check the ORIGINAL crosshair before invalidating it.
+                    // A stale battle key is NOT a real-shot outcome.
+                    var activeAim:Boolean = true;
+                    try {
+                        var aimingCrosshair:Object =
+                            nativeDisplay.state.unit.weapon.getCurrentCrosshair();
+                        activeAim = aimingCrosshair != null &&
+                            Boolean(aimingCrosshair.isActive());
+                    } catch (aimReadError:Error) {
+                        activeAim = false;
+                    }
+                    if (!activeAim) {
+                        observeNativeShotTransition();
+                        return;
+                    }
                     var previewState:Object = readState();
                     if (!previewState ||
                         previewState.scene !== nativeDisplay.state.scene ||
                         previewState.key != nativeDisplay.state.key) {
-                        nativeDisplay = null;
-                        FugasDiagnostics.clearPaths();
-                        FugasDiagnostics.setStatus("Native preview stale: battle changed.");
+                        nativeDisplay.mismatchFrames =
+                            int(nativeDisplay.mismatchFrames) + 1;
+                        if (int(nativeDisplay.mismatchFrames) >= 15) {
+                            nativeDisplay = null;
+                            FugasDiagnostics.clearPaths();
+                            FugasDiagnostics.setStatus(
+                                "Native aiming snapshot changed without a " +
+                                "confirmed shot. Refresh aim; this is NOT " +
+                                "evidence of drowning or survival.");
+                        }
                     } else {
+                        nativeDisplay.mismatchFrames = 0;
+                        nativeDisplay.lastLiveAngle =
+                            Number(previewState.current_angle);
                         // Camera pan/zoom can change the viewport even while
                         // world state remains stable. Reproject every frame.
                         renderNative();

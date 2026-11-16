@@ -278,6 +278,7 @@ package {
                 taps_up:Math.max(0,-int(f.candidate.taps)),
                 taps_down:Math.max(0,int(f.candidate.taps)),
                 target:String(job.target_id), impact:f.impact,
+                impact_velocity:[f.dx,f.dy], impact_victim:f.victim,
                 trajectory:f.path, fall_path:[],
                 estimated_main_damage:Number(job.best_rank),
                 angles_checked:int(job.checked),

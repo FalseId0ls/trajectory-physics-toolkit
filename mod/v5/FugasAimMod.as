@@ -415,6 +415,20 @@ package {
             return result;
         }
 
+        /**
+         * Explicit developer-only experiment: replay recorded crater events on
+         * cloned ORIGINAL terrain bitmaps. Does NOT fire or step game physics.
+         * Probe schema: {x:int, y:int, expected_solid:Boolean}.
+         * This entry point is deliberately not connected to the Aim button.
+         */
+        public static function runNativeGroundBreakerTerrainProbe(
+                recordedExplosions:Array, groundPixelProbes:Array):Object {
+            if (originalGroundTileData == null)
+                return {status:"unsupported", reason:"ground tile hook not initialized"};
+            return FugasNativeTerrainProbe.replay(
+                rgbTileDescriptors(), recordedExplosions, groundPixelProbes);
+        }
+
         private static function originalRgbAt(c:Object, x:int, y:int):uint {
             var current:Object = c.rgbCurrentTile;
             if (current == null || x < current.x || x >= current.x + current.width ||

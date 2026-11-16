@@ -17,6 +17,8 @@ package {
         private static var nativeStage:Stage;
         private static var layer:Sprite;
         private static var button:Sprite;
+        private static var nativeButton:Sprite;
+        private static var nativePreviewAction:Function;
         private static var targetPanel:Sprite;
         private static var targetCallback:Function;
         private static var targetIds:Array = [];
@@ -60,6 +62,20 @@ package {
             button.addChild(label);
             button.addEventListener(MouseEvent.CLICK, onClick);
             layer.addChild(button);
+            nativeButton = new Sprite();
+            nativeButton.buttonMode = true;
+            nativeButton.mouseChildren = false;
+            nativeButton.graphics.beginFill(0x455A64, .95);
+            nativeButton.graphics.drawRoundRect(0, 0, 180, 42, 12);
+            nativeButton.graphics.endFill();
+            var previewLabel:TextField = field(17, 0xFFFFFF);
+            previewLabel.text = "Native preview";
+            previewLabel.width = 172;
+            previewLabel.height = 32;
+            previewLabel.x = 10; previewLabel.y = 7;
+            nativeButton.addChild(previewLabel);
+            nativeButton.addEventListener(MouseEvent.CLICK, onNativeClick);
+            layer.addChild(nativeButton);
             targetPanel = new Sprite();
             targetPanel.visible = false;
             targetPanel.mouseEnabled = true;
@@ -98,6 +114,7 @@ package {
         private static function layout(event:Event = null):void {
             if (!nativeStage) return;
             button.x = 16; button.y = Math.max(94, nativeStage.stageHeight - 66);
+            nativeButton.x = 16; nativeButton.y = Math.max(48, button.y - 50);
             if (targetPanel) {
                 targetPanel.x = button.x;
                 targetPanel.y = Math.max(84, button.y - targetPanel.height - 6);
@@ -133,6 +150,19 @@ package {
         }
 
         public static function setAction(callback:Function):void { action = callback; }
+
+        /** Separate opt-in preview; the normal Aim action still uses Python. */
+        public static function setNativePreviewAction(callback:Function):void {
+            nativePreviewAction = callback;
+        }
+
+        private static function onNativeClick(event:MouseEvent):void {
+            event.stopPropagation();
+            if (nativePreviewAction != null) {
+                try { nativePreviewAction(); }
+                catch (error:Error) { report(error); }
+            }
+        }
 
         /**
          * HP is the visible label; the unit ID remains the unique key even
@@ -244,6 +274,7 @@ package {
                 hideTargets();
             }
             button.visible = controlsVisible;
+            nativeButton.visible = controlsVisible;
             status.visible = controlsVisible;
         }
 

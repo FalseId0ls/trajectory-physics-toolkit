@@ -148,6 +148,9 @@ package {
                 FugasDiagnostics.setStatus("Native search needs all original ground tiles.");
                 return;
             }
+            // A source RNG snapshot is not frozen until actual firing.
+            nativeDisplay.modelRngState = {seed:Number(rng.seed),
+                                           counter:int(rng.counter)};
             nativeFullJob = FugasNativeShotSearch.begin(
                 live, tiles, nativeDisplay.hits,
                 String(nativeDisplay.result.target), rng,
@@ -985,7 +988,9 @@ package {
                          " | MODELED DROWNING (NOT VERIFIED)" :
                          " | not drowned in model") +
                         ". NOT a validated drowning recommendation.";
-                    if (full)
+                    if (full) {
+                        message += "\nRNG sampled BEFORE firing, not locked to " +
+                            "fire-time. This drowning hypothesis is NOT guaranteed.";
                         message += "\nAll-shard models " + int(result.completed) +
                             "/" + int(result.search_hits) +
                             ", modeled drown candidates " +
@@ -993,6 +998,7 @@ package {
                             ", unresolved/unsafe " +
                             int(result.failed + result.unresolved_main +
                                 result.uncertain_unit_physics + result.modeled_ally_drowned);
+                    }
                 } else {
                     message += "\nSingle-shot model unavailable: " + String(modeled.message);
                 }
@@ -1931,6 +1937,27 @@ package {
                     if (!activeAim) {
                         observeNativeShotTransition();
                         return;
+                    }
+                    // Do not show stale seeded-shard instructions if the
+                    // game's RNG advances while the crosshair is still active.
+                    if (nativeDisplay.modelRngState != null &&
+                        nativeDisplay.modelResult != null &&
+                        nativeDisplay.modelResult.status ==
+                            "experimental_unverified_full_shot_model") {
+                        var currentRng:Object = captureRngState();
+                        if (currentRng == null ||
+                            Number(currentRng.seed) !=
+                                Number(nativeDisplay.modelRngState.seed) ||
+                            int(currentRng.counter) !=
+                                int(nativeDisplay.modelRngState.counter)) {
+                            nativeDisplay = null;
+                            FugasDiagnostics.clearPaths();
+                            FugasDiagnostics.setStatus(
+                                "NATIVE SHARD MODEL INVALIDATED: game RNG " +
+                                "changed before firing. Re-run full search. " +
+                                "No drowning prediction is reliable.");
+                            return;
+                        }
                     }
                     var previewState:Object = readState();
                     if (!previewState ||

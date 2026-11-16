@@ -229,7 +229,10 @@ class SiegeLiveDifferentialTests(unittest.TestCase):
         self.assertIn("onSceneTerrainDamage", client)
         self.assertIn("terrain_damage_events:trace.terrain_damage_events", client)
         self.assertIn("siege-ledger-", bridge)
-        self.assertIn("replay_siege(original, snapshot)", bridge)
+        # The raw snapshot remains untouched, but PR18 replay receives the
+        # same occupancy-only view as the pre-shot scorer.
+        self.assertIn("replay_siege(original_for_compare, snapshot)", bridge)
+        self.assertIn("siege_pr18_occupancy_snapshot(", bridge)
         self.assertIn("different units=%s; first crater mismatch=%s", bridge)
 
     def test_original_source_rng_shard_launch_parity(self):

@@ -1,4 +1,6 @@
 package {
+    import flash.utils.getTimer;
+
     /**
      * EXPERIMENTAL complete single GroundBreaker shot in isolated AIR data.
      *
@@ -386,6 +388,7 @@ package {
         public static function run(state:Object, originalTiles:Array,
                                    impact:Object, targetId:String,
                                    rngState:Object, trace:Boolean = false):Object {
+            var started:int = getTimer();
             var world:Object = null;
             var result:Object = {status:"unsupported",
                 native_game_physics_verified:false,
@@ -470,7 +473,8 @@ package {
                     native_game_physics_verified:false,
                     native_original_raster_verified:false,
                     fire_time_rng_verified:false,
-                    damage_stats_verified:Boolean(replay.all_damage_verified),
+                    damage_stats_verified:Boolean(replay.all_damage_verified) &&
+                        replay.damage_events.length > 0,
                     unit_motion_unverified:unitMotionUnverified,
                     incomplete:Boolean(replay.incomplete),
                     target:String(targetId), target_drowned_model:target.state == "drowned",
@@ -503,6 +507,7 @@ package {
                     }
                 }
             }
+            result.elapsed_ms = getTimer() - started;
             return result;
         }
     }

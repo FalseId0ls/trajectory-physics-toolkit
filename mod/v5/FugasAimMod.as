@@ -150,18 +150,16 @@ package {
                 modeled.status = "unsupported";
                 modeled.message = "Live state/RNG changed during native diagnostic.";
             }
-            if (modeled.status == "experimental_unverified_full_shot_model") {
-                FugasDiagnostics.draw(selected.trajectory,
-                    modeled.target_path is Array ? modeled.target_path : [], []);
-                FugasDiagnostics.setStatus(
-                    "UNVERIFIED PRIVATE SHOT MODEL, NOT AN AIM RECOMMENDATION. " +
-                    "Target " + String(modeled.target_final.state) +
-                    " / modeled HP " + Number(modeled.target_final.hp).toFixed(1) +
-                    " / " + int(modeled.explosion_count) + " explosions. " +
-                    "Source game physics and crater stencil NOT matched.");
-            } else {
-                FugasDiagnostics.setStatus(String(modeled.message));
-            }
+            nativeDisplay.modelResult = modeled;
+            if (modeled.status == "experimental_unverified_full_shot_model" &&
+                modeled.target_path is Array)
+                selected.fall_path = modeled.target_path;
+            // The flight and target path are WORLD coordinates. Reuse the
+            // bridge's world-to-native-stage projection (also after zoom/pan).
+            renderNative();
+            var updated:String = nativePreviewMessage(before, selected, modeled);
+            nativeDisplay.lastMessage = updated;
+            FugasDiagnostics.setStatus(updated);
             FugasDiagnostics.mark("Native one-shot model status " + modeled.status);
             return modeled;
         }
@@ -868,9 +866,59 @@ package {
             } catch (error:Error) { fail(error); }
         }
 
+        /** Show usable tap counts from the LIVE crosshair, not snapshot taps.
+         * Main-only preview remains explicitly unverified for shards/drowning. */
+        private static function nativePreviewMessage(state:Object, result:Object,
+                                                     modeled:Object = null):String {
+            var taps:Number = (Number(result.angle) - Number(state.current_angle)) /
+                              (Number(state.direction) * Number(state.angle_step));
+            if (!isFinite(taps) || Math.abs(taps) > 10000)
+                return "NATIVE PREVIEW: current aim is invalid; refresh analysis.";
+            var signed:int = int(Math.round(taps));
+            var message:String = "NATIVE MAIN ONLY | FROM CURRENT AIM: UP " +
+                Math.max(0, -signed) + " / DOWN " + Math.max(0, signed) +
+                " | CHARGE " + int(result.charge) + "/20 (power " +
+                Number(result.power).toFixed(1) + ")" +
+                " | ANGLE " + (Number(result.angle) * 180 / Math.PI).toFixed(1) + " deg";
+            var captured:int = int(result.taps_down) - int(result.taps_up);
+            if (captured != signed)
+                message += "\nAim moved since snapshot: SNAPSHOT UP " +
+                    Math.max(0, -captured) + " / DOWN " + Math.max(0, captured);
+            if (modeled != null) {
+                if (modeled.status == "experimental_unverified_full_shot_model") {
+                    message += "\nUNVERIFIED 11-blast shot model: target " +
+                        String(modeled.target_final.state) + ", HP " +
+                        Number(modeled.target_final.hp).toFixed(1) +
+                        ". NOT a validated drowning recommendation.";
+                } else {
+                    message += "\nSingle-shot model unavailable: " + String(modeled.message);
+                }
+            } else {
+                message += "\nMain blast before armor ~" +
+                    Number(result.estimated_main_damage).toFixed(1) +
+                    " HP; ignores shards/falls/drowning. NOT best full-shot." +
+                    "\nTap Native preview again for experimental single-shot replay.";
+            }
+            if (result.complete_angle_search !== true)
+                message = "INCOMPLETE MAIN TRAJECTORY COVERAGE | " + message;
+            return message;
+        }
+
         private static function render():void {
             if (!shown) return;
-            var scene:Object = shown.state.scene;
+            renderProjected(shown.state, shown.result);
+        }
+
+        private static function renderNative():void {
+            if (!nativeDisplay) return;
+            renderProjected(nativeDisplay.state, nativeDisplay.result);
+        }
+
+        /** Convert WORLD ground pixels into the actual native Stage viewport.
+         * The previous native path drew scene x/y directly into Stage pixels,
+         * causing the cyan line to appear at an unrelated screen location. */
+        private static function renderProjected(state:Object, result:Object):void {
+            var scene:Object = state.scene;
             var origin:Point = scene.stagePointToGroundPoint(new Point(0, 0));
             var ux:Point = scene.stagePointToGroundPoint(new Point(1, 0));
             var uy:Point = scene.stagePointToGroundPoint(new Point(0, 1));
@@ -882,7 +930,6 @@ package {
             var view:Object = starling.viewPort;
             var map:Object = {x:origin.x, y:origin.y, a:a, b:b, c:c, d:d, det:det,
                 view:view, stageWidth:starling.stage.stageWidth, stageHeight:starling.stage.stageHeight};
-            var result:Object = shown.result;
             var circle:Array = [];
             // Siege Destroyer returns the expected TOTAL HP score even
             // when the static-terrain main-shell preview leaves the
@@ -1656,12 +1703,14 @@ package {
                             nativeJob = null;
                             if (preview.status == "native_main_only") {
                                 nativeDisplay = {state:liveNative, result:preview};
-                                FugasDiagnostics.draw(preview.trajectory, [], []);
+                                renderNative();
+                                var instruction:String =
+                                    nativePreviewMessage(liveNative, preview);
+                                nativeDisplay.lastMessage = instruction;
+                                FugasDiagnostics.setStatus(instruction);
+                            } else {
+                                FugasDiagnostics.setStatus(String(preview.message));
                             }
-                            FugasDiagnostics.setStatus(String(preview.message) +
-                                (preview.status == "native_main_only" ?
-                                 "\nTap Native preview again for ONE experimental full-shot model; " +
-                                 "third tap to restart." : ""));
                         } else if (nativeJob.status != "running") {
                             FugasDiagnostics.setStatus(String(nativeJob.message));
                             nativeJob = null;
@@ -1682,6 +1731,17 @@ package {
                         nativeDisplay = null;
                         FugasDiagnostics.clearPaths();
                         FugasDiagnostics.setStatus("Native preview stale: battle changed.");
+                    } else {
+                        // Camera pan/zoom can change the viewport even while
+                        // world state remains stable. Reproject every frame.
+                        renderNative();
+                        var liveMessage:String = nativePreviewMessage(
+                            previewState, nativeDisplay.result,
+                            nativeDisplay.modelResult);
+                        if (liveMessage != nativeDisplay.lastMessage) {
+                            nativeDisplay.lastMessage = liveMessage;
+                            FugasDiagnostics.setStatus(liveMessage);
+                        }
                     }
                     return;
                 }

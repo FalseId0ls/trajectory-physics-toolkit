@@ -835,6 +835,7 @@ package {
 
         private static function sampleGameObjects(trace:Object, sample:Object):void {
             sample.objects = [];
+            sample.game_object_cache = [];
             try {
                 var processor:Object = shown.state.scene.gameObjectProcessor;
                 // Source: Scene.gameObjectProcessor returns _-O1n,
@@ -843,9 +844,23 @@ package {
                 // Both actual AIR traces reported #1069 on the old call.
                 var source:Object = processor.cache.getAllObjects();
                 var recorded:int = 0;
+                var cacheSlot:int = 0;
                 for each (var gameObject:Object in source) {
+                    var slot:int = cacheSlot++;
                     if (!gameObject || Boolean(gameObject.disposed)) continue;
                     var name:String = getQualifiedClassName(gameObject);
+                    // AIR GameObjectProcessor walks this exact cache vector
+                    // before Scene.FRAME dispatch. Read-only source order.
+                    if (sample.game_object_cache.length < 96) {
+                        var cacheId:String = "";
+                        try { cacheId = String(gameObject.getId()); }
+                        catch (ignoredCacheId:Error) {}
+                        sample.game_object_cache.push({
+                            slot:slot, kind:name, id:cacheId
+                        });
+                    } else {
+                        trace.object_cache_cap_exceeded = true;
+                    }
                     if (name.indexOf("weapons.ammo::") < 0 &&
                         name.indexOf("watermelon::") < 0) continue;
                     var ident:String = String(gameObject.getId());
@@ -855,7 +870,7 @@ package {
                     }
                     var uid:uint = traceInstanceId(gameObject);
                     var entry:Object = {
-                        id:ident, trace_uid:uid, kind:name,
+                        id:ident, trace_uid:uid, cache_slot:slot, kind:name,
                         x:Number(gameObject.x), y:Number(gameObject.y),
                         vx:Number(gameObject.speedX), vy:Number(gameObject.speedY),
                         physics:readOriginalPhysParams(gameObject),
@@ -884,6 +899,15 @@ package {
             }
         }
 
+        /** The ORIGINAL processor frame when a live callback fires. */
+        private static function gameSceneFrameAtEvent():Object {
+            try {
+                return int(singletons["_-t"].scene.gameObjectProcessor.getFrameCounter());
+            } catch (ignoredCounter:Error) {
+                return null;
+            }
+        }
+
         // This callback is dispatched by the actual AIR physics object.
         // Hooked event names were checked against the game's §_-61b§ class.
         private static function onGamePhysicsEvent(event:*):void {
@@ -893,6 +917,7 @@ package {
                 var physics:Object = event.currentTarget;
                 trace.events.push({
                     elapsed_ms:getTimer() - int(trace.startMs),
+                    scene_frame:gameSceneFrameAtEvent(),
                     type:String(event.type),
                     object_id:watchedObjectIds[physics],
                     trace_uid:tracePhysicsInstanceIds[physics],
@@ -965,6 +990,7 @@ package {
                 var radius:Number = Number(data.power);
                 trace.terrain_damage_events.push({
                     elapsed_ms:getTimer() - int(trace.startMs),
+                    scene_frame:gameSceneFrameAtEvent(),
                     source_kind:getQualifiedClassName(source),
                     source_object_id:String(source.getId()),
                     source_trace_uid:traceInstanceId(source),
@@ -1020,6 +1046,7 @@ package {
                 } catch (ignoredVictimPosition:Error) { }
                 trace.damage_events.push({
                     elapsed_ms:getTimer() - int(trace.startMs),
+                    scene_frame:gameSceneFrameAtEvent(),
                     victim_id:target != null ? String(target.getId()) : "",
                     attacker_id:attacker,
                     source_kind:source != null ? getQualifiedClassName(source) : "",

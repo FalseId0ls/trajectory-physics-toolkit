@@ -94,10 +94,13 @@ package {
 
         /** Explicit opt-in native AIR main-warhead preview (not drowning). */
         public static function requestNativePreview():void {
-            if (nativeDisplay != null) {
+            if (nativeDisplay != null && nativeDisplay.modelReplayDone !== true) {
+                nativeDisplay.modelReplayDone = true;
                 runNativeGroundBreakerSingleShotDiagnostic();
                 return;
             }
+            // A third press restarts the experiment with a fresh target.
+            nativeDisplay = null;
             requestTargetSelection(true, true);
         }
 
@@ -131,8 +134,13 @@ package {
                 vx:Number(selected.impact_velocity[0]),
                 vy:Number(selected.impact_velocity[1]),
                 victim:selected.impact_victim};
+            var tiles:Array = rgbTileDescriptors();
+            if (originalGroundTileData == null ||
+                tiles.length != originalGroundTileData.length)
+                return {status:"unsupported", message:
+                    "Original ground tiles missing: cannot create a complete sandbox."};
             var modeled:Object = FugasNativeShotReplay.run(
-                before, rgbTileDescriptors(), impact, String(selected.target), rng);
+                before, tiles, impact, String(selected.target), rng);
             var after:Object = readState();
             var afterRng:Object = captureRngState();
             if (!after || after.scene !== before.scene || after.unit !== before.unit ||
@@ -1641,7 +1649,9 @@ package {
                                 nativeDisplay = {state:liveNative, result:preview};
                                 FugasDiagnostics.draw(preview.trajectory, [], []);
                             }
-                            FugasDiagnostics.setStatus(String(preview.message));
+                            FugasDiagnostics.setStatus(String(preview.message) +
+                                "\nTap Native preview again for ONE experimental full-shot model; " +
+                                "third tap to restart.");
                         } else if (nativeJob.status != "running") {
                             FugasDiagnostics.setStatus(String(nativeJob.message));
                             nativeJob = null;

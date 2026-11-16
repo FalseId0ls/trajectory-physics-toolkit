@@ -56,5 +56,33 @@ class NativeGroundBreakerProbeSourceTests(unittest.TestCase):
         self.assertNotIn('weapon.fire(', flight)
 
 
+    def test_native_full_shot_is_private_unverified_and_never_scores_aim(self):
+        world = (ROOT / "mod/v5/FugasNativeWorld.as").read_text()
+        shot = (ROOT / "mod/v5/FugasNativeShotReplay.as").read_text()
+        aim = (ROOT / "mod/v5/FugasAimMod.as").read_text()
+        self.assertIn('src.clone()', world)
+        self.assertIn('getPixels(src.rect)', world)
+        self.assertIn('source_unchanged', world)
+        self.assertIn('Scene.hitTestPermanent', world)
+        self.assertIn('tile.bitmap.dispose()', world)
+        self.assertIn('world.explosions.push(', world)
+        self.assertIn('FugasNativeWorld.create(', shot)
+        self.assertIn('FugasNativeWorld.close(world)', shot)
+        self.assertIn('rng_counter_delta', shot)
+        self.assertIn('native_game_physics_verified:false', shot)
+        self.assertIn('native_original_raster_verified:false', shot)
+        self.assertIn('target_drowned_model', shot)
+        self.assertIn('experimental_unverified_full_shot_model', shot)
+        self.assertIn('runNativeGroundBreakerSingleShotDiagnostic()', aim)
+        self.assertIn('UNVERIFIED PRIVATE SHOT MODEL', aim)
+        self.assertNotIn('socket.connect(', shot)
+        self.assertNotIn('SceneGround.drawDamage(', shot)
+        self.assertNotIn('weapon.fire(', shot)
+        # The full-shot model must never be ranked by the main-flight search.
+        search = (ROOT / "mod/v5/FugasNativeFlightSearch.as").read_text()
+        self.assertNotIn('FugasNativeShotReplay.run(', search)
+
+
+
 if __name__ == "__main__":
     unittest.main()

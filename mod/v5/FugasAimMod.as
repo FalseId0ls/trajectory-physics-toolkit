@@ -35,6 +35,11 @@ package {
         private static var shown:Object;
         private static var selectedTarget:String = "";
         private static var rngAtRequest:Object;
+        // Experimental preview runs entirely inside AIR and never opens a socket.
+        // This is source-shaped MAIN FLIGHT only, not native full shot physics.
+        private static var nativePreviewRequested:Boolean = false;
+        private static var nativeJob:Object;
+        private static var nativeDisplay:Object;
         // Captured by a source-level hook in SceneGround.init BEFORE
         // repeatCall() pops its GeneratedTilesData.tileDataArray.
         // TileData.bitmapData is the ORIGINAL CPU bitmap GroundTile.hitTest
@@ -66,6 +71,7 @@ package {
                 singletons.getFlashStage().addEventListener(Event.ENTER_FRAME, onFrame);
                 FugasDiagnostics.setAction(requestAnalysis);
                 FugasDiagnostics.setTargetPickerAction(openTargetPicker);
+                FugasDiagnostics.setNativePreviewAction(requestNativePreview);
                 initialized = true;
                 FugasDiagnostics.mark("analysis button ready");
                 FugasDiagnostics.setStatus("Select a supported weapon, tap Aim menu, then choose an enemy HP.");
@@ -83,10 +89,22 @@ package {
         }
 
         public static function requestAnalysis(alwaysShowTargets:Boolean = false):void {
-            if (requested || pending) {
+            requestTargetSelection(alwaysShowTargets, false);
+        }
+
+        /** Explicit opt-in native AIR main-warhead preview (not drowning). */
+        public static function requestNativePreview():void {
+            requestTargetSelection(true, true);
+        }
+
+        private static function requestTargetSelection(
+                alwaysShowTargets:Boolean, useNativePreview:Boolean):void {
+            if (requested || pending || nativeJob != null) {
                 FugasDiagnostics.setStatus("Analysis already in progress.");
                 return;
             }
+            nativePreviewRequested = useNativePreview;
+            nativeDisplay = null;
             try {
                 // Discard the previous target before choosing a new one. The
                 // selected target also defines the local terrain scan circle.
@@ -141,6 +159,21 @@ package {
                 }
                 if (!found) {
                     FugasDiagnostics.setStatus("Target or battle changed. Open Aim menu again.");
+                    return;
+                }
+                if (nativePreviewRequested) {
+                    nativePreviewRequested = false;
+                    stopWatchingPhysics();
+                    capture = null; shown = null;
+                    FugasDiagnostics.clearPaths();
+                    nativeJob = FugasNativeFlightSearch.begin(state, selectedTarget);
+                    if (nativeJob.status != "running") {
+                        FugasDiagnostics.setStatus(String(nativeJob.message));
+                        nativeJob = null;
+                    } else {
+                        FugasDiagnostics.mark("Native AIR main-shell preview began for target " + selectedTarget);
+                        FugasDiagnostics.setStatus("NATIVE MAIN-SHELL ONLY: scanning legal angles and charges; no bridge.");
+                    }
                     return;
                 }
                 requested = true;
@@ -1530,6 +1563,45 @@ package {
 
         private static function onFrame(event:Event):void {
             try {
+                if (nativeJob != null) {
+                    var liveNative:Object = readState();
+                    if (!liveNative || liveNative.scene !== nativeJob.state.scene ||
+                        liveNative.unit !== nativeJob.state.unit ||
+                        liveNative.key != nativeJob.original_key) {
+                        nativeJob = null;
+                        FugasDiagnostics.clearPaths();
+                        FugasDiagnostics.setStatus("Native preview cancelled: battle changed.");
+                    } else {
+                        FugasNativeFlightSearch.pump(nativeJob, 4);
+                        if (nativeJob.status == "complete") {
+                            var preview:Object = FugasNativeFlightSearch.report(nativeJob);
+                            nativeJob = null;
+                            if (preview.status == "native_main_only") {
+                                nativeDisplay = {state:liveNative, result:preview};
+                                FugasDiagnostics.draw(preview.trajectory, [], []);
+                            }
+                            FugasDiagnostics.setStatus(String(preview.message));
+                        } else if (nativeJob.status != "running") {
+                            FugasDiagnostics.setStatus(String(nativeJob.message));
+                            nativeJob = null;
+                        } else if (int(nativeJob.checked) % 25 == 0) {
+                            FugasDiagnostics.setStatus("Native main-shell preview only: " +
+                                int(nativeJob.checked) + "/" + nativeJob.queue.length +
+                                " candidates; not a drowning prediction.");
+                        }
+                    }
+                }
+                if (nativeDisplay != null && !requested && !shown) {
+                    var previewState:Object = readState();
+                    if (!previewState ||
+                        previewState.scene !== nativeDisplay.state.scene ||
+                        previewState.key != nativeDisplay.state.key) {
+                        nativeDisplay = null;
+                        FugasDiagnostics.clearPaths();
+                        FugasDiagnostics.setStatus("Native preview stale: battle changed.");
+                    }
+                    return;
+                }
                 if (!requested && !shown) return;
                 // On an observed shot, stop showing any previous computed
                 // angle as usable. Capture the real frame-by-frame evidence.

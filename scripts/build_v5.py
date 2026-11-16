@@ -11,7 +11,7 @@ import zlib
 
 from build_mod import ROOT, digest, instruction_template, run, tags, uncompressed
 
-CLASSES = ("FugasAimMod", "FugasDiagnostics")
+CLASSES = ("FugasAimMod", "FugasDiagnostics", "FugasNativeTerrainProbe")
 
 
 def inject(source, reference, instructions):

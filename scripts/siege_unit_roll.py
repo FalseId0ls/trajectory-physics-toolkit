@@ -189,14 +189,24 @@ def step_source_rolling(world, worm, trace_out=None, frame_tick=-1):
         s.stable = engine.stable
         return result
 
+    crawl_fell = False
+
     def move_crawl(s, desired_x):
+        nonlocal crawl_fell
         if engine.x != s.x:
             engine.x = s.x
         if engine.y != s.y:
             engine.y = s.y
         engine.crawling = s.crawling
         def dispatch(kind):
+            nonlocal crawl_fell
+            if kind == "_-2E":
+                crawl_fell = True
             if trace_out is not None:
+                # Game event receivers may stop an active walk; this
+                # adapter records their notification without guessing
+                # input-controller side effects.
+                trace_out["source_crawl_event_unverified"] = True
                 trace_out.setdefault("events", []).append({
                     "frame": frame_tick, "type": "unit_crawl_event",
                     "source_event": kind, "id": worm.ident,
@@ -236,7 +246,7 @@ def step_source_rolling(world, worm, trace_out=None, frame_tick=-1):
     if worm.state not in ("drowned", "lost", "dead"):
         if worm.rolling != 0:
             worm.state = "rolling"
-        elif worm.crawling != 0 and state.stable:
+        elif worm.crawling != 0 and not crawl_fell:
             worm.state = "crawling"
         elif state.stable:
             worm.state = "standing"

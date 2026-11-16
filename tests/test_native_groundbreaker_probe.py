@@ -93,7 +93,7 @@ class NativeGroundBreakerProbeSourceTests(unittest.TestCase):
         self.assertIn('target_drowned_model', shot)
         self.assertIn('experimental_unverified_full_shot_model', shot)
         self.assertIn('runNativeGroundBreakerSingleShotDiagnostic()', aim)
-        self.assertIn('UNVERIFIED PRIVATE SHOT MODEL', aim)
+        self.assertIn('NOT a validated drowning recommendation.', aim)
         self.assertNotIn('socket.connect(', shot)
         self.assertNotIn('SceneGround.drawDamage(', shot)
         self.assertNotIn('weapon.fire(', shot)

@@ -1,4 +1,4 @@
-# Native GroundBreaker isolation POC — stages 1–3 (experimental)
+# Native GroundBreaker isolation POC — stages 1–4 (experimental)
 
 **Status: experimental, NOT a complete native physics replay.** This branch
 creates an independent experimental path without changing the Aim button,
@@ -50,9 +50,11 @@ terrain contact, not for isolated time advancement.
 
 ## Stage 3 — isolated complete-shot MODEL, diagnostic only
 
-A second press on **Native preview**, after finishing stage 2, executes
-`FugasAimMod.runNativeGroundBreakerSingleShotDiagnostic()` on the **one**
-main-warhead candidate chosen by stage 2. It calls:
+The isolated full-shot engine is `FugasNativeShotReplay`. Its legacy
+developer-only entry point
+`FugasAimMod.runNativeGroundBreakerSingleShotDiagnostic()`
+replays **one** chosen impact. The player's second **Native preview** press
+now starts the Stage 4 all-impact search (below). The replay calls:
 
 - `FugasNativeWorld.create` to clone original game terrain bitmap tiles;
   the permanent terrain is read through `Scene.hitTestPermanent`.
@@ -77,20 +79,78 @@ independently from already failing historical Python parity tests.
 Neither successful compilation nor identical end HP in one shot would
 establish cross-map/game physics parity.
 
+## Stage 4 — bounded all-impact full-shot search (wired, opt-in)
+
+The new `FugasNativeShotSearch.as` combines the earlier main flight
+search with the ten-shard+character model.
+
+1. First tap **Native preview**; select a living GroundBreaker target.
+   It scans each legal aim tap and all native charge powers in bounded
+   on-frame work. The cyan line is the best main-warhead *preview*, now
+   projected through the real Starling viewport; it displays live
+   UP/DOWN instructions and charge/power.
+2. Tap **Native preview** again. The full model searches **every known
+   main impact**, **including zero-main-damage shots**, because an indirect
+   shard blast or terrain loss may drown the target. Each candidate
+   uses a private cloned game terrain bitmap and private seeded RNG.
+   One candidate's source-derived unit and shard simulation advances in
+   small frame batches. The UI shows a progress counter.
+3. Tap during the search to **cancel** and dispose the active clone
+   safely; no live weapon is fired or game aim modified. Battle state or
+   captured RNG changes also cancel.
+4. After completion, the display shows the experimental best **modeled**
+   full-shot angle, tap delta relative to current crosshair, charge,
+   damage/HP, whether target was modeled drowned, and the green target
+   trajectory, with the cyan original flight path. It prefers modeled
+   target drowning, refuses to favor shots where an ally was *modeled*
+   drowned, then ranks enemy HP loss, allied HP loss and tap distance.
+5. A further tap starts a fresh main-flight snapshot/target selection.
+
+**Coverage:** Shots without a known main impact or whose physics state
+cannot resolve remain explicitly unknown. `complete_angle_search` is
+false if any candidate failed or the main trajectory left the captured
+bounds. "All known impacts" does not mean the entire AIR world has been
+proven complete. There is **no silent cap** on modeled hit candidates up
+to the source guard of 8000, so the experimental search may be
+computationally expensive on Android. It is frame-batched and cancellable,
+**not multithreaded**.
+
+**Source fidelity:** This is still NOT the isolated original game
+`GenericPhysicModel`, `GrenadePhysicModel`, `UnitPhysicModel` or full
+`Scene` event dispatcher. It omits source rolling/crawling and certain
+listener side effects; the private AIR circle stencil and original terrain
+blend transforms have not been proved pixel-identical. It has no atomic
+fire-time RNG lock. `native_game_physics_verified`,
+`native_drowning_verified` and `source_raster_verified` are **false**.
+The result must be treated as an **experimental candidate for testing**,
+never as verified guaranteed drowning.
+
+The normal Aim button and Python bridge remain unchanged. The native
+search itself uses no bridge/socket.
+
+**Automated validation:** In CI, the modified SWF successfully compiled
+with the pinned Flex/RABCDAsm pipeline; native-source safety tests pass.
+The inherited Python/AIR parity suite still has 11 failures (after the new
+source test is fixed), and the new native all-shot loop is **not yet
+tested on device**. Real-shot verification requires matching each of the
+10 shard trajectories/detonations, crater pixels, per-frame unit motion,
+final HP, and whether water actually killed the target.
+
 ## Current architecture
 
 ```
- Player -> Native preview button
-               |
-               +-- NativeFlightSearch -> all legal angles/charges (main only)
-               |                            |
-               |                            +-- provisional direct-shot preview
-               |
-               +-- NativeShotReplay -> single best main candidate (experimental)
-                          | private original AIR bitmap clones
-                          | private 40-draw seeded shard RNG
-                          | source-shaped unit/shard event replay
-                          +-- unverified model result; no player aim claim
+ Player -> Native preview -> NativeFlightSearch (all legal angle/charge)
+               |                 | all known impact/velocity outcomes
+               |                 +-- main-warhead cyan preview
+               +-- second tap -> NativeShotSearch (cancellable, frame-batched)
+                                      |
+                                      +-- NativeShotReplay for EACH known hit
+                                      |     private AIR terrain bitmap clone
+                                      |     private 40-draw seeded shard RNG
+                                      |     ten shard paths/explosions +
+                                      |     source-shaped unit motion/water
+                                      +-- model-only best full shot and
+                                          green target trajectory (UNVERIFIED)
 
  Player -> Aim menu -> existing Python bridge (unchanged and still needed)
 ```

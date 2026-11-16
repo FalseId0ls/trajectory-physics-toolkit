@@ -1650,8 +1650,9 @@ package {
                                 FugasDiagnostics.draw(preview.trajectory, [], []);
                             }
                             FugasDiagnostics.setStatus(String(preview.message) +
-                                "\nTap Native preview again for ONE experimental full-shot model; " +
-                                "third tap to restart.");
+                                (preview.status == "native_main_only" ?
+                                 "\nTap Native preview again for ONE experimental full-shot model; " +
+                                 "third tap to restart." : ""));
                         } else if (nativeJob.status != "running") {
                             FugasDiagnostics.setStatus(String(nativeJob.message));
                             nativeJob = null;

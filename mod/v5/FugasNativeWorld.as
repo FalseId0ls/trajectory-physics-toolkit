@@ -26,12 +26,16 @@ package {
                 explosions:[], source_unchanged:false,
                 native_original_stencil_verified:false};
             try {
+                var totalPixels:Number = 0;
                 for each (var tile:Object in originalTiles) {
                     if (tile == null || !(tile.bitmap is BitmapData))
                         throw new Error("invalid original TileData bitmap");
                     var src:BitmapData = tile.bitmap as BitmapData;
                     if (int(tile.width) != src.width || int(tile.height) != src.height)
                         throw new Error("terrain tile dimensions changed");
+                    totalPixels += Number(src.width) * Number(src.height);
+                    if (totalPixels > 8 * 1024 * 1024)
+                        throw new Error("native clone would exceed 8M terrain pixels");
                     var pixels:ByteArray = src.getPixels(src.rect);
                     world.tiles.push({x:int(tile.x), y:int(tile.y),
                                       source:src, bitmap:src.clone(),

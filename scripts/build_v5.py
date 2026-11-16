@@ -195,7 +195,8 @@ def main():
         run(tools / "rabcdasm", work / "v5-0.abc")
         rebuilt = work / "v5-0"
         allowed = {Path(name) for name in ("Application.class.asasm", "MobileMain.class.asasm",
-                   "FugasAimMod.class.asasm", "FugasAimMod.script.asasm",\n                   "FugasNativeTerrainProbe.class.asasm", "FugasNativeTerrainProbe.script.asasm",
+                   "FugasAimMod.class.asasm", "FugasAimMod.script.asasm",
+                   "FugasNativeTerrainProbe.class.asasm", "FugasNativeTerrainProbe.script.asasm",
                    "FugasNativeFlightSearch.class.asasm", "FugasNativeFlightSearch.script.asasm")}
         allowed.add(ground_path.relative_to(game))
         unrelated = [str(path) for path, before in old.items() if path not in allowed and

@@ -46,6 +46,8 @@ package {
                 close(world);
                 throw error;
             }
+            // Flex 11.1 does not infer that a caught, rethrown Error exits.
+            return null;
         }
 
         /** Original GroundTile.hitTest uses RGB getPixel()!=0. */

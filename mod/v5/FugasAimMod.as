@@ -906,6 +906,8 @@ package {
             } catch (ignoredCounter:Error) {
                 return null;
             }
+            // Flex's flow analysis does not prove catch/try return exhaustively.
+            return null;
         }
 
         // This callback is dispatched by the actual AIR physics object.

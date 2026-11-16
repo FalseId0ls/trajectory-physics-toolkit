@@ -476,7 +476,7 @@ package {
                     target:String(targetId), target_drowned_model:target.state == "drowned",
                     target_final:{x:target.x, y:target.y, hp:target.hp,
                                   state:target.state},
-                    final_units:allUnits, shard_spawns:launches,
+                    final_units:allUnits, target_path:target.path, shard_spawns:launches,
                     rng_after:{seed:rng.seed,counter:rng.counter},
                     rng_counter_delta:int(rng.counter - counterBefore),
                     explosion_count:replay.explosions.length,

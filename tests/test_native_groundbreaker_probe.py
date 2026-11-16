@@ -97,6 +97,8 @@ class NativeGroundBreakerProbeSourceTests(unittest.TestCase):
         self.assertIn('sample.impact[0]', search)
         self.assertIn('sample.velocity[0]', search)
         self.assertIn('job.hits.push({', flight)
+        self.assertIn('if (flight.impact != null && (job.best == null', flight)
+        self.assertNotIn('if (rank > 0 && (job.best == null', flight)
         self.assertIn('including zero direct HP', flight)
         self.assertIn('traceCandidate(state:Object', flight)
         self.assertIn('FugasNativeFlightSearch.traceCandidate(', search)

@@ -158,6 +158,58 @@ final HP, and whether water actually killed the target.
 `main` and PR #19 are not changed. This is **not** a bridgeless replacement
 for the player-facing GroundBreaker drowning assistant yet.
 
+## Stage 5 — real AIR post-shot observation (read-only)
+
+A real shot or crosshair deactivation makes the normal `readState()`
+unavailable because it requires a stable local aiming turn. Previously the
+native preview immediately cleared and displayed the misleading generic
+`Native preview stale: battle changed.` message. That says **nothing**
+about what happened to the enemy.
+
+The new `FugasNativeShotObserver.as` is independent of the Python bridge:
+
+- When the original crosshair becomes inactive after a displayed native
+  preview, start a *read-only* gameMaster/Scene target observer.
+- Sample actual target HP, x/y, speed and stable state while original
+  game physics continue. Wait for 18 stable scene+target frames and
+  at least 3 seconds; give up after 15 seconds rather than invent an
+  outcome. A present, stable target with positive HP = **confirmed
+  observed survival**. An absent unit is **UNKNOWN**, not proof of
+  drowning or HP death.
+- Compare **actual survival** with an available experimental full-shot
+  modeled-drowned flag, and explicitly mark model-versus-game disagreement
+  when observed survival contradicts modeled drowning. Distinguish the
+  main-only preview (which never predicts drowning).
+- Record the last observed crosshair angle for a **non-atomic**
+  angle-consistency check. Neither exact firing charge nor the fire-time
+  RNG value is proven by this observer, so mismatches are not ascribed
+  solely to physics.
+- Write a data-only report to AIR SharedObject
+  `fugas_native_last_observation_v1`, and show a real-game status message
+  such as `REAL GAME: target SURVIVED ...` instead of `preview stale`.
+- If the game map/Scene is replaced or target sample is missing,
+  show `UNKNOWN`; never infer drowning.
+- In the existing native model display, if the saved seed/counter
+  advances before the crosshair becomes inactive, invalidate the
+  provisional shard result and ask for a new search rather than displaying
+  a stale seed-conditioned angle.
+
+**Important limitations:** A crosshair transition can also occur without
+a real shot. The observer does not atomically intercept the firing
+instruction and cannot know fire-time charge. Recorded target survival
+is positive evidence; target disappearance is not a cause-of-death
+diagnosis. It also does not make the modeled shard/terrain/unit
+physics source-identical. This is a diagnostic step to isolate false
+drowning predictions, NOT proof that such predictions are now fixed.
+
+**Screenshot regression (2026-11-16):** Worm9 was visible alive at
+**469 HP** after following a native angle, while the UI merely reported
+`Native preview stale: battle changed`. The screenshot supports
+survival; it does not establish which particular native candidate
+was selected, its exact predicted terminal status, its fire-time RNG,
+or whether the last firing angle/charge matched. The observer gathers
+this evidence on subsequent tests.
+
 ## One-shot test data
 
 The first saved GroundBreaker live shot in PR #19 records:

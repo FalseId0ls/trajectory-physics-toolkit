@@ -39,6 +39,7 @@ package {
         // This is source-shaped MAIN FLIGHT only, not native full shot physics.
         private static var nativePreviewRequested:Boolean = false;
         private static var nativeJob:Object;
+        private static var nativeFullJob:Object;
         private static var nativeDisplay:Object;
         // Captured by a source-level hook in SceneGround.init BEFORE
         // repeatCall() pops its GeneratedTilesData.tileDataArray.
@@ -92,16 +93,67 @@ package {
             requestTargetSelection(alwaysShowTargets, false);
         }
 
-        /** Explicit opt-in native AIR main-warhead preview (not drowning). */
+        /**
+         * First tap: main-flight search; second tap: full ten-shard search.
+         * Tapping again while a full search is in progress CANCELS it.
+         * After completion, another tap restarts with a fresh opponent.
+         */
         public static function requestNativePreview():void {
-            if (nativeDisplay != null && nativeDisplay.modelReplayDone !== true) {
-                nativeDisplay.modelReplayDone = true;
-                runNativeGroundBreakerSingleShotDiagnostic();
+            if (nativeFullJob != null) {
+                FugasNativeShotSearch.cancel(nativeFullJob);
+                nativeFullJob = null;
+                if (nativeDisplay != null) nativeDisplay.modelReplayDone = false;
+                FugasDiagnostics.setStatus(
+                    "Native full-shot search cancelled. Tap again to restart.");
                 return;
             }
-            // A third press restarts the experiment with a fresh target.
+            if (nativeDisplay != null && nativeDisplay.modelReplayDone !== true) {
+                startNativeFullSearch();
+                return;
+            }
             nativeDisplay = null;
             requestTargetSelection(true, true);
+        }
+
+        /** Evaluate ALL known flight impacts, including zero direct damage.
+         * No external socket, no live weapon launch or game RNG advance. */
+        private static function startNativeFullSearch():void {
+            if (nativeDisplay == null || nativeDisplay.hits == null) return;
+            var live:Object = readState();
+            if (live == null || live.scene !== nativeDisplay.state.scene ||
+                live.unit !== nativeDisplay.state.unit ||
+                live.key != nativeDisplay.state.key) {
+                FugasDiagnostics.setStatus("Native snapshot stale; choose target again.");
+                nativeDisplay = null;
+                FugasDiagnostics.clearPaths();
+                return;
+            }
+            var rng:Object = captureRngState();
+            if (rng == null) {
+                FugasDiagnostics.setStatus("Native search needs captured game RNG.");
+                return;
+            }
+            var tiles:Array = rgbTileDescriptors();
+            if (originalGroundTileData == null ||
+                tiles.length != originalGroundTileData.length) {
+                FugasDiagnostics.setStatus("Native search needs all original ground tiles.");
+                return;
+            }
+            nativeFullJob = FugasNativeShotSearch.begin(
+                live, tiles, nativeDisplay.hits,
+                String(nativeDisplay.result.target), rng,
+                int(nativeDisplay.mainTotal), int(nativeDisplay.mainUnknown));
+            if (nativeFullJob.status != "running") {
+                FugasDiagnostics.setStatus(String(nativeFullJob.message));
+                nativeFullJob = null;
+                return;
+            }
+            nativeDisplay.modelReplayDone = true;
+            FugasDiagnostics.mark("Native all-shard model search started: " +
+                nativeFullJob.hits.length + " known main impacts");
+            FugasDiagnostics.setStatus("EXPERIMENTAL NATIVE FULL-SHOT SEARCH: " +
+                nativeFullJob.hits.length + " candidates, ten shards each. " +
+                "No Python; tap Native preview again to cancel.");
         }
 
         /**
@@ -166,7 +218,8 @@ package {
 
         private static function requestTargetSelection(
                 alwaysShowTargets:Boolean, useNativePreview:Boolean):void {
-            if (requested || pending || nativeJob != null) {
+            if (requested || pending || nativeJob != null ||
+                nativeFullJob != null) {
                 FugasDiagnostics.setStatus("Analysis already in progress.");
                 return;
             }
@@ -875,7 +928,10 @@ package {
             if (!isFinite(taps) || Math.abs(taps) > 10000)
                 return "NATIVE PREVIEW: current aim is invalid; refresh analysis.";
             var signed:int = int(Math.round(taps));
-            var message:String = "NATIVE MAIN ONLY | FROM CURRENT AIM: UP " +
+            var full:Boolean = result.status == "experimental_full_shot_search";
+            var message:String = (full ?
+                "EXPERIMENTAL ALL-SHARD MODEL" : "NATIVE MAIN ONLY") +
+                " | FROM CURRENT AIM: UP " +
                 Math.max(0, -signed) + " / DOWN " + Math.max(0, signed) +
                 " | CHARGE " + int(result.charge) + "/20 (power " +
                 Number(result.power).toFixed(1) + ")" +
@@ -886,10 +942,21 @@ package {
                     Math.max(0, -captured) + " / DOWN " + Math.max(0, captured);
             if (modeled != null) {
                 if (modeled.status == "experimental_unverified_full_shot_model") {
-                    message += "\nUNVERIFIED 11-blast shot model: target " +
+                    message += "\nUNVERIFIED 11-blast model: target " +
                         String(modeled.target_final.state) + ", HP " +
                         Number(modeled.target_final.hp).toFixed(1) +
+                        (modeled.target_drowned_model === true ?
+                         " | MODELED DROWNING (NOT VERIFIED)" :
+                         " | not drowned in model") +
                         ". NOT a validated drowning recommendation.";
+                    if (full)
+                        message += "\nAll-shard models " + int(result.completed) +
+                            "/" + int(result.search_hits) +
+                            ", modeled drown candidates " +
+                            int(result.modeled_drown_candidates) +
+                            ", unresolved/unsafe " +
+                            int(result.failed + result.unresolved_main +
+                                result.uncertain_unit_physics + result.modeled_ally_drowned);
                 } else {
                     message += "\nSingle-shot model unavailable: " + String(modeled.message);
                 }
@@ -897,7 +964,8 @@ package {
                 message += "\nMain blast before armor ~" +
                     Number(result.estimated_main_damage).toFixed(1) +
                     " HP; ignores shards/falls/drowning. NOT best full-shot." +
-                    "\nTap Native preview again for experimental single-shot replay.";
+                    "\nTap Native preview again to search ALL known impacts " +
+                    "with ten shards and character falls (slow, cancellable).";
             }
             if (result.complete_angle_search !== true)
                 message = "INCOMPLETE MAIN TRAJECTORY COVERAGE | " + message;
@@ -1688,6 +1756,61 @@ package {
 
         private static function onFrame(event:Event):void {
             try {
+                if (nativeFullJob != null) {
+                    var currentFull:Object = readState();
+                    var rngFull:Object = captureRngState();
+                    if (!currentFull ||
+                        currentFull.scene !== nativeFullJob.state.scene ||
+                        currentFull.unit !== nativeFullJob.state.unit ||
+                        currentFull.key != nativeFullJob.state.key ||
+                        rngFull == null ||
+                        Number(rngFull.seed) != Number(nativeFullJob.original_rng.seed) ||
+                        int(rngFull.counter) != int(nativeFullJob.original_rng.counter)) {
+                        FugasNativeShotSearch.cancel(nativeFullJob);
+                        nativeFullJob = null;
+                        nativeDisplay = null;
+                        FugasDiagnostics.clearPaths();
+                        FugasDiagnostics.setStatus(
+                            "Native full-shot search invalidated: battle/RNG changed.");
+                        return;
+                    }
+                    FugasNativeShotSearch.pump(nativeFullJob, 4);
+                    if (nativeFullJob.status == "complete") {
+                        var fullReport:Object =
+                            FugasNativeShotSearch.report(nativeFullJob);
+                        nativeFullJob = null;
+                        if (fullReport.status == "experimental_full_shot_search") {
+                            nativeDisplay.result = fullReport;
+                            nativeDisplay.modelResult = fullReport.modeled;
+                            nativeDisplay.modelReplayDone = true;
+                            renderNative();
+                            var fullInstructions:String = nativePreviewMessage(
+                                currentFull, fullReport, fullReport.modeled);
+                            nativeDisplay.lastMessage = fullInstructions;
+                            FugasDiagnostics.setStatus(fullInstructions);
+                            FugasDiagnostics.mark("Native model full-shot search done");
+                        } else {
+                            FugasDiagnostics.setStatus(String(fullReport.message));
+                        }
+                    } else if (nativeFullJob.status != "running") {
+                        FugasDiagnostics.setStatus(String(nativeFullJob.message));
+                        nativeFullJob = null;
+                    } else {
+                        if (int(nativeFullJob.completed) >=
+                            int(nativeFullJob.lastReported) + 5) {
+                            nativeFullJob.lastReported = int(nativeFullJob.completed);
+                            FugasDiagnostics.setStatus(
+                                "UNVERIFIED full-shot search (10 shards each) " +
+                                int(nativeFullJob.completed) + "/" +
+                                int(nativeFullJob.hits.length) +
+                                " | modeled drowning candidates " +
+                                int(nativeFullJob.modeled_drowned) +
+                                " | tap Native preview to cancel.");
+                        }
+                        renderNative();
+                    }
+                    return;
+                }
                 if (nativeJob != null) {
                     var liveNative:Object = readState();
                     if (!liveNative || liveNative.scene !== nativeJob.state.scene ||
@@ -1700,9 +1823,15 @@ package {
                         FugasNativeFlightSearch.pump(nativeJob, 4);
                         if (nativeJob.status == "complete") {
                             var preview:Object = FugasNativeFlightSearch.report(nativeJob);
+                            var hitSamples:Array = nativeJob.hits;
+                            var totalMain:int = nativeJob.queue.length;
+                            var mainUnknown:int = nativeJob.unknown;
                             nativeJob = null;
                             if (preview.status == "native_main_only") {
-                                nativeDisplay = {state:liveNative, result:preview};
+                                nativeDisplay = {state:liveNative, result:preview,
+                                    hits:hitSamples, mainTotal:totalMain,
+                                    mainUnknown:mainUnknown,
+                                    modelReplayDone:false};
                                 renderNative();
                                 var instruction:String =
                                     nativePreviewMessage(liveNative, preview);

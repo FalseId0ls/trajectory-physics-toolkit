@@ -56,6 +56,25 @@ class NativeGroundBreakerProbeSourceTests(unittest.TestCase):
         self.assertNotIn('weapon.fire(', flight)
 
 
+    def test_native_overlay_projects_ground_coordinates_and_shows_current_taps(self):
+        aim = self.mod
+        self.assertIn('renderProjected(shown.state, shown.result)', aim)
+        self.assertIn('renderProjected(nativeDisplay.state, nativeDisplay.result)', aim)
+        self.assertIn('scene.stagePointToGroundPoint(new Point(0, 0))', aim)
+        self.assertIn('starling.viewPort', aim)
+        self.assertIn('FugasDiagnostics.draw(project(result.trajectory, map)', aim)
+        self.assertNotIn('FugasDiagnostics.draw(preview.trajectory, [], [])', aim)
+        self.assertNotIn('FugasDiagnostics.draw(selected.trajectory,', aim)
+        self.assertIn('renderNative();', aim)
+        self.assertIn('FROM CURRENT AIM: UP ', aim)
+        self.assertIn(' / DOWN ', aim)
+        self.assertIn('CHARGE ', aim)
+        self.assertIn('Number(state.current_angle)', aim)
+        self.assertIn('Number(state.direction) * Number(state.angle_step)', aim)
+        self.assertIn('nativeDisplay.modelResult', aim)
+        self.assertIn('previewState, nativeDisplay.result,', aim)
+        self.assertIn('INCOMPLETE MAIN TRAJECTORY COVERAGE', aim)
+
     def test_native_full_shot_is_private_unverified_and_never_scores_aim(self):
         world = (ROOT / "mod/v5/FugasNativeWorld.as").read_text()
         shot = (ROOT / "mod/v5/FugasNativeShotReplay.as").read_text()

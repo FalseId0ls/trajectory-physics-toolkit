@@ -1376,6 +1376,8 @@ package {
                     damage_events_truncated:trace.damage_events_truncated,
                     ammo_seen:trace.ammo_seen,
                     object_cap_exceeded:trace.object_cap_exceeded,
+                    object_cache_cap_exceeded:
+                        trace.object_cache_cap_exceeded === true,
                     event_capture_error:trace.event_capture_error,
                     object_sample_error:trace.object_sample_error,
                     events_truncated:trace.events_truncated

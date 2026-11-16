@@ -1,4 +1,4 @@
-# Native GroundBreaker isolation POC — stage 1 (terrain only)
+# Native GroundBreaker isolation POC — stages 1–3 (experimental)
 
 **Status: experimental, NOT a complete native physics replay.** This branch
 creates an independent experimental path without changing the Aim button,
@@ -25,6 +25,78 @@ to each blast. It does **not** reuse the original game `damageShape` object
 or its transforms, and does not execute native `GrenadePhysicModel`,
 `UnitPhysicModel`, `Scene` events or damage listeners. Thus even its native
 AIR raster should **not** be called byte-identical to original game craters.
+
+
+## Stage 2 — in-game native flight search (wired, opt-in)
+
+The patch now includes `FugasNativeFlightSearch.as` and a **Native preview**
+button next to the normal **Aim menu**. This button uses no socket/bridge.
+After the player chooses a GroundBreaker target it:
+
+1. Enumerates every legal aim tap for both facing directions as applicable,
+   and each of the 1–20 charge inputs (deduplicating equal native powers).
+2. Uses the game's `weapon.getBarrelPoint(angle)` and native power mapping.
+3. Uses the **live game's read-only** `Scene.hitTestPoint` to locate
+   main-projectile contacts, with an AVM2-like frame/substep motion port.
+4. Runs in bounded chunks across `ENTER_FRAME` updates to keep the UI
+   responsive. If battle state changes, it is cancelled.
+5. Scores **only nominal main-warhead direct blast damage**, before armor,
+   shards, knockback or water. The display explicitly says it is NOT the
+   best complete-shot trajectory and cannot predict drowning.
+
+**This is a partial native calculation**, not native `GenericPhysicModel`.
+It does not prove original physics parity. The real game method is used for
+terrain contact, not for isolated time advancement.
+
+## Stage 3 — isolated complete-shot MODEL, diagnostic only
+
+A second press on **Native preview**, after finishing stage 2, executes
+`FugasAimMod.runNativeGroundBreakerSingleShotDiagnostic()` on the **one**
+main-warhead candidate chosen by stage 2. It calls:
+
+- `FugasNativeWorld.create` to clone original game terrain bitmap tiles;
+  the permanent terrain is read through `Scene.hitTestPermanent`.
+- `FugasNativeShotReplay.run` to replay the snapshot-conditioned game LCG,
+  ten deterministic `BouncingShard` launches, 11 separate crater events,
+  source-shaped shard contact/fuse timing, physical HP/impulse math, and
+  character falls/water detection.
+- `FugasNativeWorld.close` to verify source tiles have not changed, release
+  all private bitmap clones, and reject results if the live scene or RNG
+  has drifted.
+
+**Critical:** this is a *port of source-shaped equations in ActionScript*,
+not cloned native game `UnitPhysicModel`, `GrenadePhysicModel`, or the
+full `Scene` event dispatcher. It still has unresolved rolling/crawling
+and original damage-stencil parity. It may report experimental modeled
+drowning, but is explicitly barred from claiming verified drowning or
+from choosing the player-facing best *full* trajectory.
+
+Use the source-level tests in `tests/test_native_groundbreaker_probe.py`
+for basic safety regressions. CI now attempts to compile the native classes,
+independently from already failing historical Python parity tests.
+Neither successful compilation nor identical end HP in one shot would
+establish cross-map/game physics parity.
+
+## Current architecture
+
+```
+ Player -> Native preview button
+               |
+               +-- NativeFlightSearch -> all legal angles/charges (main only)
+               |                            |
+               |                            +-- provisional direct-shot preview
+               |
+               +-- NativeShotReplay -> single best main candidate (experimental)
+                          | private original AIR bitmap clones
+                          | private 40-draw seeded shard RNG
+                          | source-shaped unit/shard event replay
+                          +-- unverified model result; no player aim claim
+
+ Player -> Aim menu -> existing Python bridge (unchanged and still needed)
+```
+
+`main` and PR #19 are not changed. This is **not** a bridgeless replacement
+for the player-facing GroundBreaker drowning assistant yet.
 
 ## One-shot test data
 

@@ -714,35 +714,42 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
     explode(world, impact.x, impact.y, main_crater, main_damage, main_damage_radius,
             states, shards, victim=impact.victim, trace_out=trace_out,
             frame_tick=-1, attacker_stats=attacker_stats)
-    # Source: BouncingShard registers onFrame during the main collision.
-    # The current scene FRAME dispatch runs after this spawn/warhead
-    # callback, decrementing clock once BEFORE any shard physics update.
-    # Previously the Python replay counted only movement frames, making
-    # EVERY shard detonate one movement frame late. AIR snapshot 2 proves
-    # the original first fuse 40 explodes after 39 movement updates:
-    # (1460,1096), not Python's old (1458,1099).
-    # Original Scene.FRAME listener also runs on the spawn frame.
-    # Use BouncingShard.onFrame's actual uint32 decrement and ==0
-    # condition, rather than duplicating an unbounded Python counter.
+    # The original GameObjectProcessor iterates each GameObject.nextState
+    # in cache order and only THEN fires SceneEvent.FRAME. BouncingShard
+    # listeners registered during the GroundBreaker collision run on that
+    # SAME spawn frame, before any of their later movement calls. Use the
+    # shared source scheduler instead of duplicating event semantics here.
     from avm2_shard_events import shard_frame_tick
-    for shard in shards:
-        shard.fuse, _ = shard_frame_tick(shard.fuse, disposed=not shard.live)
+    from avm2_scene_schedule import GroundBreakerSceneScheduler
+
+    def advance_unit(unit, frame):
+        step_worm(world, unit, gravity, trace_out, frame)
+
+    def advance_shard(index, shard, frame):
+        step_shard(world, shard, gravity, trace_out, frame, index)
+
+    def on_scene_frame(index, shard, frame):
+        shard.fuse, expired = shard_frame_tick(shard.fuse)
+        if expired:
+            if trace_out is not None and trace_out.get("include_event_order"):
+                trace_out.setdefault("source_event_order", []).append({
+                    "frame": frame, "phase": "inflictDamage",
+                    "kind": "BouncingShard", "id": index,
+                })
+            # Source BouncingShard.onFrame calls inflictDamage BEFORE
+            # setting disposed=true and removing its FRAME listener.
+            explode(world, shard.x, shard.y, SHARD_CRATER, SHARD_DAMAGE,
+                    SHARD_DAMAGE_RADIUS, states, shards,
+                    trace_out=trace_out, frame_tick=frame,
+                    attacker_stats=attacker_stats)
+            shard.live = False
+
+    scheduler = GroundBreakerSceneScheduler(
+        states, shards, advance_unit, advance_shard,
+        on_scene_frame, trace_out)
+    scheduler.main_collision_spawn_frame()
     for _frame in range(MAX_FRAMES):
-        for state in states:
-            step_worm(world, state, gravity, trace_out, _frame)
-        for shard_index, shard in enumerate(shards):
-            step_shard(world, shard, gravity, trace_out, _frame, shard_index)
-        live_shards = False
-        for shard in shards:
-            if shard.live:
-                live_shards = True
-                shard.fuse, expired = shard_frame_tick(shard.fuse)
-                if expired:
-                    shard.live = False
-                    explode(world, shard.x, shard.y, SHARD_CRATER, SHARD_DAMAGE,
-                            SHARD_DAMAGE_RADIUS, states, shards,
-                            trace_out=trace_out, frame_tick=_frame,
-                            attacker_stats=attacker_stats)
+        live_shards = scheduler.advance_frame(_frame)
         if trace_out is not None and trace_out.get("include_frames", True):
             trace_out.setdefault("frames", []).append({
                 "tick": _frame,

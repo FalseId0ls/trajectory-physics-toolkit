@@ -187,6 +187,28 @@ class RecordedGamePhysicsEvents(unittest.TestCase):
         self.assertIsNotNone(result["first_unit_state_mismatch"])
         self.assertFalse(result.get("game_physics_verified", False))
 
+    def test_new_air_swf_records_exact_callback_frames_and_cache_order(self):
+        source = (Path(__file__).resolve().parents[1] /
+                  "mod" / "v5" / "FugasAimMod.as").read_text()
+        self.assertIn("gameSceneFrameAtEvent():Object", source)
+        self.assertGreaterEqual(
+            source.count("scene_frame:gameSceneFrameAtEvent()"), 3)
+        self.assertIn("sample.game_object_cache = []", source)
+        self.assertIn("cache_slot:slot", source)
+        self.assertIn("slot:slot, kind:name, id:cacheId", source)
+        self.assertIn("object_cache_cap_exceeded:", source)
+        # The recorder reads only: no nextState invocation or game setter.
+        snippet = source.split(
+            "private static function sampleGameObjects(", 1)[1].split(
+            "private static function gameSceneFrameAtEvent(", 1)[0]
+        self.assertNotIn("gameObject.nextState()", snippet)
+
+    def test_live_oracle_prefers_exact_callback_frame_over_time_guess(self):
+        from frontier_live_event_oracle import _game_frame_anchor
+        trace = json.loads((FIXTURES / "shot4_trace_compact.json").read_text())
+        trace["terrain_damage_events"][0]["scene_frame"] = 777
+        self.assertEqual(_game_frame_anchor(trace), (777, 0))
+
     def test_frontier_oracle_refuses_mismatched_snapshot_ids(self):
         from frontier_live_event_oracle import compare
         snap = json.loads((FIXTURES / "shot4_snapshot.json").read_text())

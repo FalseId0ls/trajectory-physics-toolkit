@@ -405,7 +405,11 @@ def step_worm(world: World, worm: WormState, gravity: float,
     calls reconstructed UnitPhysicModel terrain responses and cannot
     claim complete AIR Scene/collision-event parity.
     """
-    if worm.use_source_rolling and (worm.rolling != 0 or worm.crawling != 0):
+    if worm.use_source_rolling and (worm.rolling != 0 or (
+            worm.crawling != 0 and worm.state in ("standing", "crawling"))):
+        # After a source ledge-drop event, the AIR controller may cancel
+        # crawling; don't re-enter walking while the unit is already falling.
+        # The event receiver is marked unverified in the replay report.
         from siege_unit_roll import step_source_rolling
         step_source_rolling(world, worm, trace_out, frame_tick)
         return

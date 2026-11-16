@@ -169,6 +169,33 @@ class RecordedGamePhysicsEvents(unittest.TestCase):
         ])
 
 
+    def test_frontier_oracle_reports_first_real_game_unit_divergence(self):
+        from frontier_live_event_oracle import compare
+        # AIR shot4 has dense frame observations: main explosion is
+        # observed in scene frame 521 and model tick0 is scene frame522.
+        snap = json.loads((FIXTURES / "shot4_snapshot.json").read_text())
+        trace = json.loads((FIXTURES / "shot4_trace_compact.json").read_text())
+        result = compare(snap, trace)
+        self.assertEqual(result["game_main_frame_anchor"], 521)
+        self.assertTrue(result["frame_alignment_available"])
+        self.assertGreater(result["observed_unit_frame_pairs"], 0)
+        self.assertEqual(result["observed_explosions"], 11)
+        self.assertEqual(result["modeled_explosions"], 11)
+        self.assertEqual(result["verification"], "NOT_VERIFIED")
+        # The source radius70 still disagrees with real AIR terrain and
+        # therefore some worm frames. Do not disguise this as success.
+        self.assertIsNotNone(result["first_unit_state_mismatch"])
+        self.assertFalse(result.get("game_physics_verified", False))
+
+    def test_frontier_oracle_refuses_mismatched_snapshot_ids(self):
+        from frontier_live_event_oracle import compare
+        snap = json.loads((FIXTURES / "shot4_snapshot.json").read_text())
+        trace = json.loads((FIXTURES / "shot4_trace_compact.json").read_text())
+        trace["snapshot_id"] = 12345678
+        with self.assertRaisesRegex(ValueError, "IDs do not match"):
+            compare(snap, trace)
+
+
 class OriginalUnitMotionTransitions(unittest.TestCase):
     def test_worm_roll_fuse_stop_preserves_fractional_physparams(self):
         world = TestWorld()

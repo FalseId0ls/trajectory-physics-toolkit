@@ -285,7 +285,7 @@ class WormState:
         # After the LAST shard explodes there are no future impulse
         # sources. Standing units are fully resolved, not an excuse
         # to run all 250 frame slots. A falling unit must continue.
-        return self.state not in ("falling", "rolling")
+        return self.state not in ("falling", "rolling", "crawling")
 
 
 @dataclass
@@ -405,7 +405,7 @@ def step_worm(world: World, worm: WormState, gravity: float,
     calls reconstructed UnitPhysicModel terrain responses and cannot
     claim complete AIR Scene/collision-event parity.
     """
-    if worm.use_source_rolling and worm.rolling != 0:
+    if worm.use_source_rolling and (worm.rolling != 0 or worm.crawling != 0):
         from siege_unit_roll import step_source_rolling
         step_source_rolling(world, worm, trace_out, frame_tick)
         return

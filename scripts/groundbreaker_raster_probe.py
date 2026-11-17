@@ -16,12 +16,23 @@ from pathlib import Path
 
 from bridge import Terrain
 from shards import PAD, World
+from air_terrain_raster import apply_original_air_patches
 
 
 def compare_raster(snapshot: dict, trace: dict, *,
                    radius_bias: int = 0, half_pixel_y: bool = True,
-                   opaque_pixels: bool = False) -> dict:
-    """Compare all observed pixels; -1 reproduces legacy contracted radii."""
+                   opaque_pixels: bool = False,
+                   raster_mode: str = "analytic") -> dict:
+    """Compare original observations to analytic or measured AIR erosion.
+
+    raster_mode="recorded_air" replays lossless original getPixels
+    readbacks from the SAME recorded shot; it cannot simulate a new shot.
+    """
+    if raster_mode not in ("analytic", "recorded_air"):
+        raise ValueError("unsupported terrain raster mode")
+    if raster_mode == "recorded_air" and (
+            radius_bias or not half_pixel_y or opaque_pixels):
+        raise ValueError("analytic raster tuning is incompatible with AIR patches")
     if snapshot.get("weapon") != "GroundBreaker":
         raise ValueError("requires GroundBreaker snapshot")
     if str(snapshot.get("id")) != str(trace.get("snapshot_id")):
@@ -51,6 +62,8 @@ def compare_raster(snapshot: dict, trace: dict, *,
         raw_frames = [
             {"elapsed_ms": sample["elapsed_ms"],
              "scene_frame": sample.get("scene_frame"),
+             "terrain_damage_events_seen":
+                 sample.get("terrain_damage_events_seen"),
              "probes": sample["shard_ground_probes"]}
             for sample in trace.get("samples", ())
             if isinstance(sample, dict) and sample.get("shard_ground_probes")
@@ -65,18 +78,48 @@ def compare_raster(snapshot: dict, trace: dict, *,
                 "engine_verified": False, "tested_pixels": 0,
                 "mismatches": None, "event_count": len(events)}
 
+    if raster_mode == "recorded_air":
+        # Missing patch data, truncated events or ambiguous callback/frame
+        # ordering can never become an apparent zero-error success.
+        if (trace.get("terrain_damage_events_truncated") or
+                any(not isinstance(e.get("raster_patches"), list) or
+                    not e["raster_patches"] for e in events)):
+            return {"status": "NOT_COMPARABLE_MISSING_AIR_RASTER_PATCHES",
+                    "engine_verified": False, "mismatches": None,
+                    "event_count": len(events),
+                    "capture_errors": [
+                        e.get("raster_patch_error", "missing original AIR pixels")
+                        for e in events if not e.get("raster_patches")]}
+        if any(f.get("terrain_damage_events_seen") is None for f in frames):
+            return {"status": "NOT_COMPARABLE_AMBIGUOUS_AIR_EVENT_ORDER",
+                    "engine_verified": False, "mismatches": None,
+                    "event_count": len(events)}
     index = pixels = ground_errors = permanent_errors = uncovered = 0
+    exact_patch_pixels = 0
+    exact_patch_outside_roi = 0
     incorrect_clear = incorrect_solid = 0
     first = []
     per_frame = []
     for frame in frames:
         elapsed = float(frame["elapsed_ms"])
-        while (index < len(events) and
-               float(events[index]["elapsed_ms"]) <= elapsed):
-            event = events[index]
-            radius = max(0, int(event["radius"]) + radius_bias)
-            world.carve(int(event["x"]), int(event["y"]), radius)
-            index += 1
+        if raster_mode == "recorded_air":
+            count = frame["terrain_damage_events_seen"]
+            if (isinstance(count, bool) or not isinstance(count, int) or
+                    not index <= count <= len(events)):
+                raise ValueError("invalid/nonmonotone AIR event ordering")
+            while index < count:
+                patch_result = apply_original_air_patches(
+                    world, events[index]["raster_patches"])
+                exact_patch_pixels += patch_result["pixels"]
+                exact_patch_outside_roi += patch_result["outside_roi"]
+                index += 1
+        else:
+            while (index < len(events) and
+                   float(events[index]["elapsed_ms"]) <= elapsed):
+                event = events[index]
+                radius = max(0, int(event["radius"]) + radius_bias)
+                world.carve(int(event["x"]), int(event["y"]), radius)
+                index += 1
         frame_errors = frame_pixels = 0
         for probe in frame.get("probes", ()):
             width = int(probe["width"])
@@ -126,7 +169,15 @@ def compare_raster(snapshot: dict, trace: dict, *,
                           "explosions_seen": index})
 
     return {
-        "status": "OBSERVED_PIXELS_COMPARED_NOT_ENGINE_VERIFIED",
+        "status": ("RECORDED_AIR_POST_ERASURE_PIXEL_COMPARISON"
+                   if raster_mode == "recorded_air" else
+                   "OBSERVED_PIXELS_COMPARED_NOT_ENGINE_VERIFIED"),
+        "raster_mode": raster_mode,
+        "recorded_air_terrain_replay_exact": (
+            raster_mode == "recorded_air" and ground_errors == 0 and
+            permanent_errors == 0 and uncovered == 0),
+        "exact_air_patch_pixels_applied": exact_patch_pixels,
+        "exact_air_patch_pixels_outside_roi": exact_patch_outside_roi,
         "engine_verified": False,
         "radius_bias": radius_bias,
         "half_pixel_y": half_pixel_y,
@@ -154,6 +205,9 @@ def main() -> None:
     parser.add_argument("--legacy-radii-minus-one", action="store_true")
     parser.add_argument("--no-half-pixel-y", action="store_true")
     parser.add_argument("--opaque-pixels", action="store_true")
+    parser.add_argument("--recorded-air-patches", action="store_true",
+                        help="Replay post-erase bitmap readbacks from THIS "
+                             "original AIR shot; not a predictor for new shots")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     result = compare_raster(
@@ -161,7 +215,8 @@ def main() -> None:
         json.loads(args.trace.read_text()),
         radius_bias=-1 if args.legacy_radii_minus_one else 0,
         half_pixel_y=not args.no_half_pixel_y,
-        opaque_pixels=args.opaque_pixels)
+        opaque_pixels=args.opaque_pixels,
+        raster_mode="recorded_air" if args.recorded_air_patches else "analytic")
     rendered = json.dumps(result, indent=2, allow_nan=False)
     print(rendered)
     if args.output:

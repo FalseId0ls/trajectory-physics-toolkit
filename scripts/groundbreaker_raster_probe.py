@@ -145,7 +145,8 @@ def compare_raster(snapshot: dict, trace: dict, *,
                 pixels += 1
                 frame_pixels += 1
                 game_solid = observed[bit_index] == "1"
-                model_solid = bool(world.rows[y] >> (x + PAD) & 1)
+                # Scene.hitTestPoint includes immutable permanent ground.
+                model_solid = bool((world.rows[y] | world.perm[y]) >> (x + PAD) & 1)
                 if model_solid != game_solid:
                     ground_errors += 1
                     frame_errors += 1

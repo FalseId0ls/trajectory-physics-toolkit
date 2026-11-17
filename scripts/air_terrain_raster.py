@@ -12,6 +12,8 @@ import base64
 import binascii
 import zlib
 
+from shards import PAD
+
 MAX_PATCH_PIXELS = 256_000
 MAX_EVENT_PIXELS = 512_000
 
@@ -87,7 +89,7 @@ def apply_original_air_patches(world, patches: list[dict]) -> dict:
                     raise ValueError("conflicting overlapping AIR tile pixels")
                 observations[key] = solid
     for (x, y), solid in observations.items():
-        bit = 1 << (x + 8)  # shards.World.PAD
+        bit = 1 << (x + PAD)
         if solid:
             world.rows[y] |= bit
         else:

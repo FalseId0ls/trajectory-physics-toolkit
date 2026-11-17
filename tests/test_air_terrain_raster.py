@@ -99,6 +99,26 @@ class RecordedAIRRasterTests(TestCase):
                          "NOT_COMPARABLE_AMBIGUOUS_AIR_EVENT_ORDER")
         self.assertIsNone(status["mismatches"])
 
+    def test_original_scene_hit_test_includes_permanent_pixels(self):
+        base = _terrain_snapshot()
+        base["permanent_data"] = base64.b64encode(
+            zlib.compress(bytes([0, 64, 0]))).decode("ascii")
+        snapshot = {"weapon": "GroundBreaker", "id": 123,
+                    "terrain": base}
+        patch = synthetic_air_patch(1, 1, 1, 1, bytes([255, 0, 0, 0]))
+        trace = {"snapshot_id": 123, "terrain_damage_events": [
+            {"elapsed_ms": 1, "x": 1, "y": 1, "radius": 1,
+             "raster_patches": [patch]}],
+            "shard_ground_probes": [{"elapsed_ms": 2, "scene_frame": 1,
+                "terrain_damage_events_seen": 1, "probes": [{
+                    "width": 1, "height": 1, "spacing": 1,
+                    "cx": 1, "cy": 1, "ground_bits": "1",
+                    "permanent_bits": "1"}]}]}
+        result = compare_raster(snapshot, trace, raster_mode="recorded_air")
+        self.assertEqual(result["mismatches"], 0)
+        self.assertEqual(result["permanent_mismatches"], 0)
+        self.assertTrue(result["recorded_air_terrain_replay_exact"])
+
     def test_no_recorded_patches_fails_closed(self):
         snapshot = {"weapon": "GroundBreaker", "id": 123,
                     "terrain": _terrain_snapshot()}

@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import base64
 import zlib
+import sys
+from pathlib import Path
 from unittest import TestCase
+
+# This file sorts before test_bridge.py, the usual source-path bootstrap.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from air_terrain_raster import (apply_original_air_patches,
                                 synthetic_air_patch)

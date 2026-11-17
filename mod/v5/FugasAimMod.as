@@ -4,6 +4,7 @@ package {
     import flash.events.ProgressEvent;
     import flash.events.SecurityErrorEvent;
     import flash.geom.Point;
+    import flash.geom.Rectangle;
     import flash.net.Socket;
     import flash.utils.ByteArray;
     import flash.utils.Dictionary;
@@ -980,6 +981,58 @@ package {
             }
         }
 
+        /**
+         * Diagnostic-only raster oracle: copy the ORIGINAL post-damage tile
+         * pixels from BitmapData, not the rendered screen and not a guessed
+         * circular stencil. The source event is dispatched after
+         * Scene.drawDamage, so this captures the completed ERASE operation.
+         * This does NOT predict unobserved shots.
+         */
+        private static function originalAirRasterPatches(x:Number, y:Number,
+                                                          radius:Number):Array {
+            if (originalGroundTileData == null || !isFinite(x) ||
+                !isFinite(y) || !isFinite(radius) ||
+                radius < 0 || radius > 512) {
+                throw new Error("original ground tile/radius unavailable");
+            }
+            var tiles:Array = rgbTileDescriptors();
+            if (tiles.length == 0)
+                throw new Error("no registered original AIR ground bitmaps");
+            var left:int = int(Math.floor(x - radius)) - 2;
+            var top:int = int(Math.floor(y - radius)) - 2;
+            var right:int = int(Math.ceil(x + radius)) + 2;
+            var bottom:int = int(Math.ceil(y + radius)) + 2;
+            var patches:Array = [];
+            var sampled:int = 0;
+            for each (var t:Object in tiles) {
+                var x0:int = Math.max(left, int(t.x));
+                var y0:int = Math.max(top, int(t.y));
+                var x1:int = Math.min(right, int(t.x) + int(t.width) - 1);
+                var y1:int = Math.min(bottom, int(t.y) + int(t.height) - 1);
+                if (x0 > x1 || y0 > y1) continue;
+                var pw:int = x1 - x0 + 1;
+                var ph:int = y1 - y0 + 1;
+                sampled += pw * ph;
+                if (pw * ph > 256000 || sampled > 512000)
+                    throw new Error("AIR raster patch size exceeds limit");
+                // getPixels() returns packed 32-bit ARGB, preserving original
+                // RGB regardless of alpha. This never draws or mutates tiles.
+                var pixels:ByteArray = t.bitmap.getPixels(
+                    new Rectangle(x0 - int(t.x), y0 - int(t.y), pw, ph));
+                if (pixels.length != pw * ph * 4)
+                    throw new Error("AIR getPixels byte count mismatch");
+                patches.push({
+                    x:x0, y:y0, width:pw, height:ph,
+                    source:"original TileData.bitmapData.getPixels",
+                    encoding:"zlib-base64-argb32-row-major",
+                    data:encode(pixels)
+                });
+            }
+            if (patches.length == 0)
+                throw new Error("explosion does not intersect registered ground tiles");
+            return patches;
+        }
+
         private static function onSceneTerrainDamage(event:*,
                                                       payload:* = null):void {
             if (!shown || !shown.shotTrace) return;
@@ -990,7 +1043,7 @@ package {
                 if (data == null || data.source == null) return;
                 var source:Object = data.source;
                 var radius:Number = Number(data.power);
-                trace.terrain_damage_events.push({
+                var entry:Object = {
                     elapsed_ms:getTimer() - int(trace.startMs),
                     scene_frame:gameSceneFrameAtEvent(),
                     source_kind:getQualifiedClassName(source),
@@ -999,7 +1052,20 @@ package {
                     x:Number(source.x), y:Number(source.y),
                     radius:isFinite(radius) ? radius : null,
                     source_physics:readOriginalPhysParams(source)
-                });
+                };
+                // Only record expensive full-color AIR tile readbacks for
+                // GroundBreaker diagnostic shots. A failed readback is
+                // visible to the Python oracle, never treated as empty data.
+                if (shown.state.weapon == "GroundBreaker" &&
+                    trace.terrain_damage_events.length < 32) {
+                    try {
+                        entry.raster_patches = originalAirRasterPatches(
+                            Number(source.x), Number(source.y), radius);
+                    } catch (rasterError:Error) {
+                        entry.raster_patch_error = String(rasterError);
+                    }
+                }
+                trace.terrain_damage_events.push(entry);
                 if (trace.terrain_damage_events.length > 256) {
                     trace.terrain_damage_events.shift();
                     trace.terrain_damage_events_truncated = true;
@@ -1253,7 +1319,11 @@ package {
             var sample:Object = {elapsed_ms:elapsed, rng:captureRngState(),
                                  units:[], crosshair_active:null, angle:null,
                                  shooter_stable:null, scene_stable:null,
-                                 scene_frame:null};
+                                 scene_frame:null,
+                                 // Exact event count removes ambiguous
+                                 // equal-millisecond scene-frame ordering.
+                                 terrain_damage_events_seen:
+                                     trace.terrain_damage_events.length};
             try {
                 sample.scene_stable = Boolean(
                     shown.state.scene.gameObjectProcessor.isSceneStable());

@@ -175,7 +175,8 @@ def compare_raster(snapshot: dict, trace: dict, *,
         "raster_mode": raster_mode,
         "recorded_air_terrain_replay_exact": (
             raster_mode == "recorded_air" and ground_errors == 0 and
-            permanent_errors == 0 and uncovered == 0),
+            permanent_errors == 0 and uncovered == 0 and
+            index == len(events)),
         "exact_air_patch_pixels_applied": exact_patch_pixels,
         "exact_air_patch_pixels_outside_roi": exact_patch_outside_roi,
         "engine_verified": False,

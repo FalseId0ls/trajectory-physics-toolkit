@@ -36,8 +36,8 @@ class RecordedAIRRasterTests(TestCase):
         self.assertFalse(world.rows[1] >> (2 + PAD) & 1)
 
     def test_post_event_erase_removes_solid_but_not_permanent(self):
-        terrain = Terrain(8, 3, 2, b"\\x00\\x40\\x00")
-        perm = Terrain(8, 3, 2, b"\\x00\\x40\\x00")
+        terrain = Terrain(8, 3, 2, bytes([0, 64, 0]))
+        perm = Terrain(8, 3, 2, bytes([0, 64, 0]))
         world = World(terrain, perm)
         patch = synthetic_air_patch(1, 1, 1, 1, bytes([0, 0, 0, 0]))
         apply_original_air_patches(world, [patch])

@@ -55,3 +55,33 @@ unknown. Failed or out-of-sync map sessions use the safe legacy ROI fallback.
 
 See [MAP_LIBRARY_README.md](MAP_LIBRARY_README.md) for protocol details,
 verification commands, and device-validation limits.
+
+
+## v34: full-attack damage counts
+
+The earlier v33 Jackhammer (9 pellets), Assault Rifle (one burst) and Energy
+Rifle (one impact) totals were incomplete. Verified from the original game
+description and relevant `Shotgun`, `Kalash`, `Bullet` and `_-S1A`
+AVM2 methods:
+
+- **Jackhammer:** 2 shots × 6 pellets per shot × 14 raw damage = 12 separately
+  rounded physical impacts, 168 unmodified base HP.
+- **Assault Rifle:** 3 bursts × 3 bullets × 18 raw damage = 9 physical impacts,
+  162 unmodified base HP. Each bullet calls
+  `Bullet.setArmorReductionPc(30)`: before that impact, the victim loses
+  `Math.round(armor * 0.30)` armor temporarily; it is restored immediately
+  afterward. Normal attacker penetration and HP rounding still apply.
+  The Aim snapshot includes `weapon_armor_reduction`, and an unverified
+  upgrade is refused.
+- **Energy Rifle:** initial 45 SHOCK hit followed by 3 × 30 SHOCK strikes
+  (`_-S1A` constants), four independently rounded damage events totaling
+  135 unmodified base HP. All four bypass physical attack/armor and use
+  SHOCK bonuses/resistance.
+- The separately modeled, hypothetical point-blank Kamikaze Belt remains
+  70 raw PHYSICAL damage and appears as
+  `weapon+kamikaze: <combined> |         kamikaze damage:<belt>`.
+
+No trajectories are computed for these damage-only weapons. Siege Destroyer
+retains live and snapshot UP/DOWN aiming instructions and shows only its
+captured-seed damage. These are all-hits *counterfactual* damage estimates,
+not guarantees of actual collisions or real-time AIR parity.

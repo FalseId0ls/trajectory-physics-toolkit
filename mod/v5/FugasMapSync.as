@@ -465,6 +465,40 @@ package {
                    scene === expectedScene;
         }
 
+        /**
+         * Dynamic game-object observations are sent with EACH Aim request.
+         * A library map describes terrain, not crates, mines or movable
+         * pickups. Generic objects are diagnostic-only until the Python
+         * model includes their collision/activation rules.
+         */
+        public static function dynamicObjects(expectedScene:Object):Array {
+            var result:Array = [];
+            if (scene == null || scene !== expectedScene) return result;
+            try {
+                var cache:Object = scene.gameObjectProcessor.cache;
+                var objects:Object = cache.getAllObjects();
+                var slot:int = 0;
+                for each (var obj:Object in objects) {
+                    var idx:int = slot++;
+                    if (!obj || Boolean(obj.disposed)) continue;
+                    var name:String = String(
+                        flash.utils.getQualifiedClassName(obj));
+                    var id:String = "";
+                    try { id = String(obj.getId()); }
+                    catch (ignoredId:Error) {}
+                    var x:Number = Number(obj.x), y:Number = Number(obj.y);
+                    if (!isFinite(x) || !isFinite(y)) continue;
+                    result.push({slot:idx, id:id, kind:name,
+                        x:x, y:y, width:Number(obj.width),
+                        height:Number(obj.height)});
+                    if (result.length >= 256) break;
+                }
+            } catch (error:Error) {
+                FugasDiagnostics.mark("Map dynamic object scan: " + error);
+            }
+            return result;
+        }
+
         public static function reference():Object {
             return {encoding:"map-library-ref-v1",
                     map_id:mapId, session_id:sessionId, revision:revision};

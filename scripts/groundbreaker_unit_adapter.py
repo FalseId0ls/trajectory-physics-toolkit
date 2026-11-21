@@ -97,6 +97,11 @@ def advance_source_unit(ground, worm, gravity: float,
         return
     model = worm.source_unit_model
     model.gravity = float(gravity)
+    # Unaffected units standing outside the target ROI must stay
+    # standing; don't manufacture an unknown-terrain failure just
+    # because their (unqueried) location is outside the capture window.
+    if model.stable and not model.rolling and not model.crawling:
+        return
     scene = ground.source_unit_world
     if not ground.covered(worm.x, worm.y, margin=18):
         worm.state = "lost"

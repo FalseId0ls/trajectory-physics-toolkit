@@ -892,9 +892,13 @@ package {
                         Math.max(0, capturedTaps) +
                         " (aim changed during analysis)";
             }
-            if (state.weapon == "Mortar" && result.hasOwnProperty("expected_damage")) {
-                prefix += " | TOTAL HP ~" + Number(result.expected_damage).toFixed(1) +
-                    " (modeled average, not guaranteed)";
+            if (state.weapon == "Mortar" &&
+                result.hasOwnProperty("snapshot_seed_damage")) {
+                // Preserve both LIVE and FROM SNAPSHOT UP/DOWN instructions.
+                // Hide the distracting eight-scenario average/range; show
+                // ONLY the recorded-snapshot RNG replay's predicted HP loss.
+                prefix += " | CAPTURED-SEED DAMAGE " +
+                    Number(result.snapshot_seed_damage).toFixed(0) + " HP";
                 if (result.complete_angle_search === false)
                     prefix = "PARTIAL ANGLE COVERAGE | " + prefix;
             } else if (state.weapon == "Mortar" &&
@@ -920,6 +924,9 @@ package {
                 prefix = "CAPTURED-SEED MODEL (NOT FIRE-VERIFIED) | " + prefix;
             else if (result.status == "low_confidence")
                 prefix = "LOW-CONFIDENCE SHARD SHOT! " + prefix;
+            if (state.weapon == "Mortar" &&
+                result.hasOwnProperty("snapshot_seed_damage"))
+                return prefix;
             return prefix + "\n" + String(result.message);
         }
 

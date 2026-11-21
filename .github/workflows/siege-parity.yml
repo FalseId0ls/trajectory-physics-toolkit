@@ -1,0 +1,23 @@
+name: Siege recorded-shot differential
+on:
+  push:
+    branches: [experiment/native-groundbreaker-single-shot-terrain]
+  workflow_dispatch:
+jobs:
+  siege-recorded-matrix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify new Siege worm/raster adapter
+        run: python3 -m unittest discover -s tests -p test_siege_source_unit_raster_bridge.py -v
+      - name: Re-run original shots A/B/C/D/7/8, including legacy A/B raster
+        run: python3 scripts/siege_recorded_matrix.py --compare-legacy --out siege-mortar-matrix.json
+      - name: Publish per-shot HP, shard, event, and final-position differences
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: siege-mortar-differential
+          path: siege-mortar-matrix.json

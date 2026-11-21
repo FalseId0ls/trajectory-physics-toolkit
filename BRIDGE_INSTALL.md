@@ -56,32 +56,72 @@ unknown. Failed or out-of-sync map sessions use the safe legacy ROI fallback.
 See [MAP_LIBRARY_README.md](MAP_LIBRARY_README.md) for protocol details,
 verification commands, and device-validation limits.
 
+---
 
-## v34: full-attack damage counts
+# Wormix v34: corrected all-hit damage + point-blank Kamikaze Belt
 
-The earlier v33 Jackhammer (9 pellets), Assault Rifle (one burst) and Energy
-Rifle (one impact) totals were incomplete. Verified from the original game
-description and relevant `Shotgun`, `Kalash`, `Bullet` and `_-S1A`
-AVM2 methods:
+The updated Python-bridge Aim menu supports four *damage-only* weapons as well as the previous GroundBreaker, Siege Destroyer and Hellmelon analyses. The game SWF merely reads the active weapon and both units' stats and sends them to the bridge over TCP 127.0.0.1:51337. The four damage-only weapons **do not upload terrain or calculate trajectories**.
 
-- **Jackhammer:** 2 shots × 6 pellets per shot × 14 raw damage = 12 separately
-  rounded physical impacts, 168 unmodified base HP.
-- **Assault Rifle:** 3 bursts × 3 bullets × 18 raw damage = 9 physical impacts,
-  162 unmodified base HP. Each bullet calls
-  `Bullet.setArmorReductionPc(30)`: before that impact, the victim loses
-  `Math.round(armor * 0.30)` armor temporarily; it is restored immediately
-  afterward. Normal attacker penetration and HP rounding still apply.
-  The Aim snapshot includes `weapon_armor_reduction`, and an unverified
-  upgrade is refused.
-- **Energy Rifle:** initial 45 SHOCK hit followed by 3 × 30 SHOCK strikes
-  (`_-S1A` constants), four independently rounded damage events totaling
-  135 unmodified base HP. All four bypass physical attack/armor and use
-  SHOCK bonuses/resistance.
-- The separately modeled, hypothetical point-blank Kamikaze Belt remains
-  70 raw PHYSICAL damage and appears as
-  `weapon+kamikaze: <combined> |         kamikaze damage:<belt>`.
+### Install
 
-No trajectories are computed for these damage-only weapons. Siege Destroyer
-retains live and snapshot UP/DOWN aiming instructions and shows only its
-captured-seed damage. These are all-hits *counterfactual* damage estimates,
-not guarantees of actual collisions or real-time AIR parity.
+Use the included game `wormix-v26-v34-fixed-damage.swf`, which was incrementally produced from the **user-provided v26 game**, preserving its previous O/P overlay patches. The new overlay does not install Engineer Rope or other v31 extras. Or regenerate it:
+
+```sh
+python3 wormix_patch_all_v34.py --upgrade-from-v26 wormix-mobile-v26.swf wormix-v34.swf
+```
+
+If using a separately supported clean-game baseline, `--with-ue-menu` applies the pre-existing v31 stages and the updated Aim HUD. For an existing fully v31-patched SWF use `--ue-menu-only`. **Do not use `--upgrade-from-v26` with an SWF already containing an older ü Aim overlay**; start from the original v26 source and keep it separate.
+
+Run the paired Python bridge from the extracted package root:
+
+```sh
+python3 scripts/bridge.py --dump-snapshots snapshots
+# Android USB, in a second terminal:
+adb reverse tcp:51337 tcp:51337
+```
+
+The ü key hides/reveals the Aim overlay; 5 opens target selection, 6–9 select rows while the overlay is visible. Aim menu computes and displays the chosen enemy's damage under the *hypothetical assumption every bullet/beam contact frame hits*. It neither fires nor changes aim, and it does **not** draw a trajectory for these four weapons.
+
+### Included formulas (verified from original AVM2 configuration)
+
+- **Jackhammer**: TWO shotgun shots × SIX physical pellets × raw14 each = **12 distinct hits, 168 raw HP**. The equipped `quantityBullets` property is the per-shot pellet count (6), NOT total hits. Each pellet gets its own attack/armor and HP rounding. Unknown profiles are rejected.
+- **Assault Rifle**: THREE bursts × THREE bullets × raw18 each = **9 distinct hits, 162 raw HP**. The game calls `Bullet.setArmorReductionPc(30)` for every bullet. Immediately before that bullet deals physical damage, it temporarily subtracts `Math.round(armor * 0.30)` from the defender's armor, then the ordinary attack, **additional attacker penetration**, and HP rounding apply. Armor is restored after the hit. An unverified/missing 30% upgrade is rejected.
+- **Energy Rifle**: One **45-HP SHOCK initial projectile impact**, plus **three distinct 30-HP SHOCK electrical strikes** from original `_-S1A` constants (`_-fI=3`, `_-g1c=30`), **135 raw HP total across 4 hits**. All four are SHOCK, independent of physical attack and armor; live shock bonus/resistance, buffs and per-hit HP rounding still apply.
+- **Incinerator**: burning `LaserGun` upgrade (source raw5), default 32 beam-contact frames unless its bullet count is overridden in the equipped weapon. FIRE likewise bypasses normal attack/armor but uses live elemental stats. **Subsequent burn-over-time effects are excluded.**
+- **Kamikaze Belt**: `KamikazeDynamite` upgrade's raw70, radius70 physical blast, assumed centered exactly on the selected enemy **after the weapon volley**. Physical attack/armor/HP modifiers are applied. Total is uncapped theoretical damage; the target may already be dead, and the real self-detonation can have different geometry and event timing.
+
+The display is:
+
+```text
+Jackhammer: 168 HP (all 12 hits assumed)
+weapon+kamikaze: 238 |         kamikaze damage:70
+```
+
+This example assumes base attacker/defender stats with zero bonuses and armor. Actual game numbers depend on the captured stats. If damage modifiers are unknown, the bridge returns `unsupported` rather than fabricate exact damage.
+
+### Siege Destroyer remains unchanged for aiming
+
+Siege still displays **UP n / DOWN n**, **FROM SNAPSHOT UP/DOWN** if the live aim changed, and its fixed power30. Only one damage number is shown: **CAPTURED-SEED DAMAGE n HP**. Its previous 8-run mean and range remain in machine-readable JSON for diagnostics but are *hidden in the UI*. Captured-seed estimates are NOT guaranteed fire-time damage.
+
+### Verification and limitations
+
+The source-derived arithmetic and direct Python/TCP bridge response were tested locally, the modified ActionScript compiled in GitHub CI, and the incremental v26 SWF patcher passed structural preservation checks. Live AIR/Android execution and individual bullet/laser tick parity **are not yet verified**. Full-hit damage and perfectly point-blank Kamikaze Belt damage are explicitly hypothetical, not predictions that all hits will actually occur.
+
+
+### v34 counting correction
+
+The older v33 estimates undercounted Jackhammer, Assault Rifle, and Energy Rifle. v34 computes entire source-described attack sequences per selected enemy, assuming all contacts succeed. The Kamikaze Belt is still hypothetical point-blank physical damage applied after the sequence. Siege Destroyer UP/DOWN and captured-seed-only display are unchanged.
+
+## v35 Alchemist’s Flask and PvP-water supplement
+
+See [README.md](README.md) for the expanded damage-only weapon set, the
+three default/opponent-Flask/self-Flask damage columns and matching Kamikaze
+columns. The SWF captures *base* attack/armor separately from equipped
+modifiers. Python never applies the Flask or fires weapons in the actual game.
+
+For GroundBreaker the SWF also captures source `getSinkLevel` per unit,
+underwater-breathing effects, and the active PvP rule for the NEXT turn.
+The original PvP setting shifts map + units by 20px from turn 7 onward,
+which is compared against the standing/demon scene-bottom threshold.
+Result messages explicitly distinguish unshifted drowning from hypothetical
+WATER-SHIFT-ONLY drowning and continue to mark unverified AIR events.

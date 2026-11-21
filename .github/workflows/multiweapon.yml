@@ -212,6 +212,33 @@ jobs:
           name: aim-overlay-standalone-abc
           path: download/v5/aim-overlay-standalone.swf
 
+      - name: Export original weapon, upgrade, buff pcode for damage port
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/source-disasm"
+          cp download/wormix-mobile-patched.swf "$RUNNER_TEMP/source-disasm/game.swf"
+          cd "$RUNNER_TEMP/source-disasm"
+          "$RUNNER_TEMP/rabcdasm/abcexport" game.swf
+          "$RUNNER_TEMP/rabcdasm/rabcdasm" game-0.abc
+          python3 - <<'PY'
+          import pathlib,zipfile
+          src=pathlib.Path("game-0")
+          matches=("WeaponsConfig", "WeaponUpgradeConfig", "Shotgun", "Rifle",
+                   "LaserGun", "FireThrower", "Kamikaze", "FireMinigun",
+                   "LaserRay", "Flame", "Fire", "Shot", "Laser",
+                   "WeaponUpgrade", "WeaponBuff", "Ammo", "Burn")
+          paths=[p for p in src.glob("*.asasm")
+                 if any(w.lower() in p.name.lower() for w in matches)]
+          with zipfile.ZipFile("weapon-source-asasm.zip","w",
+                               compression=zipfile.ZIP_DEFLATED,compresslevel=9) as out:
+              for p in paths:out.write(p,arcname=p.name)
+          print("Stored",len(paths),"weapon source classes")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-weapon-source-pcode
+          path: ${{ runner.temp }}/source-disasm/weapon-source-asasm.zip
       - name: Compile modified game SWF
         shell: bash
         run: |

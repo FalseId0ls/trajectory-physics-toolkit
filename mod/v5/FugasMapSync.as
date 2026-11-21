@@ -378,6 +378,15 @@ package {
                         disable("new scene without ground init");
                         return;
                     }
+                    // Initial ground generation runs asynchronously
+                    // through the original juggler. A baseline captured
+                    // before Scene settles can be blank or incomplete.
+                    // Do not fingerprint/export until the original scene
+                    // reports a stable, fully initialized frame.
+                    try {
+                        if (!Boolean(scene.gameObjectProcessor.isSceneStable()))
+                            return;
+                    } catch (unstable:Error) { return; }
                     if (tilePos < tiles.length) {
                         var t:Object = tiles[tilePos];
                         feedInt(int(t.x)); feedInt(int(t.y));

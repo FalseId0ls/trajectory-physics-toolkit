@@ -109,7 +109,12 @@ package {
             status.width = Math.max(120, nativeStage.stageWidth - status.x - 16);
             // Retain enough lines for Siege damage details, but don't
             // overflow shorter mobile windows.
-            status.height = Math.max(56, Math.min(188,
+            // v35 damage+Flask+Kamikaze readouts can wrap across several
+            // visible lines on a small phone viewport. Resize the status
+            // to measured text instead of clipping after 188 pixels.
+            // Target picker remains above and is repositioned on layout.
+            status.height = Math.max(56, Math.min(
+                Math.max(56, nativeStage.stageHeight * 0.72),
                 Math.ceil(status.textHeight) + 12));
             status.y = wide ? top : top + 56;
             if (targetPanel) {

@@ -510,6 +510,16 @@ package {
                 result.physics_state_error = String(readError);
             }
             try {
+                var freezeType:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.objects.buffs.debuff::_-W19");
+                var slowType:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.objects.buffs.debuff::_-kM");
+                result.frozen = Boolean(unit.buffs.hasBuff(freezeType.NAME));
+                result.slowed = Boolean(unit.buffs.hasBuff(slowType.NAME));
+            } catch (statusError:Error) {
+                result.debuff_capture_error = String(statusError);
+            }
+            try {
                 var waterType:Object = getDefinitionByName(
                     "ru.pragmatix.wormix.objects.buffs.buff::_-m1C");
                 result.water_protection =
@@ -689,6 +699,29 @@ package {
                 if (other && !other.disposed) worms.push(describeUnit(other, enemies.indexOf(other) >= 0));
             }
             var ammo:Object = weapon.getPrimaryAmmo();
+            var riseNext:int = 0;
+            var riseVerified:Boolean = false;
+            try {
+                // Source game.settings._-Mf.PVP = (20 pixels, turn 7, -1).
+                // _-aF uses currentTurn >= water._-t18 before calling
+                // Scene.increaseWaterHeight(water._-91n). Scene shifts
+                // ground AND all worms, not the water's absolute y.
+                var rules:Object = master.getSettings();
+                var waterRules:Object = rules.water;
+                var mapRecord:Object = scene.getMapRecord();
+                var upcomingTurn:int = int(master.getTurnNumber()) + 1;
+                var startTurn:int = int(waterRules["_-t18"]);
+                var endTurn:int = int(waterRules["_-uE"]);
+                var perTurn:int = int(waterRules["_-91n"]);
+                riseVerified = true;
+                if (mapRecord != null && Boolean(mapRecord["_-f1M"]) &&
+                    startTurn >= 0 && perTurn > 0 &&
+                    upcomingTurn >= startTurn &&
+                    (endTurn < 0 || upcomingTurn < endTurn))
+                    riseNext = perTurn;
+            } catch (waterScheduleError:Error) {
+                FugasDiagnostics.mark("PvP water schedule unknown: " + waterScheduleError);
+            }
             var state:Object = {scene:scene, unit:unit, width:int(scene.sceneW), height:int(scene.sceneH),
                 water_y:Number(scene.getWaterLevel()), turn:int(master.getTurnNumber()),
                 shooter:describeUnit(unit, false), worms:worms, direction:int(unit.direction),
@@ -698,6 +731,7 @@ package {
                 weapon:weaponName, weapon_display:displayName,
                 mortar_variant:mortarVariant,
                 weapon_hit_count:hitCount,
+                water_rise_next_turn_px:riseVerified ? riseNext : null,
                 weapon_armor_reduction:armorReduction,
                 sensory_upgrade:sensoryUpgrade,
                 laser_burning:laserBurning,
@@ -935,6 +969,19 @@ package {
             snapshot.version = 2; snapshot.mode = state.mode;
             if (state.mortar_variant != "")
                 snapshot.mortar_variant = state.mortar_variant;
+            if (state.water_rise_next_turn_px !== null)
+                snapshot.water_rise_next_turn_px = state.water_rise_next_turn_px;
+            if (state.weapon_hit_count > 0) {
+                for each (var candidate:Object in state.worms) {
+                    if (candidate.id == selectedTarget && candidate.enemy) {
+                        if (candidate.hasOwnProperty("frozen"))
+                            snapshot.target_frozen = Boolean(candidate.frozen);
+                        if (candidate.hasOwnProperty("slowed"))
+                            snapshot.target_slowed = Boolean(candidate.slowed);
+                        break;
+                    }
+                }
+            }
             snapshot.target_id = selectedTarget; snapshot.id = ++serial;
             // Save the precise RNG state present at snapshot SEND time.
             // Gameplay may consume more draws before the actual weapon fires,

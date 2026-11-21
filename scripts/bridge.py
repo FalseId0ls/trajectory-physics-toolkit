@@ -207,6 +207,11 @@ class Worm:
     hp: float
     enemy: bool
     damage_stats: dict | None = None
+    # Original GenericPhysicModel.getSinkLevel returns water_y for normal
+    # units, sceneH for nonsinkable units. Water-breathing equipment is
+    # evaluated conservatively using the scene-bottom sink threshold.
+    sink_level: float | None = None
+    water_resistant: bool = False
 
     @classmethod
     def from_snapshot(cls, data: dict, terrain: Terrain) -> Worm:
@@ -218,7 +223,10 @@ class Worm:
                    number(data["width"], "worm.width", 1, 1024),
                    number(data["height"], "worm.height", 1, 1024),
                    number(data["hp"], "worm.hp", 0, 1e9), data["enemy"],
-                   data.get("damage_stats"))
+                   data.get("damage_stats"),
+                   float(terrain.height if data.get("water_protection") is True
+                         else data.get("sink_level", terrain.water_y)),
+                   data.get("water_protection") is True)
 
     def contains(self, x: int, y: int) -> bool:
         # GenericPhysicModel.hitTestObject converts coordinate differences to int.

@@ -17,8 +17,6 @@ package {
         private static var nativeStage:Stage;
         private static var layer:Sprite;
         private static var button:Sprite;
-        private static var nativeButton:Sprite;
-        private static var nativePreviewAction:Function;
         private static var targetPanel:Sprite;
         private static var targetCallback:Function;
         private static var targetIds:Array = [];
@@ -62,20 +60,6 @@ package {
             button.addChild(label);
             button.addEventListener(MouseEvent.CLICK, onClick);
             layer.addChild(button);
-            nativeButton = new Sprite();
-            nativeButton.buttonMode = true;
-            nativeButton.mouseChildren = false;
-            nativeButton.graphics.beginFill(0x455A64, .95);
-            nativeButton.graphics.drawRoundRect(0, 0, 180, 42, 12);
-            nativeButton.graphics.endFill();
-            var previewLabel:TextField = field(17, 0xFFFFFF);
-            previewLabel.text = "Native preview";
-            previewLabel.width = 172;
-            previewLabel.height = 32;
-            previewLabel.x = 10; previewLabel.y = 7;
-            nativeButton.addChild(previewLabel);
-            nativeButton.addEventListener(MouseEvent.CLICK, onNativeClick);
-            layer.addChild(nativeButton);
             targetPanel = new Sprite();
             targetPanel.visible = false;
             targetPanel.mouseEnabled = true;
@@ -113,21 +97,26 @@ package {
 
         private static function layout(event:Event = null):void {
             if (!nativeStage) return;
-            button.x = 16; button.y = Math.max(94, nativeStage.stageHeight - 66);
-            nativeButton.x = 16; nativeButton.y = Math.max(48, button.y - 50);
+            // Keep the overlay's top edge 10% below the live Stage top,
+            // including when the window resizes or orientation changes.
+            var top:Number = Math.round(nativeStage.stageHeight * 0.10);
+            button.x = 16;
+            button.y = top;
+            // On wide screens the status lives beside the target picker;
+            // on narrower screens it stacks below the Aim button.
+            var wide:Boolean = nativeStage.stageWidth >= 660;
+            status.x = wide ? 328 : 16;
+            status.width = Math.max(120, nativeStage.stageWidth - status.x - 16);
+            // Retain enough lines for Siege damage details, but don't
+            // overflow shorter mobile windows.
+            status.height = Math.max(56, Math.min(188,
+                Math.ceil(status.textHeight) + 12));
+            status.y = wide ? top : top + 56;
             if (targetPanel) {
                 targetPanel.x = button.x;
-                targetPanel.y = Math.max(84, button.y - targetPanel.height - 6);
+                targetPanel.y = wide ? top + 56 :
+                    status.y + status.height + 8;
             }
-            status.x = 208;
-            status.width = Math.max(120, nativeStage.stageWidth - 224);
-            // The two Siege damage deltas need several readable lines.
-            // Resize after wrapping rather than silently cropping results
-            // at the former fixed 104px height.
-            status.height = Math.max(104, Math.min(188,
-                Math.ceil(status.textHeight) + 12));
-            status.y = Math.max(94,
-                nativeStage.stageHeight - status.height - 10);
         }
 
         private static function keepVisible(event:Event):void {
@@ -150,19 +139,6 @@ package {
         }
 
         public static function setAction(callback:Function):void { action = callback; }
-
-        /** Separate opt-in preview; the normal Aim action still uses Python. */
-        public static function setNativePreviewAction(callback:Function):void {
-            nativePreviewAction = callback;
-        }
-
-        private static function onNativeClick(event:MouseEvent):void {
-            event.stopPropagation();
-            if (nativePreviewAction != null) {
-                try { nativePreviewAction(); }
-                catch (error:Error) { report(error); }
-            }
-        }
 
         /**
          * HP is the visible label; the unit ID remains the unique key even
@@ -267,14 +243,11 @@ package {
             trace("FugasAimMod: " + entry);
         }
 
-        /** P toggles the lower controls, while paths remain visible. */
+        /** Ü toggles the top menu and text; trajectory paths stay visible. */
         public static function toggleControls():void {
             controlsVisible = !controlsVisible;
-            if (!controlsVisible) {
-                hideTargets();
-            }
+            if (!controlsVisible) hideTargets();
             button.visible = controlsVisible;
-            nativeButton.visible = controlsVisible;
             status.visible = controlsVisible;
         }
 
@@ -282,28 +255,42 @@ package {
             targetPickerAction = open;
         }
 
-        /** 5: opponents menu. 6-9: first four opponent rows, NOT allied units. */
+        /**
+         * German Ü is Unicode 0x00DC / ü 0x00FC. Flash AIR may expose the
+         * physical German OEM key as 186 or 219 with charCode=0.
+         * Ignore those virtual-key fallbacks when an actual non-Ü
+         * character was reported (e.g. semicolon on an English keyboard).
+         */
+        private static function isMenuToggleKey(event:KeyboardEvent):Boolean {
+            var character:int = int(event.charCode);
+            if (character == 252 || character == 220) return true;
+            if (character != 0) return false;
+            return int(event.keyCode) == 186 || int(event.keyCode) == 219;
+        }
+
+        /** 5: opponent picker; 6-9: first four enemy rows, only when shown. */
         private static function onKeyDown(event:KeyboardEvent):void {
             if (!nativeStage) return;
             var focused:Object = nativeStage.focus;
             if (focused is TextField &&
                 TextField(focused).type == TextFieldType.INPUT) return;
             var code:int = int(event.keyCode);
+            var toggle:Boolean = isMenuToggleKey(event);
             var digit:int = code >= 101 && code <= 105 ? code - 48 : code;
-            if (code != 80 &&
-                (digit < 53 || digit > 57)) return;
-            // Do not trigger an existing in-game command for these keycodes.
+            if (!toggle && (digit < 53 || digit > 57)) return;
+            // When hidden, 5-9 belong to the original game. In particular,
+            // 6-9 must neither select a target nor swallow the game's keys.
+            if (!toggle && !controlsVisible) return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            // Native KEY_DOWN can auto-repeat while a key is held.
+            // Native KEY_DOWN can repeat while a key is held.
             if (keysHeld[code]) return;
             keysHeld[code] = true;
-            if (code == 80) {
+            if (toggle) {
                 toggleControls();
                 return;
             }
             if (digit == 53) {
-                if (!controlsVisible) toggleControls();
                 if (targetPanel && targetPanel.visible) {
                     hideTargets();
                     setStatus("Opponent selection closed. Press 5 to reopen.");
@@ -319,8 +306,12 @@ package {
         private static function onKeyUp(event:KeyboardEvent):void {
             var code:int = int(event.keyCode);
             var digit:int = code >= 101 && code <= 105 ? code - 48 : code;
-            if (code != 80 && (digit < 53 || digit > 57)) return;
+            // KEY_UP often has charCode=0 in AIR. Release held state by
+            // virtual code as well as by the Unicode character itself.
+            var toggle:Boolean = isMenuToggleKey(event);
+            if (!toggle && (digit < 53 || digit > 57)) return;
             delete keysHeld[code];
+            if (!toggle && !controlsVisible) return;
             event.preventDefault();
             event.stopImmediatePropagation();
         }

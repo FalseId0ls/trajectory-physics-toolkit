@@ -19,7 +19,7 @@ class AimOverlayHotkeyTests(unittest.TestCase):
         self.assertNotIn("boot.text", DIAGNOSTICS)
         self.assertIn('status = field(17, 0xFFFFFF)', DIAGNOSTICS)
 
-    def test_p_hides_lower_controls_without_clearing_trajectory(self):
+    def test_ue_hides_top_controls_without_clearing_trajectory(self):
         body = DIAGNOSTICS.split("function toggleControls():void", 1)[1].split(
             "function setTargetPickerAction(", 1)[0]
         self.assertIn("controlsVisible = !controlsVisible", body)
@@ -32,7 +32,10 @@ class AimOverlayHotkeyTests(unittest.TestCase):
     def test_five_opens_original_opponent_picker(self):
         body = DIAGNOSTICS.split("function onKeyDown(", 1)[1].split(
             "function onKeyUp(", 1)[0]
-        self.assertIn("code == 80", body)
+        # P is no longer an overlay shortcut. German ü toggles the menu.
+        self.assertNotIn("code == 80", body)
+        self.assertIn("isMenuToggleKey(event)", body)
+        self.assertIn("if (!toggle && !controlsVisible) return", body)
         self.assertIn("digit == 53", body)
         self.assertIn("targetPickerAction()", body)
         self.assertIn("targetPanel && targetPanel.visible", body)

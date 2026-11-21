@@ -76,6 +76,7 @@ package {
                 FugasDiagnostics.setAction(requestAnalysis);
                 FugasDiagnostics.setTargetPickerAction(openTargetPicker);
                 FugasDiagnostics.setNativePreviewAction(requestNativePreview);
+                FugasMapSync.bootstrap(singletons);
                 initialized = true;
                 FugasDiagnostics.mark("analysis button ready");
                 FugasDiagnostics.setStatus("Select a supported weapon, tap Aim menu, then choose an enemy HP.");
@@ -594,6 +595,7 @@ package {
             if (layer == null || tiles == null) return;
             originalGroundLayer = layer;
             originalGroundTileData = tiles.concat();
+            FugasMapSync.registerGround(layer, tiles);
             FugasDiagnostics.mark("Original RGB ground tiles registered: " +
                                   originalGroundTileData.length);
         }
@@ -806,6 +808,10 @@ package {
                 }
                 snapshot.launch_origins = origins;
             }
+            if (FugasMapSync.isReady(state.scene)) {
+                snapshot.terrain = FugasMapSync.reference();
+                snapshot.terrain_source = "confirmed_full_map_cached_revision";
+            } else {
             snapshot.terrain = {width:state.width, height:state.height, water_y:state.water_y,
                 encoding:"zlib-base64-bitset-msb", data:encode(capture.bytes),
                 permanent_data:encode(capture.permanentBytes),
@@ -838,6 +844,7 @@ package {
                     (capture.rgbTiles.length == 0 ?
                      "original SceneGround TileData not registered" :
                      "RGB/Scene.hitTestPoint disagreement: " + capture.rgbDisagreements);
+            }
             }
             var bytes:ByteArray = new ByteArray();
             bytes.writeUTFBytes(JSON.stringify(snapshot));
@@ -1798,6 +1805,9 @@ package {
 
         private static function onFrame(event:Event):void {
             try {
+                // Work on the map connection before unrelated native-search
+                // and shot-observer early returns. Uploads run independently.
+                FugasMapSync.pump();
                 if (nativeObservation != null) {
                     var monitor:Object = nativeObservation;
                     var masterNow:Object = null;
@@ -2050,7 +2060,8 @@ package {
                     if (getTimer() > deadline) fail("Analysis timed out. Tap again to retry.");
                     return;
                 }
-                if (scan(state)) send(state);
+                if (FugasMapSync.isReady(state.scene)) send(state);
+                else if (scan(state)) send(state);
             } catch (error:Error) { fail(error); }
         }
     }

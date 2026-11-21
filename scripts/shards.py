@@ -305,6 +305,13 @@ class ShardState:
 
 def knockback_pop(worm: WormState, bx: int, by: int, power: float) -> None:
     """Base radial impulse, then §_-219§'s minimum speed clamps."""
+    if getattr(worm, "source_unit_model", None) is not None:
+        # Production GroundBreaker now uses the uploaded original
+        # UnitModel.on_damaged, including phys precision, rollable
+        # rotation and all speed clamps. Never double-apply the impulse.
+        from groundbreaker_unit_adapter import apply_source_knockback
+        apply_source_knockback(worm, bx, by, power)
+        return
     ix, iy = int(worm.x - bx), int(worm.y - by)
     angle = math.atan2(iy, ix) if ix else -math.pi / 2
     angle = to_phys_precision(angle)
@@ -398,13 +405,14 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
 
 def step_worm(world: World, worm: WormState, gravity: float,
               trace_out: dict | None = None, frame_tick: int = -1) -> None:
-    """Advance a worm through original GenericPhysicModel.nextState.
+    """Advance worm state via the validated kit's UnitModel when attached.
 
-    This now shares the EXACT per-frame movement scheduler and 1e-7
-    PhysParams assignment precision with the main missile. It still
-    calls reconstructed UnitPhysicModel terrain responses and cannot
-    claim complete AIR Scene/collision-event parity.
+    Legacy path remains below for existing Siege/Mortar tests and callers.
     """
+    if getattr(worm, "source_unit_model", None) is not None:
+        from groundbreaker_unit_adapter import advance_source_unit
+        advance_source_unit(world, worm, gravity, trace_out, frame_tick)
+        return
     if worm.use_source_rolling and (worm.rolling != 0 or (
             worm.crawling != 0 and worm.state in ("standing", "crawling"))):
         # After a source ledge-drop event, the AIR controller may cancel
@@ -698,6 +706,17 @@ def run_sample(terrain: Terrain, permanent: Terrain, impact, target: Worm,
         state.use_source_rolling = True
     world.siege_worms = states
     world.active_shooter_id = shooter.id if shooter is not None else None
+    # This is the bridge's default GroundBreaker path. The original game
+    # steps worms before shards and Scene.FRAME; scheduler below is unchanged.
+    # The uploaded UnitModel supersedes reconstructed worm_collide and
+    # siege_unit_roll for these GroundBreaker replay instances only.
+    from groundbreaker_unit_adapter import attach_source_units
+    attach_source_units(world, states, world.active_shooter_id, gravity)
+    if trace_out is not None:
+        trace_out["worm_physics_model"] = "uploaded_air_validated_unit_model_v1"
+        trace_out["worm_frame_order"] = "units_then_shards_then_scene_frame_listeners"
+        trace_out["worm_validation_scope"] = (
+            "recorded shots 1 and 4; drown, ledge fall and unit pushing unverified")
     attacker_stats = shooter.damage_stats if shooter is not None else None
     if trace_out is not None:
         trace_out["damage_inputs_captured"] = bool(

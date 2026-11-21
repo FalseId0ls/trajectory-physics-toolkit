@@ -415,7 +415,8 @@ package {
                         specs.push({x:int(tile.x), y:int(tile.y),
                                     width:int(tile.width), height:int(tile.height)});
                     sendPacket("hello", {width:width, height:height, water_y:waterY,
-                                         witnesses:witnesses, tiles:specs});
+                                         witnesses:witnesses, tiles:specs,
+                                         objects:dynamicObjects(scene)});
                 } else if (phase == "base_rows") {
                     if (baseY >= height) {
                         phase = "tile_rows";

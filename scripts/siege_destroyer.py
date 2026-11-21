@@ -448,8 +448,8 @@ def _evaluate(args: tuple[dict, float, int]) -> dict:
         "expected_shots": runs[0]["shells"],
         "expected_shards": runs[0]["shards"],
         "scenarios": len(runs),
-        "unit_physics": runs[0]["unit_physics"],
-        "terrain_raster": runs[0]["terrain_raster"],
+        "unit_physics": runs[0].get("unit_physics"),
+        "terrain_raster": runs[0].get("terrain_raster"),
     }
 
 def maximize_mortar_damage(snapshot: dict) -> dict:
@@ -543,8 +543,8 @@ def maximize_mortar_damage(snapshot: dict) -> dict:
               "maximum_modeled_damage": round(chosen["maximum_damage"], 3),
               "snapshot_seed_damage": round(chosen["snapshot_seed_damage"], 3),
               "total_damage_scenarios": ENSEMBLE_SIZE,
-              "unit_physics": chosen["unit_physics"],
-              "terrain_raster": chosen["terrain_raster"],
+              "unit_physics": chosen.get("unit_physics"),
+              "terrain_raster": chosen.get("terrain_raster"),
               "additional_missiles": profile["extra_missiles"],
               "clever_shards": profile["clever_shards"],
               "source_weapon_id": profile["source_weapon_id"],

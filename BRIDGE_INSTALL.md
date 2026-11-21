@@ -52,10 +52,12 @@ lack per-pixel alpha for exact crater rerendering.
 `unit_physics.py` is the byte-for-byte checked bundled copy required by the
 bridge. See `download/NATIVE_GROUNDBREAKER_POC.md` for integration details.
 
-## NEW — Siege Destroyer now upgraded
+## New fixed-map cache (requires paired new game SWF)
 
-The same bridge command now also uses the source-ported `UnitModel` for Siege
-Destroyer and the uploaded AIR-fitted crater stencils for its main impact,
-five shards, and worm unstick. The Mortar missile and shard launch physics
-remain on the existing path. See `SIEGE_INTEGRATION_REPORT.md` for exact
-limitations, optional AIR calibration settings and six-shot validation.
+With the **fixed-map SWF**, the same bridge command now maintains a persistent
+`maps/` library. A first visit to each map uploads the original terrain in
+the background; later visits send only a map fingerprint plus versioned
+crater-area updates. When synchronized, Aim requests send a tiny map reference
+instead of an ROI capture, and the Python solver receives the full map.
+An old SWF still works, but does not use the cache. See `MAP_LIBRARY_README.md`
+for integration, fail-closed synchronization and reliability limitations.

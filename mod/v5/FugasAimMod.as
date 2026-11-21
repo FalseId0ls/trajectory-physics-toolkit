@@ -75,7 +75,6 @@ package {
                 singletons.getFlashStage().addEventListener(Event.ENTER_FRAME, onFrame);
                 FugasDiagnostics.setAction(requestAnalysis);
                 FugasDiagnostics.setTargetPickerAction(openTargetPicker);
-                FugasDiagnostics.setNativePreviewAction(requestNativePreview);
                 FugasMapSync.bootstrap(singletons);
                 initialized = true;
                 FugasDiagnostics.mark("analysis button ready");

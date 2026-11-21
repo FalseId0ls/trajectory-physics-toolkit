@@ -16,17 +16,14 @@ package {
     public final class FugasDiagnostics {
         private static var nativeStage:Stage;
         private static var layer:Sprite;
-        private static var button:Sprite;
         private static var targetPanel:Sprite;
         private static var targetCallback:Function;
         private static var targetIds:Array = [];
         private static var targetPickerAction:Function;
-        private static var controlsVisible:Boolean = true;
+        private static var controlsVisible:Boolean = false;
         private static var keysHeld:Object = {};
-        private static var label:TextField;
         private static var status:TextField;
         private static var paths:Shape;
-        private static var action:Function;
         private static var history:Array = [];
         private static var lastCheckpoint:String = "not attached";
 
@@ -46,20 +43,6 @@ package {
             layer.mouseEnabled = false;
             paths = new Shape();
             layer.addChild(paths);
-            button = new Sprite();
-            button.buttonMode = true;
-            button.mouseChildren = false;
-            button.graphics.beginFill(0x1565C0, .95);
-            button.graphics.drawRoundRect(0, 0, 180, 48, 12);
-            button.graphics.endFill();
-            label = field(21, 0xFFFFFF);
-            label.text = "Aim menu";
-            label.width = 176;
-            label.height = 36;
-            label.x = 10; label.y = 9;
-            button.addChild(label);
-            button.addEventListener(MouseEvent.CLICK, onClick);
-            layer.addChild(button);
             targetPanel = new Sprite();
             targetPanel.visible = false;
             targetPanel.mouseEnabled = true;
@@ -76,7 +59,7 @@ package {
             // Mortar HP loss; leave enough vertical space for both.
             status.height = 104;
             layer.addChild(status);
-            // Put the target menu above the status, button and game overlay
+            // Put the target menu above the status and game overlay
             // so its options receive touch/mouse input.
             layer.setChildIndex(targetPanel, layer.numChildren - 1);
             nativeStage.addChild(layer);
@@ -90,9 +73,10 @@ package {
                 KeyboardEvent.KEY_DOWN, onKeyDown, true, 2147483647);
             nativeStage.addEventListener(
                 KeyboardEvent.KEY_UP, onKeyUp, true, 2147483647);
+            status.visible = false;
             layout();
-            mark("v5: MobileMain.init");
-            setStatus("Waiting for game startup. Analysis does not connect until tapped.");
+            mark("v36: MobileMain.init (press ü to select an opponent)");
+            setStatus("Press ü to choose an opponent.");
         }
 
         private static function layout(event:Event = null):void {
@@ -100,27 +84,21 @@ package {
             // Keep the overlay's top edge 10% below the live Stage top,
             // including when the window resizes or orientation changes.
             var top:Number = Math.round(nativeStage.stageHeight * 0.10);
-            button.x = 16;
-            button.y = top;
-            // On wide screens the status lives beside the target picker;
-            // on narrower screens it stacks below the Aim button.
+            // No Aim button. The menu opens directly from the Ü shortcut.
+            // On wide stages, show status to the right of the opponent list;
+            // on narrow stages, status is below the list.
             var wide:Boolean = nativeStage.stageWidth >= 660;
-            status.x = wide ? 328 : 16;
+            status.x = wide ? 376 : 16;
             status.width = Math.max(120, nativeStage.stageWidth - status.x - 16);
-            // Retain enough lines for Siege damage details, but don't
-            // overflow shorter mobile windows.
-            // v35 damage+Flask+Kamikaze readouts can wrap across several
-            // visible lines on a small phone viewport. Resize the status
-            // to measured text instead of clipping after 188 pixels.
-            // Target picker remains above and is repositioned on layout.
             status.height = Math.max(56, Math.min(
                 Math.max(56, nativeStage.stageHeight * 0.72),
                 Math.ceil(status.textHeight) + 12));
-            status.y = wide ? top : top + 56;
+            status.y = top;
             if (targetPanel) {
-                targetPanel.x = button.x;
-                targetPanel.y = wide ? top + 56 :
-                    status.y + status.height + 8;
+                targetPanel.x = 16;
+                targetPanel.y = top;
+                if (!wide && targetPanel.visible)
+                    status.y = top + targetPanel.height + 8;
             }
         }
 
@@ -130,20 +108,6 @@ package {
                 nativeStage.setChildIndex(layer, nativeStage.numChildren - 1);
             }
         }
-
-        private static function onClick(event:MouseEvent):void {
-            event.stopPropagation();
-            if (targetPanel && targetPanel.visible) {
-                hideTargets();
-                setStatus("Target selection closed. Tap Aim menu to choose again.");
-                return;
-            }
-            if (action != null) {
-                try { action(); } catch (error:Error) { report(error); }
-            } else setStatus("Game not ready. Last startup step: " + lastCheckpoint);
-        }
-
-        public static function setAction(callback:Function):void { action = callback; }
 
         /**
          * HP is the visible label; the unit ID remains the unique key even
@@ -156,8 +120,8 @@ package {
             targetIds = [];
             while (targetPanel.numChildren) targetPanel.removeChildAt(0);
             var title:TextField = field(18, 0xFFE082);
-            title.text = weapon + " | Select opponent (6-9)";
-            title.x = 8; title.y = 6; title.width = 296; title.height = 28;
+            title.text = weapon + " | Enemy (6-9)";
+            title.x = 8; title.y = 6; title.width = 352; title.height = 28;
             targetPanel.addChild(title);
             var i:int = 0;
             for each (var enemy:Object in enemies) {
@@ -170,13 +134,21 @@ package {
                 // one large hit target, including taps on its text.
                 item.mouseChildren = false;
                 item.graphics.beginFill(0x29648B, .98);
-                item.graphics.drawRoundRect(4, 34 + i * 42, 284, 38, 8);
+                item.graphics.drawRoundRect(4, 34 + i * 42, 352, 38, 8);
                 item.graphics.endFill();
                 var titleText:TextField = field(18, 0xFFFFFF);
+                var dodgeText:String = "N/A";
+                if (enemy.hasOwnProperty("hits_before_dodge") &&
+                    enemy.hits_before_dodge !== null) {
+                    var n:Number = Number(enemy.hits_before_dodge);
+                    if (isFinite(n) && n >= 1 && n <= 10001)
+                        dodgeText = int(n) + " hits before dodge";
+                }
                 titleText.text = (i < 4 ? String(i + 6) + "  " : "") +
-                                 "HP " + int(enemy.hp) + "  (ID " + enemy.id + ")";
+                    "HP " + int(enemy.hp) + " (ID " + enemy.id +
+                    ") (" + dodgeText + ")";
                 titleText.x = 13; titleText.y = 39 + i * 42;
-                titleText.width = 268; titleText.height = 30;
+                titleText.width = 340; titleText.height = 30;
                 item.addChild(titleText);
                 // AIR synthesizes CLICK for taps (same path as Aim menu).
                 // Do not remove the row on MOUSE_DOWN: that can redirect
@@ -188,7 +160,7 @@ package {
             }
             targetPanel.graphics.clear();
             targetPanel.graphics.beginFill(0x20242A, .96);
-            targetPanel.graphics.drawRoundRect(0, 0, 296, 42 + i * 42, 8);
+            targetPanel.graphics.drawRoundRect(0, 0, 360, 42 + i * 42, 8);
             targetPanel.graphics.endFill();
             targetPanel.visible = true;
             layer.setChildIndex(targetPanel, layer.numChildren - 1);
@@ -218,7 +190,7 @@ package {
         /** Slot 1-4 corresponds to the first four rows of the mouse menu. */
         public static function selectTargetSlot(slot:int):void {
             if (!targetPanel || !targetPanel.visible || targetCallback == null) {
-                setStatus("Press 5 to open the opponent selection menu.");
+                setStatus("Press ü to reopen the opponent selection menu.");
                 return;
             }
             if (slot < 1 || slot > 4 || slot > targetIds.length) {
@@ -248,12 +220,22 @@ package {
             trace("FugasAimMod: " + entry);
         }
 
-        /** Ü toggles the top menu and text; trajectory paths stay visible. */
+        /** Ü opens a FRESH opponent list; the next press hides it. */
         public static function toggleControls():void {
             controlsVisible = !controlsVisible;
-            if (!controlsVisible) hideTargets();
-            button.visible = controlsVisible;
-            status.visible = controlsVisible;
+            if (!controlsVisible) {
+                hideTargets();
+                status.visible = false;
+                return;
+            }
+            status.visible = true;
+            hideTargets(); // never reuse previously captured dodge counters
+            if (targetPickerAction != null) {
+                try { targetPickerAction(); }
+                catch (error:Error) { report(error); }
+            } else {
+                setStatus("Game not initialized. Try ü again after battle starts.");
+            }
         }
 
         public static function setTargetPickerAction(open:Function):void {
@@ -298,7 +280,7 @@ package {
             if (digit == 53) {
                 if (targetPanel && targetPanel.visible) {
                     hideTargets();
-                    setStatus("Opponent selection closed. Press 5 to reopen.");
+                    setStatus("Opponent selection closed. Press 5 to reopen, or ü to refresh.");
                 } else if (targetPickerAction != null) {
                     try { targetPickerAction(); }
                     catch (error:Error) { report(error); }

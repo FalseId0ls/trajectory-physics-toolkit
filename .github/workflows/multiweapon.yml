@@ -92,6 +92,38 @@ jobs:
             --flex "$FLEX_ROOT" \
             --playerglobal "$RUNNER_TEMP/playerglobal.swc"
 
+      - name: Compile standalone launcher raster calibration SWF
+        shell: bash
+        run: |
+          set -euo pipefail
+          FLEX_COMPILER="$(find "$RUNNER_TEMP/flex" -type f -path '*/bin/mxmlc' -print -quit)"
+          if [[ -z "$FLEX_COMPILER" ]]; then
+            echo "Could not locate Flex mxmlc"
+            exit 1
+          fi
+          FLEX_ROOT="$(dirname "$(dirname "$FLEX_COMPILER")")"
+          "$FLEX_ROOT/bin/mxmlc" -load-config= \
+            "-external-library-path=$RUNNER_TEMP/playerglobal.swc" \
+            "-source-path=$GITHUB_WORKSPACE/tools/raster_calibration_launcher" \
+            -target-player=11.1 -swf-version=14 \
+            -debug=false -optimize=true \
+            -default-size=780,330 \
+            "-output=$GITHUB_WORKSPACE/download/v5/wormix-raster-calibration.swf" \
+            "$GITHUB_WORKSPACE/tools/raster_calibration_launcher/RasterCalibration.as"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("download/v5/wormix-raster-calibration.swf")
+          data=p.read_bytes()
+          assert data[:3] in (b"FWS",b"CWS"), data[:3]
+          assert len(data)>1000, len(data)
+          print("Standalone calibration SWF:",p,len(data),"bytes")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raster-calibration-swf
+          path: download/v5/wormix-raster-calibration.swf
+
       - uses: actions/upload-artifact@v4
         with:
           name: multiweapon-swf

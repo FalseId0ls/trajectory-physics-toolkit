@@ -220,20 +220,25 @@ jobs:
           cp download/wormix-mobile-patched.swf "$RUNNER_TEMP/source-disasm/game.swf"
           cd "$RUNNER_TEMP/source-disasm"
           "$RUNNER_TEMP/rabcdasm/abcexport" game.swf
-          "$RUNNER_TEMP/rabcdasm/rabcdasm" game-0.abc
+          for abc in game-*.abc; do
+            "$RUNNER_TEMP/rabcdasm/rabcdasm" "$abc"
+          done
           python3 - <<'PY'
           import pathlib,zipfile
-          src=pathlib.Path("game-0")
           matches=("WeaponsConfig", "WeaponUpgradeConfig", "Shotgun", "Rifle",
                    "LaserGun", "FireThrower", "Kamikaze", "FireMinigun",
-                   "LaserRay", "Flame", "Fire", "Shot", "Laser",
-                   "WeaponUpgrade", "WeaponBuff", "Ammo", "Burn")
-          paths=[p for p in src.glob("*.asasm")
+                   "LaserRay", "Flame", "Fire", "Shot", "Laser", "Weapon",
+                   "Ammo", "Burn", "KamikazeBuff", "Damage")
+          candidates=list(pathlib.Path(".").glob("game-*/*.asasm"))
+          paths=[p for p in candidates
                  if any(w.lower() in p.name.lower() for w in matches)]
           with zipfile.ZipFile("weapon-source-asasm.zip","w",
                                compression=zipfile.ZIP_DEFLATED,compresslevel=9) as out:
-              for p in paths:out.write(p,arcname=p.name)
-          print("Stored",len(paths),"weapon source classes")
+              for p in paths:out.write(p,arcname=str(p))
+              # Save directory listing and all game.* names for debugging.
+              out.writestr("inventory.txt",
+                           "\\n".join(str(p) for p in candidates[:60]))
+          print("Stored",len(paths),"weapon source classes across",len(candidates),"files")
           PY
       - uses: actions/upload-artifact@v4
         with:

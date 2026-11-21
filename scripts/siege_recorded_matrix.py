@@ -46,6 +46,12 @@ def analyse(folder: Path, label: str, raster: str) -> dict:
     model_explosions = result.get('modeled_all_explosions',[])
     differences = result.get('all_unit_differences',[])
     compared = [d for d in differences if d.get('status')=='compared']
+    target_id = str(result.get('target_id', snapshot.get('target_id')))
+    target_diff = next((d for d in compared if str(d.get('id')) == target_id), None)
+    target_exact = (target_diff is not None and all(
+        target_diff.get(k) == 0 for k in
+        ('x_delta_model_minus_game', 'y_delta_model_minus_game',
+         'hp_delta_model_minus_game')))
     # Only claim shard event equality when both counts and every ordinal
     # position/type match; a matching HP total can hide wrong event order.
     shard_game = [x for x in observations if x.get('kind')=='shard']
@@ -78,6 +84,11 @@ def analyse(folder: Path, label: str, raster: str) -> dict:
         'observed_target_hits':len(damage_real),
         'modeled_target_hits':len(damage_model),
         'compared_worms':len(compared),
+        'target_final_position_and_hp_exact':target_exact,
+        'target_final_position_delta': (
+            [target_diff['x_delta_model_minus_game'],
+             target_diff['y_delta_model_minus_game']]
+            if target_diff is not None else None),
         'worm_final_position_and_hp_exact':(
             bool(compared) and all(
                 d.get('x_delta_model_minus_game')==0 and

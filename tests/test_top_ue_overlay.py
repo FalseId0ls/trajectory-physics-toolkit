@@ -23,22 +23,24 @@ class TopUeOverlayTests(unittest.TestCase):
         cls.source = DIAG.read_text()
         cls.aim = AIM.read_text()
 
-    def test_only_bridge_aim_button_created(self):
-        self.assertIn('label.text = "Aim menu";', self.source)
+    def test_only_ue_menu_no_aim_button(self):
+        self.assertNotIn('label.text = "Aim menu";', self.source)
+        self.assertNotIn("button = new Sprite();", self.source)
         self.assertNotIn("nativeButton", self.source)
         self.assertNotIn("onNativeClick", self.source)
         self.assertNotIn("setNativePreviewAction", self.source)
         self.assertNotIn("Native preview", self.source)
         self.assertNotIn("setNativePreviewAction", self.aim)
-        self.assertIn("FugasDiagnostics.setAction(requestAnalysis);", self.aim)
+        self.assertNotIn("FugasDiagnostics.setAction(requestAnalysis);", self.aim)
+        self.assertIn("FugasDiagnostics.setTargetPickerAction(openTargetPicker)", self.aim)
 
-    def test_top_ten_percent_layout_and_panel_below_button(self):
+    def test_top_ten_percent_layout_without_button(self):
         layout = method(self.source, "private static function layout(",
                         "private static function keepVisible(")
         self.assertIn("nativeStage.stageHeight * 0.10", layout)
-        self.assertIn("button.y = top;", layout)
-        self.assertIn("status.y = wide ? top : top + 56;", layout)
-        self.assertIn("targetPanel.y = wide ? top + 56", layout)
+        self.assertNotIn("button.y = top;", layout)
+        self.assertIn("status.y = top;", layout)
+        self.assertIn("targetPanel.y = top;", layout)
         self.assertNotIn("stageHeight - status.height", layout)
         self.assertNotIn("nativeButton", layout)
 
@@ -71,9 +73,12 @@ class TopUeOverlayTests(unittest.TestCase):
     def test_toggling_closed_menu_clears_target_shortcuts(self):
         toggle = method(self.source, "public static function toggleControls(",
                         "public static function setTargetPickerAction(")
-        self.assertIn("if (!controlsVisible) hideTargets();", toggle)
-        self.assertIn("button.visible = controlsVisible;", toggle)
-        self.assertIn("status.visible = controlsVisible;", toggle)
+        self.assertIn("controlsVisible = !controlsVisible;", toggle)
+        self.assertIn("status.visible = false;", toggle)
+        self.assertIn("status.visible = true;", toggle)
+        self.assertIn("hideTargets();", toggle)
+        self.assertIn("targetPickerAction();", toggle)
+        self.assertNotIn("button.visible", toggle)
         self.assertNotIn("paths.visible", toggle)
 
 

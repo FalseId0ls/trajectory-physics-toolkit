@@ -170,6 +170,34 @@ jobs:
           cd "$RUNNER_TEMP/rabcdasm"
           rdmd build_rabcdasm.d rabcasm rabcdasm abcexport abcreplace
 
+      - name: Compile standalone Aim overlay library for additive v31 patcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ast, pathlib, subprocess, zipfile, os
+          root=pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          module=ast.parse((root/"scripts/build_v5.py").read_text())
+          names=next(tuple(ast.literal_eval(node.value)) for node in module.body
+                     if isinstance(node, ast.Assign)
+                     and any(isinstance(t,ast.Name) and t.id=="CLASSES" for t in node.targets))
+          out=temp/"wormix-aim-overlay.swc"
+          subprocess.run([str(temp/"flex/bin/compc"), "-load-config=",
+              "-external-library-path="+str(temp/"playerglobal.swc"),
+              "-source-path="+str(root/"mod/v5"), "-include-classes", *names,
+              "-target-player=11.1", "-swf-version=14", "-debug=false",
+              "-optimize=true", "-omit-trace-statements=false",
+              "-output="+str(out)], check=True)
+          with zipfile.ZipFile(out) as pack:
+              (root/"download/v5/aim-overlay-standalone.swf").write_bytes(
+                  pack.read("library.swf"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aim-overlay-standalone-abc
+          path: download/v5/aim-overlay-standalone.swf
+
       - name: Compile modified game SWF
         shell: bash
         run: |

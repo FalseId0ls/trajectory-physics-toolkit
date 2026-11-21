@@ -416,7 +416,13 @@ def search_snapshot(snapshot: dict, workers: int = 1,
     else:
         consensus_safe = safe
         consensus_unsafe = unsafe
-    selected = next(iter(consensus_safe), None) or next(iter(consensus_unsafe), None)
+    # Within the same drowning category, full charge outranks quick tap.
+    # An unshifted safe drowning shot ALWAYS outranks a conditional one.
+    priority = lambda r: (int(r["charge"]),
+                          -int(r.get("taps_up", 0)) - int(r.get("taps_down", 0)),
+                          -abs(float(r["angle"])))
+    selected = (max(consensus_safe, key=priority) if consensus_safe else
+                max(consensus_unsafe, key=priority) if consensus_unsafe else None)
     if selected is None:
         if has_original_rgb and rejected_raster_sensitive:
             explanation = (
@@ -449,6 +455,83 @@ def search_snapshot(snapshot: dict, workers: int = 1,
                  "passed four approximate policies" if has_original_rgb
                  else "NOT checked without original RGB")),
         }
+    # Compare the exact same final shot states with the NEXT-TURN PVP
+    # submersion. Scene.increaseWaterHeight shifts ground AND units down:
+    # this is mathematically equivalent to checking terminal y+delta against
+    # source GenericPhysicModel.getSinkLevel (waterline or scene bottom).
+    # Crucially, do not change the water threshold DURING replay; it would
+    # alter collision timing and could manufacture a drowning shot.
+    target_source = next((w for w in snapshot.get("worms", [])
+                          if str(w.get("id")) == plan.target.id), {})
+    protected = bool(target_source.get("water_protection") is True or
+                     target_source.get("sinkable") is False)
+    rise = snapshot.get("water_rise_next_turn_px")
+    if not isinstance(rise, int) or isinstance(rise, bool) or not 0 <= rise <= 300:
+        rise = 0
+    result["water_rise_next_turn_px"] = rise
+    result["target_special_sink_threshold"] = protected
+    if selected is not None:
+        result["water_dependence"] = "without_turn_shift"
+        result["message"] += (
+            " MODELED DROWN WITHOUT post-turn map submersion. " +
+            ("Demon/underwater protection: scene-bottom threshold."
+             if protected else ""))
+    elif result.get("status") == "incomplete" and rise > 0 and (
+            len(candidates) == total and plan.unit_motion_state_captured):
+        # Do not call full-shot physics a second time: the shot's end state
+        # already contains everything available before the turn transition.
+        # A candidate is provisional unless the target is clearly standing
+        # and no friendly worm would cross its own sink threshold.
+        def post_shift_eligible(shot):
+            if shot.get("model_outcome") != "modeled_survived" or shot.get("incomplete_roi"):
+                return False
+            units = shot.get("final_worms", ())
+            final = next((w for w in units if w.get("id") == plan.target.id), None)
+            if final is None or final.get("state") not in ("standing", "walking", "rollable"):
+                return False
+            if not isinstance(final.get("y"), (int, float)):
+                return False
+            if float(final["y"]) + rise < float(plan.target.sink_level):
+                return False
+            for ally in (w for w in plan.worms if not w.enemy):
+                present = next((w for w in units if w.get("id") == ally.id), None)
+                if present is None or not isinstance(present.get("y"), (int, float)):
+                    return False
+                if float(present["y"]) + rise >= float(ally.sink_level):
+                    return False
+            return True
+        provisional = [r for r in reports if post_shift_eligible(r)]
+        # A once-per-turn map shift may kill a worm without this shot at all.
+        # Avoid falsely crediting this shot when its target already stands
+        # inside the upcoming 20px submersion band.
+        already_in_band = plan.target.y + rise >= plan.target.sink_level
+        if provisional and not already_in_band:
+            shot = max(provisional, key=priority)
+            result.update(shot)
+            result.update({"version": 2, "id": snapshot.get("id"),
+                           "status": "conditional",
+                           "water_dependence": "requires_next_turn_ground_shift",
+                           "water_shift_only_candidates": len(provisional),
+                           "message": (
+                               "WATER-SHIFT-ONLY: modeled target survives the "
+                               "shot itself; it crosses the %spx next-turn "
+                               "ground/worm submersion threshold only IF that "
+                               "shift executes. No fire-time or post-turn AIR "
+                               "parity verified. " % rise +
+                               ("DEMON/UNDERWATER PROTECTION: conditional "
+                                "scene-bottom crossing. " if protected else "") +
+                               "Do not confuse with an unshifted drowning shot.")})
+            result["physics_verified"] = False
+            result["water_rise_next_turn_px"] = rise
+            result["target_special_sink_threshold"] = protected
+        elif provisional and already_in_band:
+            result["water_dependence"] = "shift_alone_may_drown_target"
+            result["message"] += " Target already stands in the next-turn submersion band, irrespective of this shot."
+        else:
+            result["water_dependence"] = "no_modeled_drown"
+    else:
+        result["water_dependence"] = "no_modeled_drown"
+
     if not plan.unit_motion_state_captured:
         # Old SWF snapshots cannot prove a 0-speed unit was actually
         # motionless; do not recommend a shot based on assumed state.

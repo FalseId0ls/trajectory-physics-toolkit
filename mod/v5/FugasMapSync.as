@@ -177,6 +177,7 @@ package {
         }
 
         private static function onError(e:Event):void {
+            if (e.currentTarget !== conn) return;
             if (phase != "disabled" && phase != "idle")
                 disable("connection lost; cannot trust partial map");
         }
@@ -264,6 +265,9 @@ package {
                 FugasDiagnostics.mark("Map event hook unavailable: " + err);
                 return false;
             }
+            // Flex flow analysis does not infer that try/catch exhausts
+            // every execution path.
+            return false;
         }
 
         private static function onGroundDamage(event:*, payload:* = null):void {

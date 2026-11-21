@@ -17,7 +17,7 @@ BUILD = (ROOT / "scripts/build_v5.py").read_text()
 def hits_until_dodge(counter, value, eligible=True):
     if not eligible or counter is None or value is None:
         return None
-    if not (0 <= counter < 100 and 0 < value <= 100):
+    if not (0 <= counter <= 100 and 0 < value <= 100):
         return None
     return math.floor((100-counter)/value) + 1
 
@@ -29,6 +29,7 @@ class DodgeMenuTests(unittest.TestCase):
         self.assertEqual(hits_until_dodge(99,1),2)
         self.assertEqual(hits_until_dodge(0,20),6)
         self.assertEqual(hits_until_dodge(99,2),1)
+        self.assertEqual(hits_until_dodge(100,20),1)
         self.assertIsNone(hits_until_dodge(-1,20))
         self.assertIsNone(hits_until_dodge(65,20,False))
 

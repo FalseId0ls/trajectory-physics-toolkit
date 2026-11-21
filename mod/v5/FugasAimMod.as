@@ -270,7 +270,7 @@ package {
                 selectedTarget = "";
                 var state:Object = readState();
                 if (!state) {
-                    FugasDiagnostics.setStatus("Choose GroundBreaker, Mortar or Hellmelon in a stable turn.");
+                    FugasDiagnostics.setStatus("Select a supported weapon in a stable turn.");
                     return;
                 }
                 var livingEnemies:Array = [];
@@ -442,6 +442,24 @@ package {
                     s.physical_block_value = Number(shield.getValue());
                 s.physical_block_capture_valid = true;
             } catch (e3:Error) { s.physical_block_error = String(e3); }
+            // Elemental AIR damage uses separate bonus/defense channels;
+            // unlike PHYSICAL it does NOT apply attack level or armor.
+            // getStatValue(..., 100) uses the same source defense cap as
+            // weapons.damage::_-Z1C.adjustDamage, not a default 100% resist.
+            try {
+                var elementalTypes:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.model.bonus::_-ot");
+                s.fire_bonus = Number(unit.bonuses.getStatValue(
+                    elementalTypes["_-X1T"]));
+                s.fire_resistance = Number(unit.bonuses.getStatValue(
+                    elementalTypes["_-L1O"], 100));
+                s.shock_bonus = Number(unit.bonuses.getStatValue(
+                    elementalTypes["_-K11"]));
+                s.shock_resistance = Number(unit.bonuses.getStatValue(
+                    elementalTypes["_-X1H"], 100));
+            } catch (elementError:Error) {
+                s.elemental_capture_error = String(elementError);
+            }
             return s;
         }
 
@@ -495,6 +513,8 @@ package {
             var profiles:Array = [];
             var ammoName:String = "";
             var mortarVariant:String = "";
+            var hitCount:int = 0;
+            var laserBurning:Boolean = false;
             if (className == "ru.pragmatix.wormix.weapons::GroundBreaker") {
                 weaponName = "GroundBreaker";
                 displayName = "Fugas";
@@ -515,6 +535,45 @@ package {
                 } catch (ignoredMortar:Error) {}
                 modeName = "hit";
                 profiles = [{charge:0, power:30}];
+            } else if (className == "ru.pragmatix.wormix.weapons::Shotgun") {
+                weaponName = "Shotgun";
+                displayName = "Jackhammer";
+                modeName = "hit";
+                // Source ShotgunUpg1 has 9 separately rounded 14-damage
+                // bullets. Read the equipped quantity, not assumed 9.
+                try {
+                    hitCount = int(weapon.getProperty("quantityBullets").value);
+                } catch (shotgunError:Error) { hitCount = 0; }
+                profiles = [{charge:0, power:1}];
+            } else if (className == "ru.pragmatix.wormix.weapons::Kalash") {
+                weaponName = "Kalash";
+                displayName = "Assault Rifle";
+                modeName = "hit";
+                try { hitCount = int(weapon.getPropertyProtIntSafe("bullets")); }
+                catch (assaultError:Error) { hitCount = 4; }
+                if (hitCount <= 0) hitCount = 4;
+                profiles = [{charge:0, power:80}];
+            } else if (className == "ru.pragmatix.wormix.weapons::ElectroGun") {
+                weaponName = "ElectroGun";
+                displayName = "Energy Rifle";
+                modeName = "hit";
+                hitCount = 1;
+                profiles = [{charge:0, power:1}];
+            } else if (className == "ru.pragmatix.wormix.weapons::LaserGun") {
+                weaponName = "LaserGun";
+                displayName = "Incinerator";
+                modeName = "hit";
+                try { laserBurning = Boolean(weapon.getProperty("burning").value); }
+                catch (fireError:Error) { laserBurning = false; }
+                // The original LaserGun static -d1 sets 32 beam-contact
+                // frames unless the upgrade explicitly overrides bullets.
+                hitCount = 32;
+                try {
+                    var laserProperty:Object = weapon.getProperty("bullets");
+                    if (laserProperty != null && int(laserProperty.value) > 0)
+                        hitCount = int(laserProperty.value);
+                } catch (laserError:Error) {}
+                profiles = [{charge:0, power:1}];
             } else if (className == "ru.pragmatix.wormix.weapons::WatermelonBomb" ||
                        className == "ru.pragmatix.wormix.weapons::WatermelonBombExplodable") {
                 weaponName = "WatermelonBomb";
@@ -542,6 +601,7 @@ package {
                 gravity:Number(force.GRAVITY.ay), wind_power:int(force.getWindPower()), wind_ax:Number(force.WIND.ax),
                 weapon:weaponName, weapon_display:displayName,
                 mortar_variant:mortarVariant,
+                weapon_hit_count:hitCount, laser_burning:laserBurning,
                 mode:modeName, ammo_name:ammoName,
                 shot_profiles:profiles, charge:int(profiles[0].charge), power:Number(profiles[0].power),
                 damage:Number(ammo.damage.value), damage_radius:Number(ammo.damageRadius.value),
@@ -581,7 +641,8 @@ package {
                 state.shot_profiles, selectedTarget, state.angle_step,
                 state.wind_power, state.gravity, state.wind_ax, state.damage,
                 state.damage_radius, state.explosion_radius,
-                state.mortar_variant]);
+                state.mortar_variant, state.weapon_hit_count,
+                state.laser_burning]);
             return state;
         }
 
@@ -766,6 +827,7 @@ package {
             for each (var key:String in ["turn", "shooter", "worms", "direction", "current_angle", "angle_step",
                 "weapon", "weapon_display", "charge", "power",
                 "shot_profiles", "ammo_name", "damage",
+                "weapon_hit_count", "laser_burning",
                 "damage_radius", "explosion_radius", "gravity", "wind_power", "wind_ax"]) {
                 snapshot[key] = state[key];
             }
@@ -807,7 +869,11 @@ package {
                 }
                 snapshot.launch_origins = origins;
             }
-            if (FugasMapSync.isReady(state.scene)) {
+            if (state.weapon_hit_count > 0) {
+                // Full-hit damage preview does not inspect terrain.
+                // Do not upload any map or waste 420px raster scan time.
+                snapshot.terrain = null;
+            } else if (FugasMapSync.isReady(state.scene)) {
                 snapshot.terrain = FugasMapSync.reference();
                 snapshot.terrain_source = "confirmed_full_map_cached_revision";
                 // Map cache only stores original static ground. This is a
@@ -2070,7 +2136,10 @@ package {
                     if (getTimer() > deadline) fail("Analysis timed out. Tap again to retry.");
                     return;
                 }
-                if (FugasMapSync.isReady(state.scene)) send(state);
+                if (state.weapon_hit_count > 0 ||
+                    state.weapon == "LaserGun" || state.weapon == "Shotgun") {
+                    send(state);
+                } else if (FugasMapSync.isReady(state.scene)) send(state);
                 else if (scan(state)) send(state);
             } catch (error:Error) { fail(error); }
         }

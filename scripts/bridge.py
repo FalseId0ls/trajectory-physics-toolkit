@@ -437,6 +437,17 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                     raise ValueError("request length exceeds limit")
                 frame = recv_exact(self.request, size)
                 snapshot = json.loads(frame)
+                # Background fixed-map synchronization uses its own read-only
+                # TCP session. It does not fire, aim, or advance game RNG.
+                if isinstance(snapshot, dict) and snapshot.get("type") == "map_v1":
+                    try:
+                        reply_obj = self.server.map_library.handle(snapshot)
+                    except (ValueError, KeyError, TypeError) as map_error:
+                        LOG.warning("map sync rejected: %s", map_error)
+                        reply_obj = {"status": "error", "message": str(map_error)}
+                    reply = json.dumps(reply_obj, separators=(",", ":")).encode()
+                    self.request.sendall(struct.pack(">I", len(reply)) + reply)
+                    continue
                 if (isinstance(snapshot, dict) and snapshot.get("type") == "shot_trace"):
                     # Diagnostic-only telemetry from an observed live shot.
                     # It never affects physics, a saved snapshot or the
@@ -579,6 +590,21 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                     reply = json.dumps(result, separators=(",", ":")).encode("utf-8")
                     self.request.sendall(struct.pack(">I", len(reply)) + reply)
                     continue
+                # A cached reference MUST match the bridge's exact active
+                # battle revision. Never substitute an old base map after a
+                # missed crater or a bridge restart.
+                if (isinstance(snapshot, dict) and isinstance(snapshot.get("terrain"), dict)
+                        and snapshot["terrain"].get("encoding") == "map-library-ref-v1"):
+                    try:
+                        snapshot = self.server.map_library.expand(snapshot)
+                    except (ValueError, KeyError, TypeError) as map_error:
+                        reply_obj = {"version": 2, "id": snapshot.get("id"),
+                                     "status": "incomplete",
+                                     "message": "Cached map not synchronized: " + str(map_error)}
+                        reply = json.dumps(reply_obj, separators=(",", ":")).encode()
+                        self.request.sendall(struct.pack(">I", len(reply)) + reply)
+                        LOG.warning("aim rejected due to terrain revision: %s", map_error)
+                        continue
                 if getattr(self.server, "snapshot_dir", None) is not None:
                     filename = self.server.snapshot_dir / f"snapshot-{time.time_ns()}.json"
                     with filename.open("xb") as saved:
@@ -622,6 +648,8 @@ class BridgeServer(socketserver.ThreadingTCPServer):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=51337)
+    parser.add_argument("--map-library", default="maps",
+                        help="persist original fixed maps for reuse across battles")
     parser.add_argument("--dump-snapshots", nargs="?", const="snapshots",
                         metavar="DIRECTORY", help="save each incoming snapshot to JSON")
     parser.add_argument("--print-snapshots", action="store_true",
@@ -673,7 +701,12 @@ def main() -> None:
     snapshot_dir = Path(args.dump_snapshots).resolve() if args.dump_snapshots else None
     if snapshot_dir is not None:
         snapshot_dir.mkdir(parents=True, exist_ok=True)
+    from map_library import MapLibrary
+    map_library = MapLibrary(args.map_library)
+    LOG.info("Fixed terrain library: %s (full base once per new map; "
+             "battle patches are versioned)", map_library.directory)
     with BridgeServer(("127.0.0.1", args.port), BridgeHandler) as server:
+        server.map_library = map_library
         server.snapshot_dir = snapshot_dir
         server.print_snapshots = args.print_snapshots
         if snapshot_dir is not None:

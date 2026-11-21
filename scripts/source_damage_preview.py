@@ -93,8 +93,8 @@ def analyze_full_hit(snapshot: dict) -> dict:
         if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 64:
             raise ValueError("weapon projectile/frame count not captured")
         if weapon == "Shotgun":
-            if not 5 <= n <= 16:
-                raise ValueError("unexpected shotgun bullet count")
+            if n != 9 or raw != 14:
+                raise ValueError("Jackhammer requires source ShotgunUpg1: 9 bullets × 14 raw damage")
             display = "Jackhammer"
             hit = _physical_hit(raw, atk, defense)
         elif weapon == "Kalash":

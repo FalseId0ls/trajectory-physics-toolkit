@@ -49,6 +49,7 @@ package {
         private static var damageEvent:String = "";
         private static var listenerScene:Object;
         private static var age:int = 0;
+        private static var lastPingMs:int = 0;
         private static var currentRect:Object;
         private static var staleReason:String = "";
         private static var initReady:Boolean;
@@ -226,6 +227,7 @@ package {
                     if (answer.status == "known" && int(answer.revision) == 0) {
                         revision = 0;
                         phase = "ready";
+                        lastPingMs = getTimer();
                         FugasDiagnostics.mark("Fixed map reused from Python library: " + mapId);
                     } else if (answer.status == "need_base") {
                         phase = "base_rows";
@@ -239,12 +241,19 @@ package {
                     if (answer.status == "ready" && int(answer.revision) == 0) {
                         revision = 0;
                         phase = "ready";
+                        lastPingMs = getTimer();
                         FugasDiagnostics.mark("Complete fixed map registered in Python: " + mapId);
                     } else disable("base finalization rejected");
+                } else if (sent == "ping") {
+                    if (answer.status != "pong" ||
+                        int(answer.revision) != revision)
+                        disable("map heartbeat did not confirm battle revision");
+                    else lastPingMs = getTimer();
                 } else if (sent == "patch") {
                     if (answer.status == "patched" &&
                         int(answer.revision) == revision + 1) {
                         revision++;
+                        lastPingMs = getTimer();
                         currentRect = null;
                         phase = "ready";
                     } else disable("terrain patch acknowledgment differs");
@@ -458,6 +467,10 @@ package {
                                   currentRect.w,currentRect.h],
                             data:encodePacked(changes),
                             tile_patches:patchTilePixels(currentRect)});
+                    } else if (getTimer() - lastPingMs > 3000) {
+                        // Detect bridge restarts or lost sessions before
+                        // any cached Aim request is permitted.
+                        sendPacket("ping", {revision:revision});
                     }
                 }
             } catch (err:Error) { disable("terrain scan: " + err); }

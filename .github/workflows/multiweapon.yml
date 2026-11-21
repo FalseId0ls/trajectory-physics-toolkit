@@ -137,6 +137,18 @@ jobs:
             BRIDGE_INSTALL.md
             MAP_LIBRARY_README.md
 
+  v31-input-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v31-compatibility-game-inputs
+          path: |
+            download/wormix-mobile-patched.swf
+            download/v3/wormix-mobile-patched.swf
+            download/v5/wormix-mobile-patched.swf
+
   compile-swf:
     # Run in parallel with the lengthy Python parity suite so AS3 build
     # errors surface promptly. Both jobs still affect overall CI status.

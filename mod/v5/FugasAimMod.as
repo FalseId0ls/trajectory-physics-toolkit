@@ -509,7 +509,7 @@ package {
                 var current:Number = Number(buff["dodgeCounter"]);
                 var increment:Number = Number(buff.getValue());
                 if (!isFinite(current) || !isFinite(increment) ||
-                    current < 0 || current >= 100 ||
+                    current < 0 || current > 100 ||
                     increment <= 0 || increment > 100)
                     return out;
                 if (cat) {

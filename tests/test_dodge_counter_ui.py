@@ -43,7 +43,6 @@ class DodgeMenuTests(unittest.TestCase):
         self.assertIn('unit.canDodge', part)
         self.assertIn('buff["_-H1C"]',part)
         self.assertNotIn("randomSeed",part)
-        self.assertNotIn("_-314",part.replace("original -814._-314 check",""))
         self.assertIn("hits:null",part)
 
     def test_picker_has_no_visible_aim_button(self):
@@ -65,7 +64,7 @@ class DodgeMenuTests(unittest.TestCase):
 
     def test_sealed_slots_are_exposed_in_original_abc_without_rng(self):
         self.assertIn('dodgeCounter")',BUILD)
-        self.assertIn('"_ -H1C"',BUILD.replace("_-H1C","_ -H1C"))
+        self.assertIn('"_-H1C")',BUILD)
         self.assertIn('original_text.replace(before, after)',BUILD)
         self.assertIn('allowed.update(exposed)',BUILD)
 

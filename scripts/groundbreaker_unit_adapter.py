@@ -104,6 +104,9 @@ def advance_source_unit(ground, worm, gravity: float,
             trace_out["incomplete_roi"] = True
         return
     before_events = len(model.events)
+    # Keep ROI uncertainty scoped to this worm's individual frame, not
+    # inherited from earlier iterations of another unit.
+    scene.unknown_query = False
     try:
         model.next_state(scene, [s.source_unit_model for s in ground.siege_worms
                                  if hasattr(s, "source_unit_model")])

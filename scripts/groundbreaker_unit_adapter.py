@@ -103,6 +103,14 @@ def advance_source_unit(ground, worm, gravity: float,
     if model.stable and not model.rolling and not model.crawling:
         return
     scene = ground.source_unit_world
+    # Source UnitModel queries world.water_level; set the exact original
+    # per-unit getSinkLevel, not a single ordinary waterline for demons.
+    # Siege and GroundBreaker share this adapter. Legacy Siege WormState
+    # instances do not carry a per-unit sink_level; retain their original
+    # world-waterline behavior rather than introducing an AttributeError.
+    sink_level = getattr(worm, "sink_level", None)
+    scene.water_level = int(sink_level if sink_level is not None
+                            else ground.water_y)
     if not ground.covered(worm.x, worm.y, margin=18):
         worm.state = "lost"
         if trace_out is not None:

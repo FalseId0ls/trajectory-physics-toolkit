@@ -87,6 +87,7 @@ class MapAsset:
     received_rows: set = field(default_factory=set)
     received_tile_rows: list = field(default_factory=list)
     completed: bool = False
+    initial_objects: list = field(default_factory=list)
 
     @property
     def stride(self):
@@ -114,6 +115,7 @@ class MapBattle:
     tile_argb: list
     tile_info: list
     revision: int = 0
+    objects: list = field(default_factory=list)
 
     @property
     def stride(self):
@@ -206,6 +208,11 @@ class MapLibrary:
                 witness = packet.get("witnesses")
                 if not isinstance(witness, list) or len(witness) > 256:
                     raise ValueError("invalid map witnesses")
+                objects = packet.get("objects", [])
+                if not isinstance(objects, list) or len(objects) > 256 or any(
+                        not isinstance(row, dict) or not isinstance(row.get("kind"), str)
+                        for row in objects):
+                    raise ValueError("invalid battle object registry")
                 source = self._read(map_id)
                 # A known fingerprint with a different witness set is NOT
                 # silently reused: assets or tile pixels were different.
@@ -216,6 +223,7 @@ class MapLibrary:
                         return {"status": "map_identity_mismatch", "revision": -1}
                     self.sessions[session] = source.copy_battle(session)
                     self.sessions[session].water_y = float(water)
+                    self.sessions[session].objects = objects
                     self.pending.pop(session, None)
                     return {"status": "known", "revision": 0}
                 tiles = packet.get("tiles")
@@ -242,9 +250,19 @@ class MapLibrary:
                              bytearray(stride * height), bytearray(stride * height),
                              specs, [bytearray(v["width"]*v["height"]*4) for v in specs],
                              set(), [set() for _ in specs])
+                a.initial_objects = objects
                 self.pending[session] = a
                 self.sessions.pop(session, None)
                 return {"status": "need_base", "revision": -1}
+
+            if op == "ping":
+                b = self.sessions.get(session)
+                if b is None or b.map_id != map_id:
+                    return {"status": "revision_mismatch", "revision": -1}
+                rev = _uint(packet.get("revision"), "revision", 0, 2**31-1)
+                if rev != b.revision:
+                    return {"status": "revision_mismatch", "revision": b.revision}
+                return {"status": "pong", "revision": rev}
 
             if op == "base_rows":
                 a = self.pending.get(session)
@@ -296,6 +314,8 @@ class MapLibrary:
                 self._save(a)
                 self.assets[map_id] = a
                 self.sessions[session] = a.copy_battle(session)
+                self.sessions[session].objects = a.initial_objects
+                a.initial_objects = []
                 del self.pending[session]
                 return {"status": "ready", "revision": 0}
 
@@ -382,7 +402,10 @@ class MapLibrary:
                                 "encoding": "zlib-base64-bitset-msb",
                                 "data": _compress(b.bits),
                                 "permanent_data": _compress(b.permanent)},
+                    "dynamic_objects": snapshot.get("dynamic_objects", list(b.objects)),
                     "map_cache": {"map_id": map_id, "session_id": session,
                                   "revision": rev, "full_map": True,
                                   "argb_tile_count": len(b.tile_argb),
+                                  "dynamic_objects_captured": len(snapshot.get("dynamic_objects",b.objects)),
+                                  "dynamic_objects_physics_modeled": False,
                                   "pixel_alpha_retained_in_map_library": True}}

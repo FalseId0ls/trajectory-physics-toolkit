@@ -1,63 +1,57 @@
-# Wormix Python bridge — merged worm-physics kit (2026-11-21)
+# Wormix Python bridge — fixed-map edition (2026-11-21)
 
-This is a runnable Python bridge source bundle, not a patched SWF/APK.
-It includes the user's original `UnitModel` (with a verifiable, lossless
-embedded module and a plain-text reference copy), the GroundBreaker adapter,
-existing projectile/shard/terrain simulation, and bridge shot-trace logging.
+**This new architecture requires BOTH the fixed-map SWF and this Python bridge.**
+An older Wormix SWF still runs with the same Python server but cannot cache
+maps or send background crater updates.
 
-## Run with the updated game SWF
+## Start the engine
 
-1. Extract this ZIP to an empty folder, or merge `scripts/` into your existing
-   `my-first-repo/` checkout. Do NOT run the bridge from `wormix-physics-kit/`.
-2. In Terminal from the extracted folder:
+Extract the ZIP into a clean folder, open Terminal inside that folder, and run:
 
-       python3 scripts/bridge.py --dump-snapshots snapshots
+```sh
+python3 scripts/bridge.py --dump-snapshots snapshots
+```
 
-   This starts a TCP bridge on 127.0.0.1:51337, and automatically uses the
-   uploaded source-ported `UnitModel` for GroundBreaker full-shot simulations.
-   No extra model flag is needed.
-3. For Wormix on Android connected by USB, open a second Terminal:
+For a Wormix Android launcher connected to your Mac by USB, open a second
+Terminal and run:
 
-       adb reverse tcp:51337 tcp:51337
+```sh
+adb reverse tcp:51337 tcp:51337
+```
 
-4. In the patched Wormix game SWF, equip GroundBreaker and use **Aim menu**,
-   not Native preview. Select an enemy, wait for bridge response, then fire.
-   New `snapshot-*.json`, `shot-trace-*.json`, and `physics-diff-*.json`
-   files will be saved under `snapshots/` when the relevant trace is received.
+Load the paired `wormix-mobile-fixedmap-cws.swf` in your launcher. Open a
+battle with the bridge running. The first map visit uploads the original full
+map in the background; subsequent visits recognize its bitmap fingerprint and
+reuse the immutable copy already stored in `maps/*.json.z`. The SWF sends
+original post-explosion terrain rectangles as versioned patches. Aim menu
+then sends the cache reference + current weapon, worm, wind, RNG and object
+states. The Python engine expands the map reference before simulation. If
+not synchronized, the old 420-pixel ROI snapshot still works.
 
-You can verify the bridge source import/startup without firing by checking
-for: `GroundBreaker worm engine: uploaded source-ported UnitModel`.
+**Use Aim menu, not Native preview.** All analysis runs through the Python
+bridge. It does not alter player aim, charging, game RNG or firing. The
+regular bridge protocol remains v2 and uses localhost port 51337. Keep
+`maps/` if you want the speedup across battles. You may set a different map
+folder with `--map-library`.
 
-## What's actually merged
+## Physics currently included
 
-- Knockback/landing/rolling/crawling, 1e-6 epsilon, 1e-7 speed and position
-  rounding, and on-collision radius-19 unstick erasure on private terrain
-  are delegated to the uploaded worm physics port.
-- WORMIX's source-ordered movement before Scene.FRAME shard fuses is retained.
-- The port is automatic for the *Python GroundBreaker replay* including the
-  default captured-RNG deterministic path. Mortar code is unchanged.
-- No new SWF is needed beyond the existing updated launcher SWF.
+- GroundBreaker: source-ported `UnitModel` for worm motion and knockback,
+  ten modeled shards, modeled crater terrain and event scheduling.
+- Siege Destroyer: source-ported `UnitModel`, original source-derived Mortar
+  main shell and five-shard logic, fitted raster stencils from the uploaded
+  `wormix-raster-kit.zip`. Use the genuine AIR-measured calibration JSON via
+  `WORMIX_RASTER_CALIBRATION` if you collected it.
+- Original shot-trace observation, snapshot capture and post-shot physics
+  differential analysis remain available under `snapshots/`.
 
-## Accuracy limitations
+**Physics fidelity is still experimental.** The bridge saves original game
+ARGB tile bytes and exact Scene.hitTestPoint occupancy in its map library,
+but the Python Siege raster model does not yet use every original pixel alpha
+during candidate simulation. Dynamic crate/object positions are recorded,
+not yet modeled as independent colliders. Unhooked scene changes, late
+terrain edits, exact fire-time RNG and some shard/physics callbacks remain
+unknown. Failed or out-of-sync map sessions use the safe legacy ROI fallback.
 
-The uploaded kit reports frame-exact matches on two recorded shots when
-explosion times/positions/powers and fitted craters are supplied. The bridge
-still has unverified AIR crater blending, shard trajectories, some Scene
-callbacks, fire-time RNG, and drowning/ledge-drop cases. The fitted AIR
-raster backend is NOT yet enabled in the bridge. A modeled drown remains a
-hypothesis until a shot trace confirms it. Original game RGB24 snapshots
-lack per-pixel alpha for exact crater rerendering.
-
-`reference/unit_physics_original.py` is the exact readable uploaded source;
-`unit_physics.py` is the byte-for-byte checked bundled copy required by the
-bridge. See `download/NATIVE_GROUNDBREAKER_POC.md` for integration details.
-
-## New fixed-map cache (requires paired new game SWF)
-
-With the **fixed-map SWF**, the same bridge command now maintains a persistent
-`maps/` library. A first visit to each map uploads the original terrain in
-the background; later visits send only a map fingerprint plus versioned
-crater-area updates. When synchronized, Aim requests send a tiny map reference
-instead of an ROI capture, and the Python solver receives the full map.
-An old SWF still works, but does not use the cache. See `MAP_LIBRARY_README.md`
-for integration, fail-closed synchronization and reliability limitations.
+See [MAP_LIBRARY_README.md](MAP_LIBRARY_README.md) for protocol details,
+verification commands, and device-validation limits.

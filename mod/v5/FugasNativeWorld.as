@@ -1,7 +1,7 @@
 package {
     import flash.display.BitmapData;
     import flash.display.BlendMode;
-    import flash.display.Sprite;
+    import flash.display.Shape;
     import flash.display.StageQuality;
     import flash.geom.Matrix;
     import flash.utils.ByteArray;
@@ -10,9 +10,14 @@ package {
      * Private, one-shot AIR bitmap world. No live ground or unit writes.
      * Uses live Scene.hitTestPermanent ONLY as a read-only permanent layer.
      *
-     * The circle drawn here is not yet verified identical to original
-     * SceneGround.damageShape and GroundTile tile transforms. Never mark
-     * full AIR physics or raster parity from this helper alone.
+     * Rebuilds the same original *unit* vector damageShape and applies
+     * shape.scaleX/Y + transform.matrix.translate(tile-local offsets)
+     * before AIR's BEST-quality ERASE. The original full ARGB tile content
+     * is preserved in our clone. The resulting ground collision remains
+     * BitmapData.getPixel()!=0, exactly as original GroundTile.hitTest.
+     *
+     * Actual game/render-runtime stencil parity is NOT yet measured;
+     * original Scene events / UnitPhysicModel remain unverified.
      */
     public final class FugasNativeWorld {
         public static function create(originalTiles:Array, scene:Object,
@@ -64,23 +69,39 @@ package {
             return Boolean(world.scene.hitTestPermanent(x, y));
         }
 
-        /** Native AIR raster on cloned bitmaps; NOT an exact game-shape claim. */
+        /**
+         * Source-shaped original SceneGround + GroundTile rendering on
+         * PRIVATE copies only, never the actual game ground.
+         *
+         * The uploaded raster kit confirms the original Shape begins with
+         * graphics.beginFill(0); drawCircle(0,0,1); endFill() and is later
+         * scaled and translated BEFORE drawWithQuality. Preserve even the
+         * original rendering call order; don't approximate as a circle mask.
+         */
         public static function carve(world:Object, cx:int, cy:int, radius:Number):void {
-            if (!isFinite(radius) || radius <= 0 || radius > 1000)
-                throw new Error("invalid native crater radius");
-            var shape:Sprite = new Sprite();
-            shape.graphics.beginFill(0xFFFFFF);
+            if (!isFinite(radius) || radius <= 0 || radius > 1000 ||
+                radius != int(radius))
+                throw new Error("invalid native integer crater radius");
+            var shape:Shape = new Shape();
+            shape.graphics.beginFill(0);
             shape.graphics.drawCircle(0, 0, 1);
             shape.graphics.endFill();
+            shape.scaleY = radius;
+            shape.scaleX = radius;
+            shape.x = cx;
+            shape.y = cy;
             for each (var tile:Object in world.tiles) {
                 if (cx + radius < tile.x || cx - radius >= tile.x + tile.bitmap.width ||
                     cy + radius < tile.y || cy - radius >= tile.y + tile.bitmap.height)
                     continue;
-                var transform:Matrix = new Matrix(radius, 0, 0, radius,
-                                                  cx - tile.x, cy - tile.y);
+                // Original GroundTile.drawObjectInBitmapData:
+                // matrix.copyFrom(shape.transform.matrix);
+                // matrix.translate(-xWithOffset, -yWithOffset);
+                var transform:Matrix = new Matrix();
+                transform.copyFrom(shape.transform.matrix);
+                transform.translate(-int(tile.x), -int(tile.y));
                 var bitmap:Object = tile.bitmap;
-                // Dynamic method lookup keeps Flex 11.1 compilation possible
-                // even when the original AIR runtime has a newer Flash API.
+                // Keep this dynamic to compile against playerglobal 11.1.
                 bitmap["drawWithQuality"](shape, transform, null,
                                            BlendMode.ERASE, null, true,
                                            StageQuality.BEST);

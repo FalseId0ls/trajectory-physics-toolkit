@@ -183,7 +183,9 @@ jobs:
                      if isinstance(node, ast.Assign)
                      and any(isinstance(t,ast.Name) and t.id=="CLASSES" for t in node.targets))
           out=temp/"wormix-aim-overlay.swc"
-          subprocess.run([str(temp/"flex/bin/compc"), "-load-config=",
+          compiler=next((p for p in (temp/"flex").rglob("bin/compc") if p.is_file()), None)
+          if compiler is None: raise RuntimeError("Flex compc not found")
+          subprocess.run([str(compiler), "-load-config=",
               "-external-library-path="+str(temp/"playerglobal.swc"),
               "-source-path="+str(root/"mod/v5"), "-include-classes", *names,
               "-target-player=11.1", "-swf-version=14", "-debug=false",

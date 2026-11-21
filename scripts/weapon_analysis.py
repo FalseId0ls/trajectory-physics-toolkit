@@ -221,8 +221,9 @@ def analyze_weapon(snapshot: dict) -> dict:
     started = time.perf_counter()
     if snapshot.get("version") != 2:
         raise ValueError("unsupported snapshot version")
-    if snapshot.get("weapon") in ("Shotgun", "Kalash", "ElectroGun", "LaserGun"):
-        from source_damage_preview import analyze_full_hit
+    from source_damage_preview import WEAPONS, analyze_full_hit
+    if snapshot.get("weapon") in WEAPONS:
+        # All-hits damage-only attacks require no terrain or trajectory.
         result = analyze_full_hit(snapshot)
     elif snapshot.get("weapon") == "Mortar" and (
             snapshot.get("mortar_variant") == "siege_destroyer"

@@ -230,6 +230,7 @@ class MapLibrary:
                 if not isinstance(tiles, list) or len(tiles) > MAX_TILES:
                     raise ValueError("invalid tile list")
                 specs = []
+                tile_pixels_total = 0
                 for info in tiles:
                     if not isinstance(info, dict):
                         raise ValueError("invalid tile")
@@ -242,8 +243,10 @@ class MapLibrary:
                         row[key] = value
                     # Tile x/y may extend beyond map (out-of-bounds assets),
                     # but cap total bytes to avoid unreasonable allocations.
-                    if row["width"] * row["height"] > MAX_PIXELS:
-                        raise ValueError("tile too large")
+                    pixel_count = row["width"] * row["height"]
+                    tile_pixels_total += pixel_count
+                    if pixel_count > 4_000_000 or tile_pixels_total > 2 * MAX_PIXELS:
+                        raise ValueError("tile asset pixel budget exceeded")
                     specs.append(row)
                 stride = (width + 7) // 8
                 a = MapAsset(map_id, width, height, float(water), witness,

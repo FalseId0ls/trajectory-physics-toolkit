@@ -43,6 +43,7 @@ class StencilSet:
     stencils: dict[int, Stencil]
     alpha_lut: bytes | None = None
     source_alpha: bytes | None = None
+    alpha_columns: tuple[int, ...] | None = None
     rgb_math: str = "premultiplied-div255-round-approximation"
 
 
@@ -62,6 +63,8 @@ def _load_stencils(path: str, measured: bool) -> StencilSet:
                        else "wormix-fitted-stencil-v1")
     if data.get("format") != expected_format:
         raise ValueError("wrong crater calibration format")
+    if measured and data.get("environment", {}).get("mock") is True:
+        raise ValueError("synthetic calibration cannot be used as AIR measurement")
     stencils = {}
     for rec in data["stencils"]:
         radius, size, center = (int(rec[k]) for k in ("radius", "size", "center"))
@@ -78,7 +81,7 @@ def _load_stencils(path: str, measured: bool) -> StencilSet:
             partial.append(tuple((x, s) for x, s in enumerate(row) if 0 < s < 255))
         stencils[radius] = Stencil(radius, size, center, coverage,
                                     tuple(opaque), tuple(partial))
-    lut = src = None
+    lut = src = columns = None
     table = data.get("erase_table")
     if measured and isinstance(table, dict) and "alpha_lut_after" in table:
         lut = _decode(table["alpha_lut_after"], 256 * 256)
@@ -87,7 +90,13 @@ def _load_stencils(path: str, measured: bool) -> StencilSet:
         if any(before[row * 256 + col] != row
                for row in range(256) for col in (0, 64, 128, 255)):
             raise ValueError("calibration alpha LUT input does not match setPixel32")
-    return StencilSet("measured" if measured else "fitted", stencils, lut, src)
+        reverse = [-1] * 256
+        for col, effective in enumerate(src):
+            if reverse[effective] == -1:
+                reverse[effective] = col
+        columns = tuple(reverse)
+    return StencilSet("measured" if measured else "fitted", stencils,
+                      lut, src, columns)
 
 
 @lru_cache(maxsize=4)
@@ -146,11 +155,12 @@ class RasterOverlay:
         return (255, 255, 255)
 
     def _erase(self, value: int, alpha: int) -> int:
-        src = self.stencils.source_alpha
+        cols = self.stencils.alpha_columns
         lut = self.stencils.alpha_lut
-        if src is not None and lut is not None:
-            s = src[alpha]
-            return lut[value * 256 + alpha] if s == alpha else _round255(value, alpha)
+        if cols is not None and lut is not None:
+            col = cols[alpha]
+            if col >= 0:
+                return lut[value * 256 + col]
         return _round255(value, alpha)
 
     def carve(self, cx: int, cy: int, radius: int) -> None:

@@ -263,6 +263,7 @@ class WormState:
     state: str = "standing"  # standing|falling|drowned|dead|lost
     path: list = field(default_factory=list)
     damage_stats: dict | None = None
+    sink_level: float | None = None
     # Production Siege can opt into the original UnitPhysicModel rolling
     # path. GroundBreaker remains on its previously validated fall model.
     use_source_rolling: bool = False
@@ -276,7 +277,7 @@ class WormState:
     def from_worm(cls, worm: Worm) -> "WormState":
         px, py = worm.x, worm.y
         state = cls(worm.id, worm.enemy, worm.hp, px, py, math.floor(px), math.floor(py),
-                    damage_stats=worm.damage_stats)
+                    damage_stats=worm.damage_stats, sink_level=worm.sink_level)
         state.path.append([state.x, state.y])
         return state
 
@@ -440,7 +441,7 @@ def step_worm(world: World, worm: WormState, gravity: float,
             if trace_out is not None:
                 trace_out["incomplete_roi"] = True
             raise _Resolved
-        if state.y > world.water_y:
+        if state.y > (worm.sink_level if worm.sink_level is not None else world.water_y):
             worm.state = "drowned"
             raise _Resolved
         if (state.y < -1.2 * world.height or state.x < -world.width

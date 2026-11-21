@@ -227,8 +227,10 @@ def analyze_weapon(snapshot: dict) -> dict:
         # Keep PR #18's Siege terrain decoder path identical for the
         # pre-shot score and any later post-shot physics differential.
         from siege_destroyer import maximize_mortar_damage
-        result = maximize_mortar_damage(
-            siege_pr18_occupancy_snapshot(snapshot))
+        copied = siege_pr18_occupancy_snapshot(snapshot)
+        if snapshot.get("terrain", {}).get("rgb_data") is not None:
+            copied["_raster_rgb_source"] = snapshot["terrain"]
+        result = maximize_mortar_damage(copied)
     elif snapshot.get("weapon") == "Mortar":
         # Other Mortar variants are NOT the same config as ID 304.
         # Preserve explicitly labeled main-shell-only fallback.

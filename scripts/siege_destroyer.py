@@ -320,6 +320,15 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
     states = [WormState.from_worm(u) for u in source]
     units = [_Actor(s, u.width, u.height) for s, u in zip(states, source)]
     world = World(terrain, _permanent(snapshot, terrain))
+    # Preserve the original working MortarMissile and five-Shard code.
+    # Only worm movement/collision and the cloned terrain ERASE layer
+    # are upgraded. Both snapshot-seeded and ensemble variants use this.
+    from groundbreaker_unit_adapter import attach_source_units
+    from siege_raster_backend import attach_raster
+    world.siege_worms = states
+    world.active_shooter_id = shooter.id
+    attach_source_units(world, states, shooter.id, float(snapshot["gravity"]))
+    raster_mode = attach_raster(world, source_rgb=snapshot.get("_raster_rgb_source"))
     origins = snapshot["launch_origins"]
     origin = origins.get(str(taps))
     if not isinstance(origin, list) or len(origin) != 2:
@@ -394,6 +403,15 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
     if any(not e["stats_verified"] for e in details["damage_events"]):
         raise _Unknown("damage event includes uncaptured buffs")
     return {
+        "unit_physics": "uploaded_source_UnitModel",
+        "terrain_raster": raster_mode,
+        "raster_assumes_opaque_initial_pixels": True,
+        "raster_missing_radii": sorted(getattr(
+            getattr(world, "siege_raster_overlay", None), "missing_radii", set())),
+        "target_x": target.x, "target_y": target.y,
+        "worms_final": [{"id": u.ident, "x": u.x, "y": u.y,
+                         "hp": u.hp, "state": u.state,
+                         "rolling": u.rolling} for u in states],
         "hp_loss": max(0.0, min(target_initial, target_initial - target.hp)),
         "main_hp_loss": sum(e["hp_loss"] for e in events if e["frame"] in
                             {ex["frame"] for ex in details["explosions"]
@@ -428,7 +446,9 @@ def _evaluate(args: tuple[dict, float, int]) -> dict:
         "snapshot_seed_damage": losses[0],
         "expected_shots": runs[0]["shells"],
         "expected_shards": runs[0]["shards"],
-        "scenarios": len(runs)
+        "scenarios": len(runs),
+        "unit_physics": runs[0]["unit_physics"],
+        "terrain_raster": runs[0]["terrain_raster"],
     }
 
 def maximize_mortar_damage(snapshot: dict) -> dict:
@@ -522,6 +542,8 @@ def maximize_mortar_damage(snapshot: dict) -> dict:
               "maximum_modeled_damage": round(chosen["maximum_damage"], 3),
               "snapshot_seed_damage": round(chosen["snapshot_seed_damage"], 3),
               "total_damage_scenarios": ENSEMBLE_SIZE,
+              "unit_physics": chosen["unit_physics"],
+              "terrain_raster": chosen["terrain_raster"],
               "additional_missiles": profile["extra_missiles"],
               "clever_shards": profile["clever_shards"],
               "source_weapon_id": profile["source_weapon_id"],

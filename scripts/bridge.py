@@ -662,6 +662,14 @@ def main() -> None:
         raise RuntimeError("GroundBreaker worm-physics kit unavailable")
     LOG.info("GroundBreaker worm engine: uploaded source-ported UnitModel "
              "(automatic for bridge search; raster/shards still unverified)")
+    from siege_raster_backend import load_stencils
+    if os.environ.get("WORMIX_SIEGE_RASTER", "fitted") != "legacy":
+        stamps = load_stencils(os.environ.get("WORMIX_RASTER_CALIBRATION"))
+        LOG.info("Siege terrain raster: %s stencil (%d radii); "
+                 "missing prior-turn ARGB alpha remains unverified",
+                 stamps.origin, len(stamps.stencils))
+    else:
+        LOG.info("Siege terrain raster: legacy analytical circle (A/B only)")
     snapshot_dir = Path(args.dump_snapshots).resolve() if args.dump_snapshots else None
     if snapshot_dir is not None:
         snapshot_dir.mkdir(parents=True, exist_ok=True)

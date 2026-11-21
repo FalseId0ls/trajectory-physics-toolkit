@@ -165,7 +165,25 @@ class World:
             return 0
         return self.rows[y] | self.perm[y]
 
+    def permanent_solid(self, x: int, y: int) -> bool:
+        """The uploaded source UnitModel checks true permanent terrain too."""
+        if y < 0 or y >= self.height or x < 0 or x >= self.width:
+            return False
+        if not self.covered(x, y):
+            return True
+        return bool(self.perm[y] >> (x + PAD) & 1)
+
     def carve(self, cx: int, cy: int, radius: int) -> None:
+        if radius <= 0:
+            return
+        overlay = getattr(self, 'siege_raster_overlay', None)
+        if overlay is not None:
+            overlay.carve(cx, cy, radius)
+            return
+        self.carve_legacy(cx, cy, radius)
+
+    def carve_legacy(self, cx: int, cy: int, radius: int) -> None:
+        """Original PR18 analytical circle, retained for A/B comparison."""
         if radius <= 0:
             return
         r2 = radius * radius
@@ -198,6 +216,13 @@ class WormState:
     state: str = "standing"  # standing|falling|drowned|dead|lost
     path: list = field(default_factory=list)
     damage_stats: dict | None = None
+    # Source UnitModel state. Defaults preserve frozen PR18 callers that do
+    # not attach a source port; only Siege _shot attaches it by default.
+    rolling: int = 0
+    rollable: bool = False
+    roll_distance: int = 0
+    crawling: int = 0
+    walk_energy: int = 0
 
     @classmethod
     def from_worm(cls, worm: Worm) -> "WormState":
@@ -231,7 +256,11 @@ class ShardState:
 
 
 def knockback_pop(worm: WormState, bx: int, by: int, power: float) -> None:
-    """Base radial impulse, then §_-219§'s minimum speed clamps."""
+    """Source-unit port for Siege; legacy helper for unaffected old callers."""
+    if getattr(worm, 'source_unit_model', None) is not None:
+        from groundbreaker_unit_adapter import apply_source_knockback
+        apply_source_knockback(worm, bx, by, power)
+        return
     ix, iy = int(worm.x - bx), int(worm.y - by)
     angle = math.atan2(iy, ix) if ix else -math.pi / 2
     angle = to_phys_precision(angle)
@@ -299,6 +328,8 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
                 })
             if worm.hp <= 0:
                 worm.state = "dead"
+                if getattr(worm, 'source_unit_model', None) is not None:
+                    worm.source_unit_model.disposed = True
                 continue
             knockback_pop(worm, bx, by, dmg.power)
     for shard in shards:
@@ -321,13 +352,11 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
 
 def step_worm(world: World, worm: WormState, gravity: float,
               trace_out: dict | None = None, frame_tick: int = -1) -> None:
-    """Advance a worm through original GenericPhysicModel.nextState.
-
-    This now shares the EXACT per-frame movement scheduler and 1e-7
-    PhysParams assignment precision with the main missile. It still
-    calls reconstructed UnitPhysicModel terrain responses and cannot
-    claim complete AIR Scene/collision-event parity.
-    """
+    if getattr(worm, 'source_unit_model', None) is not None:
+        from groundbreaker_unit_adapter import advance_source_unit
+        advance_source_unit(world, worm, gravity, trace_out, frame_tick)
+        return
+    # Legacy reconstructed path, retained for PR18 replay A/B tests.
     if worm.state != "falling":
         return
     from avm2_generic_motion import MotionBody, MotionHooks, next_state

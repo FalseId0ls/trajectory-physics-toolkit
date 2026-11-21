@@ -383,6 +383,8 @@ def explode(world: World, bx: int, by: int, crater: int, damage: float,
                 })
             if worm.hp <= 0:
                 worm.state = "dead"
+                if getattr(worm, "source_unit_model", None) is not None:
+                    worm.source_unit_model.disposed = True
                 continue
             knockback_pop(worm, bx, by, dmg.power)
     for shard in shards:

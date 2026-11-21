@@ -403,6 +403,11 @@ package {
                 s.level = int(unit.record.getLevel());
                 s.attack = int(unit.attributes.attack.value);
                 s.armor = int(unit.attributes.armor.value);
+                // AlchemistFlask places debuff._-l8; its _-G1R swaps
+                // attack.getBase() with armor.getBase() only. Save both
+                // sources independently from hats/artifact modifiers.
+                s.attack_base = int(unit.attributes.attack.getBase());
+                s.armor_base = int(unit.attributes.armor.getBase());
                 var levels:Object = getDefinitionByName(
                     "ru.pragmatix.wormix.settings::_-AO");
                 s.max_level = int(levels.getMaxLevel());
@@ -457,6 +462,10 @@ package {
                     elementalTypes["_-K11"]));
                 s.shock_resistance = Number(unit.bonuses.getStatValue(
                     elementalTypes["_-X1H"], 100));
+                s.frost_bonus = Number(unit.bonuses.getStatValue(
+                    elementalTypes.FROST_DAMAGE));
+                s.frost_resistance = Number(unit.bonuses.getStatValue(
+                    elementalTypes["_-L17"], 100));
             } catch (elementError:Error) {
                 s.elemental_capture_error = String(elementError);
             }
@@ -476,7 +485,8 @@ package {
                 speed_y:Number(unit.speedY), enemy:enemy,
                 stable:Boolean(unit.stable),
                 damage_stats:describeDamageStats(unit),
-                physics_state_valid:false
+                physics_state_valid:false,
+                water_protection:false
             };
             // The actual UnitPhysicModel publicly exposes rolling,
             // crawling and rollable. Zero speed alone does not mean
@@ -490,9 +500,27 @@ package {
                     result.rollable = Boolean(model.rollable);
                     result.physics_stable = Boolean(model.stable);
                     result.physics_state_valid = true;
+                    // GenericPhysicModel.getSinkLevel returns waterline for
+                    // ordinary sinkable units, scene bottom for nonsinkable
+                    // races (demon included). This is game source itself.
+                    result.sink_level = Number(model.getSinkLevel());
+                    result.sinkable = Boolean(model.physParams.sinkable);
                 }
             } catch (readError:Error) {
                 result.physics_state_error = String(readError);
+            }
+            try {
+                var waterType:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.objects.buffs.buff::_-m1C");
+                result.water_protection =
+                    Boolean(unit.buffs.hasBuff(waterType.NAME));
+                var bonuses:Object = getDefinitionByName(
+                    "ru.pragmatix.wormix.model.bonus::_-ot");
+                if (Number(unit.bonuses.getStatValue(
+                        bonuses.WATER_PROTECTION)) > 0)
+                    result.water_protection = true;
+            } catch (breathError:Error) {
+                result.water_protection_capture_error = String(breathError);
             }
             return result;
         }
@@ -515,6 +543,7 @@ package {
             var mortarVariant:String = "";
             var hitCount:int = 0;
             var armorReduction:int = 0;
+            var sensoryUpgrade:Boolean = false;
             var laserBurning:Boolean = false;
             if (className == "ru.pragmatix.wormix.weapons::GroundBreaker") {
                 weaponName = "GroundBreaker";
@@ -582,6 +611,59 @@ package {
                     if (laserBullets > 0) hitCount = laserBullets;
                 } catch (laserError:Error) {}
                 profiles = [{charge:0, power:1}];
+            } else if (className == "ru.pragmatix.wormix.weapons::SniperRifle") {
+                weaponName = "SniperRifle";
+                displayName = "Anti-tank rifle";
+                modeName = "hit";
+                hitCount = 1;
+                try { armorReduction = int(weapon.getPropertyProtIntSafe("armorReduction")); }
+                catch (sniperError:Error) { armorReduction = 0; }
+                profiles = [{charge:0, power:1}];
+            } else if (className == "ru.pragmatix.wormix.weapons::HomingBazooka") {
+                weaponName = "HomingBazooka";
+                displayName = "Infrared missile";
+                modeName = "hit";
+                hitCount = 1;
+                profiles = [{charge:0, power:1}];
+            } else if (className == "ru.pragmatix.wormix.weapons::MineWeapon") {
+                weaponName = "MineWeapon";
+                displayName = "Destruction mine";
+                modeName = "hit";
+                hitCount = 1;
+                profiles = [{charge:0, power:1}];
+            } else if (className == "ru.pragmatix.wormix.weapons::DrillGun" ||
+                       className == "ru.pragmatix.wormix.weapons::Drill" ||
+                       className == "ru.pragmatix.wormix.weapons::Auger") {
+                weaponName = className.substring(className.lastIndexOf("::") + 2);
+                displayName = "Drill rocket";
+                modeName = "hit";
+                hitCount = 1;
+                profiles = [{charge:0, power:1}];
+            } else if (className == "ru.pragmatix.wormix.weapons::ClusterGrenade") {
+                weaponName = "ClusterGrenade";
+                displayName = "Sensory grenade";
+                modeName = "hit";
+                hitCount = 1;
+                try {
+                    var clusterName:String = String(weapon.getProperty("ammoClass"));
+                    sensoryUpgrade = clusterName.indexOf("Sensory") >= 0;
+                } catch (clusterError:Error) {}
+                profiles = [{charge:0, power:1}];
+            } else if (className == "ru.pragmatix.wormix.weapons::FreezingBazooka") {
+                weaponName = "FreezingBazooka";
+                displayName = "Ice spike";
+                modeName = "hit";
+                hitCount = 1;
+                profiles = [{charge:0, power:1}];
+            } else if (className == "ru.pragmatix.wormix.weapons::BunkerBuster" ||
+                       className == "ru.pragmatix.wormix.weapons::SuperBunkerBuster") {
+                weaponName = className.substring(className.lastIndexOf("::") + 2);
+                displayName = "Concussive bunker crusher";
+                modeName = "hit";
+                hitCount = 1;
+                try { armorReduction = int(weapon.getPropertyProtIntSafe("armorReduction")); }
+                catch (busterError:Error) { armorReduction = 0; }
+                profiles = [{charge:0, power:1}];
             } else if (className == "ru.pragmatix.wormix.weapons::WatermelonBomb" ||
                        className == "ru.pragmatix.wormix.weapons::WatermelonBombExplodable") {
                 weaponName = "WatermelonBomb";
@@ -595,7 +677,12 @@ package {
                 profiles = [{charge:0, power:Number(weapon["_-U1W"](0))}];
             } else return null;
             var crosshair:Object = weapon.getCurrentCrosshair();
-            if (!crosshair || !crosshair.isActive() || crosshair["_-q1G"]()) return null;
+            // Damages-only targets are not aimed and some weapons (mines)
+            // have no active charging crosshair. Never require one here.
+            var damageOnly:Boolean = hitCount > 0;
+            if (!damageOnly &&
+                (!crosshair || !crosshair.isActive() || crosshair["_-q1G"]()))
+                return null;
             var enemies:Object = master.getEnemies(unit);
             var worms:Array = [];
             for each (var other:Object in master.getAllUnits()) {
@@ -605,12 +692,14 @@ package {
             var state:Object = {scene:scene, unit:unit, width:int(scene.sceneW), height:int(scene.sceneH),
                 water_y:Number(scene.getWaterLevel()), turn:int(master.getTurnNumber()),
                 shooter:describeUnit(unit, false), worms:worms, direction:int(unit.direction),
-                current_angle:Number(crosshair.getAngle()), angle_step:Number(crosshair.getAngleDelta()),
+                current_angle:damageOnly ? 0 : Number(crosshair.getAngle()),
+                angle_step:damageOnly ? Math.PI/180 : Number(crosshair.getAngleDelta()),
                 gravity:Number(force.GRAVITY.ay), wind_power:int(force.getWindPower()), wind_ax:Number(force.WIND.ax),
                 weapon:weaponName, weapon_display:displayName,
                 mortar_variant:mortarVariant,
                 weapon_hit_count:hitCount,
                 weapon_armor_reduction:armorReduction,
+                sensory_upgrade:sensoryUpgrade,
                 laser_burning:laserBurning,
                 mode:modeName, ammo_name:ammoName,
                 shot_profiles:profiles, charge:int(profiles[0].charge), power:Number(profiles[0].power),
@@ -652,7 +741,8 @@ package {
                 state.wind_power, state.gravity, state.wind_ax, state.damage,
                 state.damage_radius, state.explosion_radius,
                 state.mortar_variant, state.weapon_hit_count,
-                state.weapon_armor_reduction, state.laser_burning]);
+                state.weapon_armor_reduction, state.sensory_upgrade,
+                state.laser_burning]);
             return state;
         }
 
@@ -838,7 +928,7 @@ package {
                 "weapon", "weapon_display", "charge", "power",
                 "shot_profiles", "ammo_name", "damage",
                 "weapon_hit_count", "weapon_armor_reduction",
-                "laser_burning",
+                "sensory_upgrade", "laser_burning",
                 "damage_radius", "explosion_radius", "gravity", "wind_power", "wind_ax"]) {
                 snapshot[key] = state[key];
             }

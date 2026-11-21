@@ -811,6 +811,10 @@ package {
             if (FugasMapSync.isReady(state.scene)) {
                 snapshot.terrain = FugasMapSync.reference();
                 snapshot.terrain_source = "confirmed_full_map_cached_revision";
+                // Map cache only stores original static ground. This is a
+                // read-only live list of crates/units/objects, not a claim
+                // that all their physics are implemented in Python.
+                snapshot.dynamic_objects = FugasMapSync.dynamicObjects(state.scene);
             } else {
             snapshot.terrain = {width:state.width, height:state.height, water_y:state.water_y,
                 encoding:"zlib-base64-bitset-msb", data:encode(capture.bytes),

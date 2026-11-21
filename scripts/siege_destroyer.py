@@ -392,7 +392,8 @@ def _shot(snapshot: dict, angle: float, taps: int, rng: GameRNG) -> dict:
                 shots_fired += 1
                 frames_since_extra = 0
         if (shots_fired > extra_count and all(not p.live for p in ammo)
-                and all(s.state != "falling" for s in states)):
+                and all(s.state not in ("falling", "rolling", "crawling")
+                        for s in states)):
             break
     else:
         raise _Unknown("full attack did not settle inside MAX_FRAMES")

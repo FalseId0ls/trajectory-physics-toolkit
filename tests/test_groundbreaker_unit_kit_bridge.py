@@ -65,7 +65,7 @@ class GroundBreakerUnitKitTests(unittest.TestCase):
     def test_groundbreaker_knockback_routes_to_source_port(self):
         # Source's dx/y rounding and speed clamps run on exact model.
         model = self.worm.source_unit_model
-        knockback_pop(self.worm, 50, 70, 12)
+        knockback_pop(self.worm, 50, 70, 24)
         self.assertEqual(self.worm.state, "falling")
         self.assertEqual(model.dx, self.worm.dx)
         self.assertEqual(model.dy, self.worm.dy)
@@ -73,7 +73,7 @@ class GroundBreakerUnitKitTests(unittest.TestCase):
         self.assertTrue(self.worm.rollable)
 
     def test_worm_step_uses_original_model_not_reconstructed_collision(self):
-        knockback_pop(self.worm, 50, 70, 12)
+        knockback_pop(self.worm, 50, 70, 24)
         before = (self.worm.x, self.worm.y)
         trace = {}
         step_worm(self.ground, self.worm, gravity=1.0, trace_out=trace,

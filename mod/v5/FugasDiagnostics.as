@@ -306,11 +306,14 @@ package {
         private static function onKeyUp(event:KeyboardEvent):void {
             var code:int = int(event.keyCode);
             var digit:int = code >= 101 && code <= 105 ? code - 48 : code;
-            // KEY_UP often has charCode=0 in AIR. Release held state by
-            // virtual code as well as by the Unicode character itself.
+            // KEY_UP often reports charCode=0 even if KEY_DOWN supplied
+            // Unicode ü. A previously captured key MUST always be released,
+            // including keyboard layouts with an unusual OEM virtual code.
             var toggle:Boolean = isMenuToggleKey(event);
-            if (!toggle && (digit < 53 || digit > 57)) return;
+            var held:Boolean = Boolean(keysHeld[code]);
+            if (!toggle && !held && (digit < 53 || digit > 57)) return;
             delete keysHeld[code];
+            // Hidden menu digit keys pass through to the normal game.
             if (!toggle && !controlsVisible) return;
             event.preventDefault();
             event.stopImmediatePropagation();

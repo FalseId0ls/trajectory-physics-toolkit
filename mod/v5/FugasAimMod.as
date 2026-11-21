@@ -73,12 +73,11 @@ package {
                 singletons = getDefinitionByName("ru.pragmatix.wormix.controller.Singletons");
                 force = getDefinitionByName("ru.pragmatix.wormix.physics.Force");
                 singletons.getFlashStage().addEventListener(Event.ENTER_FRAME, onFrame);
-                FugasDiagnostics.setAction(requestAnalysis);
                 FugasDiagnostics.setTargetPickerAction(openTargetPicker);
                 FugasMapSync.bootstrap(singletons);
                 initialized = true;
-                FugasDiagnostics.mark("analysis button ready");
-                FugasDiagnostics.setStatus("Select a supported weapon, tap Aim menu, then choose an enemy HP.");
+                FugasDiagnostics.mark("ü opponent list ready");
+                FugasDiagnostics.setStatus("Press ü to choose an opponent; dodge counts refresh on reveal.");
             } catch (error:Error) { FugasDiagnostics.report(error); }
         }
 
@@ -270,7 +269,15 @@ package {
                 selectedTarget = "";
                 var state:Object = readState();
                 if (!state) {
-                    FugasDiagnostics.setStatus("Select a supported weapon in a stable turn.");
+                    var unavailable:String = "Current weapon unsupported or turn not ready.";
+                    try {
+                        var master:Object = singletons["_-t"].gameMaster;
+                        if (master != null && master.activeUnit != null &&
+                            master.activeUnit.weapon != null)
+                            unavailable = "Unsupported weapon or unstable turn: " +
+                                getQualifiedClassName(master.activeUnit.weapon);
+                    } catch (unavailableError:Error) {}
+                    FugasDiagnostics.setStatus(unavailable);
                     return;
                 }
                 var livingEnemies:Array = [];
@@ -298,7 +305,8 @@ package {
                 // stable IDs to handle equal-health enemies correctly.
                 FugasDiagnostics.showTargets(livingEnemies, state.weapon_display, onTargetSelected);
                 FugasDiagnostics.setStatus(
-                    "Choose opponent with 6-9 or click HP (ID distinguishes equal health).");
+                    "Select enemy by 6-9 or touch. Dodge counts eligible game frames; " +
+                    "same-frame hits can count only once. N/A = counter unavailable or gated.");
             } catch (error:Error) { fail(error); }
         }
 
@@ -326,7 +334,7 @@ package {
                     }
                 }
                 if (!found) {
-                    FugasDiagnostics.setStatus("Target or battle changed. Open Aim menu again.");
+                    FugasDiagnostics.setStatus("Target or battle changed. Press ü twice to refresh.");
                     return;
                 }
                 if (nativePreviewRequested) {
@@ -472,6 +480,59 @@ package {
             return s;
         }
 
+        /**
+         * Read-only Dodge buff snapshot. The original game's private
+         * dodgeCounter slot is exposed by the matching v36 SWF patcher as
+         * a public QName on the SAME existing slot. This never invokes the
+         * dodge check, consumes RNG, or changes any counter.
+         *
+         * The original -814._-314 check accepts no more than one activation
+         * opportunity per scene frame and triggers on counter > 100, NOT >=.
+         * If the sealed private slot is still inaccessible or the state is
+         * gated, do not invent a count.
+         */
+        private static function readDodgeHitsRemaining(unit:Object):Object {
+            var out:Object = {hits:null, reason:"N/A"};
+            try {
+                if (unit == null || unit.buffs == null || !Boolean(unit.canDodge) ||
+                    Boolean(unit.attributes.hp.dodgeMode))
+                    return out;
+                var buff:Object = unit.buffs.getBuff("DODGE");
+                var cat:Boolean = false;
+                if (buff == null) {
+                    buff = unit.buffs.getBuff("CAT_DODGE");
+                    cat = buff != null;
+                }
+                if (buff == null) return out;
+                // A pre-v36 SWF deliberately raises #1069 here because the
+                // counter is private. Preserve N/A on those clients.
+                var current:Number = Number(buff["dodgeCounter"]);
+                var increment:Number = Number(buff.getValue());
+                if (!isFinite(current) || !isFinite(increment) ||
+                    current < 0 || current >= 100 ||
+                    increment <= 0 || increment > 100)
+                    return out;
+                if (cat) {
+                    // Cat race -FY._-314 only counts attempts below
+                    // max(30 HP, thresholdPercent * maximum HP).
+                    // _-H1C is exposed read-only by the patcher too.
+                    var threshold:Number = Number(buff["_-H1C"]);
+                    var maxHP:Number = Number(unit.attributes.hp.getMaxHp());
+                    if (!isFinite(threshold) || threshold < 0 ||
+                        threshold > 100 || !isFinite(maxHP) || maxHP <= 0 ||
+                        Number(unit.hp) >= Math.max(30, threshold * maxHP / 100))
+                        return out;
+                }
+                var hits:Number = Math.floor((100 - current) / increment) + 1;
+                if (!isFinite(hits) || hits < 1 || hits > 10001) return out;
+                out.hits = int(hits);
+                out.reason = "read from live Dodge counter";
+            } catch (unavailable:Error) {
+                out.reason = "private counter inaccessible: " + String(unavailable);
+            }
+            return out;
+        }
+
         // Siege Destroyer (Mortar upgrade ID 304) damage, explosion radii,
         // clever-shard count/power and additional-missile count are now
         // defined in Python directly from the original game config pcode.
@@ -485,9 +546,16 @@ package {
                 speed_y:Number(unit.speedY), enemy:enemy,
                 stable:Boolean(unit.stable),
                 damage_stats:describeDamageStats(unit),
+                hits_before_dodge:null,
                 physics_state_valid:false,
                 water_protection:false
             };
+            // Re-evaluate on every ü reveal, not from a cached snapshot.
+            var dodgeEstimate:Object = readDodgeHitsRemaining(unit);
+            result.hits_before_dodge = dodgeEstimate.hits;
+            // Do not transmit private implementation details in the menu;
+            // retain reason in the optional bridge snapshot for diagnostics.
+            result.dodge_count_reason = dodgeEstimate.reason;
             // The actual UnitPhysicModel publicly exposes rolling,
             // crawling and rollable. Zero speed alone does not mean
             // the unit is standing still: nextState() may crawl/roll

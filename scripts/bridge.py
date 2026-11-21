@@ -652,6 +652,16 @@ def main() -> None:
     os.environ["WORMIX_SHARD_SAMPLES"] = str(args.shard_samples)
     os.environ["WORMIX_SHARD_IMPACTS"] = str(args.max_shard_impacts)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    # Import the kit at startup so a stale checkout cannot silently fall
+    # back to the old reconstructed worm_collide search. No extra flag is
+    # needed: analyze_weapon -> drown_solver -> shards.run_sample always
+    # creates these UnitModel instances for GroundBreaker candidates.
+    from unit_physics import source_text as _worm_kit_source_text
+    from groundbreaker_unit_adapter import attach_source_units as _attach_source_units
+    if not _worm_kit_source_text() or not callable(_attach_source_units):
+        raise RuntimeError("GroundBreaker worm-physics kit unavailable")
+    LOG.info("GroundBreaker worm engine: uploaded source-ported UnitModel "
+             "(automatic for bridge search; raster/shards still unverified)")
     snapshot_dir = Path(args.dump_snapshots).resolve() if args.dump_snapshots else None
     if snapshot_dir is not None:
         snapshot_dir.mkdir(parents=True, exist_ok=True)

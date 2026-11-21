@@ -23,8 +23,10 @@ class AimOverlayHotkeyTests(unittest.TestCase):
         body = DIAGNOSTICS.split("function toggleControls():void", 1)[1].split(
             "function setTargetPickerAction(", 1)[0]
         self.assertIn("controlsVisible = !controlsVisible", body)
-        self.assertIn("button.visible = controlsVisible", body)
-        self.assertIn("status.visible = controlsVisible", body)
+        self.assertNotIn("button.visible", body)
+        self.assertIn("status.visible = false", body)
+        self.assertIn("status.visible = true", body)
+        self.assertIn("targetPickerAction()", body)
         self.assertIn("hideTargets()", body)
         self.assertNotIn("clearPaths()", body)
         self.assertNotIn("paths.visible", body)

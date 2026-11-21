@@ -55,10 +55,9 @@ def analyse(folder: Path, label: str, raster: str) -> dict:
     damage_model = result.get('modeled_target_hits',[])
     order_match = (
         len(damage_real)==len(damage_model) and
-        all(a.get('source_position')==b.get('source') and
-            (a.get('source_kind','').endswith('MortarMissile') and b.get('kind')=='main' or
-             a.get('source_kind','').endswith('Shard') and b.get('kind')=='shard')
+        all(a.get('source')==b.get('source') and a.get('kind')==b.get('kind')
             for a,b in zip(damage_real,damage_model)))
+    craters_observed = bool(observations)
     return {
         'shot':label,'raster':raster,
         'original_observed_hp_loss':actual,
@@ -67,7 +66,10 @@ def analyse(folder: Path, label: str, raster: str) -> dict:
             modeled-actual if modeled is not None and actual is not None else None),
         'original_shard_impacts':len(shard_game),
         'model_shard_impacts':len(shard_model),
-        'all_five_shard_impacts_and_order_match':(
+        'shard_ground_events_observed': craters_observed,
+        # Old recordings A/B omit ground-damage events; UNKNOWN, not false.
+        'all_five_shard_impacts_and_order_match': (
+            None if not craters_observed else
             len(shard_game)==5 and len(shard_model)==5 and
             len(craters)==len(observations) and match_count==len(craters)),
         'crater_impact_matches':match_count,

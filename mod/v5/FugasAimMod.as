@@ -542,7 +542,7 @@ package {
                 // Source ShotgunUpg1 has 9 separately rounded 14-damage
                 // bullets. Read the equipped quantity, not assumed 9.
                 try {
-                    hitCount = int(weapon.getProperty("quantityBullets").value);
+                    hitCount = int(weapon.getPropertyProtIntSafe("quantityBullets"));
                 } catch (shotgunError:Error) { hitCount = 0; }
                 profiles = [{charge:0, power:1}];
             } else if (className == "ru.pragmatix.wormix.weapons::Kalash") {
@@ -563,15 +563,14 @@ package {
                 weaponName = "LaserGun";
                 displayName = "Incinerator";
                 modeName = "hit";
-                try { laserBurning = Boolean(weapon.getProperty("burning").value); }
+                try { laserBurning = Boolean(weapon.getPropertyProtBoolSafe("burning")); }
                 catch (fireError:Error) { laserBurning = false; }
                 // The original LaserGun static -d1 sets 32 beam-contact
                 // frames unless the upgrade explicitly overrides bullets.
                 hitCount = 32;
                 try {
-                    var laserProperty:Object = weapon.getProperty("bullets");
-                    if (laserProperty != null && int(laserProperty.value) > 0)
-                        hitCount = int(laserProperty.value);
+                    var laserBullets:int = int(weapon.getPropertyProtIntSafe("bullets"));
+                    if (laserBullets > 0) hitCount = laserBullets;
                 } catch (laserError:Error) {}
                 profiles = [{charge:0, power:1}];
             } else if (className == "ru.pragmatix.wormix.weapons::WatermelonBomb" ||

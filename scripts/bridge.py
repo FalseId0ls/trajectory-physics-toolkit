@@ -440,6 +440,10 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                 # Background fixed-map synchronization uses its own read-only
                 # TCP session. It does not fire, aim, or advance game RNG.
                 if isinstance(snapshot, dict) and snapshot.get("type") == "map_v1":
+                    # The AIR client retains this connection for the entire
+                    # match. A default 30s idle timeout would silently throw
+                    # away the map cache between slow player turns.
+                    self.request.settimeout(120)
                     try:
                         reply_obj = self.server.map_library.handle(snapshot)
                     except (ValueError, KeyError, TypeError) as map_error:
@@ -590,6 +594,9 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                     reply = json.dumps(result, separators=(",", ":")).encode("utf-8")
                     self.request.sendall(struct.pack(">I", len(reply)) + reply)
                     continue
+                # Preserve a reproducible expanded snapshot on disk for the
+                # shot oracle, even when the wire payload was a tiny map ref.
+                saved_frame = frame
                 # A cached reference MUST match the bridge's exact active
                 # battle revision. Never substitute an old base map after a
                 # missed crater or a bridge restart.
@@ -597,6 +604,7 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                         and snapshot["terrain"].get("encoding") == "map-library-ref-v1"):
                     try:
                         snapshot = self.server.map_library.expand(snapshot)
+                        saved_frame = json.dumps(snapshot, separators=(",", ":")).encode("utf-8")
                     except (ValueError, KeyError, TypeError) as map_error:
                         reply_obj = {"version": 2, "id": snapshot.get("id"),
                                      "status": "incomplete",
@@ -608,12 +616,12 @@ class BridgeHandler(socketserver.BaseRequestHandler):
                 if getattr(self.server, "snapshot_dir", None) is not None:
                     filename = self.server.snapshot_dir / f"snapshot-{time.time_ns()}.json"
                     with filename.open("xb") as saved:
-                        saved.write(frame)
-                    LOG.info("saved snapshot %s (%d bytes): %s",
-                             snapshot.get("id", "?"), size, filename)
+                        saved.write(saved_frame)
+                    LOG.info("saved snapshot %s (%d wire bytes, %d stored): %s",
+                             snapshot.get("id", "?"), size, len(saved_frame), filename)
                 if getattr(self.server, "print_snapshots", False):
                     print("===== BEGIN WORMIX SNAPSHOT =====", flush=True)
-                    print(frame.decode("utf-8"), flush=True)
+                    print(saved_frame.decode("utf-8"), flush=True)
                     print("===== END WORMIX SNAPSHOT =====", flush=True)
                 if isinstance(snapshot, dict) and snapshot.get("version") == 2:
                     from weapon_analysis import analyze_weapon

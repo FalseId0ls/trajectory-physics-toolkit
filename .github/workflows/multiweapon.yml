@@ -182,6 +182,16 @@ jobs:
           cd "$RUNNER_TEMP/rabcdasm"
           rdmd build_rabcdasm.d rabcasm rabcdasm abcexport abcreplace
 
+      - name: Publish isolated internal AVM2 tools for local source investigation
+        uses: actions/upload-artifact@v4
+        with:
+          name: avm2-disassembly-tools-internal
+          path: |
+            ${{ runner.temp }}/rabcdasm/abcexport
+            ${{ runner.temp }}/rabcdasm/rabcdasm
+            ${{ runner.temp }}/rabcdasm/rabcasm
+            ${{ runner.temp }}/rabcdasm/abcreplace
+
       - name: Compile standalone Aim overlay library for additive v31 patcher
         shell: bash
         run: |

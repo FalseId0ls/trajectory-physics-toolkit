@@ -11,7 +11,7 @@ import zlib
 
 from build_mod import ROOT, digest, instruction_template, run, tags, uncompressed
 
-CLASSES = ("FugasAimMod", "FugasDiagnostics", "FugasNativeTerrainProbe",
+CLASSES = ("FugasAimMod", "FugasMapSync", "FugasDiagnostics", "FugasNativeTerrainProbe",
            "FugasNativeFlightSearch", "FugasNativeWorld", "FugasNativeShotReplay", "FugasNativeShotSearch",
            "FugasNativeShotObserver", "FugasNativePhysicsAudit")
 
@@ -162,7 +162,7 @@ def main():
             raise ValueError("diagnostic trace calls were stripped")
         main = game / "game-0.main.asasm"
         main.write_text(main.read_text().replace('#include "FugasAimMod.script.asasm"',
-            '#include "FugasDiagnostics.script.asasm"\n #include "FugasNativeTerrainProbe.script.asasm"\n #include "FugasNativeFlightSearch.script.asasm"\n #include "FugasNativeWorld.script.asasm"\n #include "FugasNativeShotReplay.script.asasm"\n #include "FugasNativeShotSearch.script.asasm"\n #include "FugasNativeShotObserver.script.asasm"\n #include "FugasNativePhysicsAudit.script.asasm"\n #include "FugasAimMod.script.asasm"'))
+            '#include "FugasMapSync.script.asasm"\n #include "FugasDiagnostics.script.asasm"\n #include "FugasNativeTerrainProbe.script.asasm"\n #include "FugasNativeFlightSearch.script.asasm"\n #include "FugasNativeWorld.script.asasm"\n #include "FugasNativeShotReplay.script.asasm"\n #include "FugasNativeShotSearch.script.asasm"\n #include "FugasNativeShotObserver.script.asasm"\n #include "FugasNativePhysicsAudit.script.asasm"\n #include "FugasAimMod.script.asasm"'))
         mobile = game / "MobileMain.class.asasm"
         mobile.write_text(inject(mobile.read_text(), "MobileMain/instance/MobileMain/init",
             '      getlex QName(PackageNamespace("", "#0"), "FugasDiagnostics")\n'

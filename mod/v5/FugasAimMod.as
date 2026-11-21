@@ -514,6 +514,7 @@ package {
             var ammoName:String = "";
             var mortarVariant:String = "";
             var hitCount:int = 0;
+            var armorReduction:int = 0;
             var laserBurning:Boolean = false;
             if (className == "ru.pragmatix.wormix.weapons::GroundBreaker") {
                 weaponName = "GroundBreaker";
@@ -539,8 +540,8 @@ package {
                 weaponName = "Shotgun";
                 displayName = "Jackhammer";
                 modeName = "hit";
-                // Source ShotgunUpg1 has 9 separately rounded 14-damage
-                // bullets. Read the equipped quantity, not assumed 9.
+                // Jackhammer shoots 2 times, 6 pellets each, each for 14.
+                // quantityBullets describes ONE trigger, not the full turn.
                 try {
                     hitCount = int(weapon.getPropertyProtIntSafe("quantityBullets"));
                 } catch (shotgunError:Error) { hitCount = 0; }
@@ -549,9 +550,17 @@ package {
                 weaponName = "Kalash";
                 displayName = "Assault Rifle";
                 modeName = "hit";
-                try { hitCount = int(weapon.getPropertyProtIntSafe("bullets")); }
-                catch (assaultError:Error) { hitCount = 4; }
-                if (hitCount <= 0) hitCount = 4;
+                // Assault Rifle: 3 bullets per burst, 3 bursts per turn.
+                // getPropertyProtIntSafe returns the equipped bullet profile;
+                // the bullet itself uses armorReductionPc=30 for its own
+                // temporary victim-armor reduction before damage events.
+                try {
+                    hitCount = int(weapon.getPropertyProtIntSafe("bullets"));
+                    armorReduction = int(weapon.getPropertyProtIntSafe("armorReduction"));
+                } catch (assaultError:Error) {
+                    hitCount = 0;
+                    armorReduction = 0;
+                }
                 profiles = [{charge:0, power:80}];
             } else if (className == "ru.pragmatix.wormix.weapons::ElectroGun") {
                 weaponName = "ElectroGun";
@@ -600,7 +609,9 @@ package {
                 gravity:Number(force.GRAVITY.ay), wind_power:int(force.getWindPower()), wind_ax:Number(force.WIND.ax),
                 weapon:weaponName, weapon_display:displayName,
                 mortar_variant:mortarVariant,
-                weapon_hit_count:hitCount, laser_burning:laserBurning,
+                weapon_hit_count:hitCount,
+                weapon_armor_reduction:armorReduction,
+                laser_burning:laserBurning,
                 mode:modeName, ammo_name:ammoName,
                 shot_profiles:profiles, charge:int(profiles[0].charge), power:Number(profiles[0].power),
                 damage:Number(ammo.damage.value), damage_radius:Number(ammo.damageRadius.value),
@@ -641,7 +652,7 @@ package {
                 state.wind_power, state.gravity, state.wind_ax, state.damage,
                 state.damage_radius, state.explosion_radius,
                 state.mortar_variant, state.weapon_hit_count,
-                state.laser_burning]);
+                state.weapon_armor_reduction, state.laser_burning]);
             return state;
         }
 
@@ -826,7 +837,8 @@ package {
             for each (var key:String in ["turn", "shooter", "worms", "direction", "current_angle", "angle_step",
                 "weapon", "weapon_display", "charge", "power",
                 "shot_profiles", "ammo_name", "damage",
-                "weapon_hit_count", "laser_burning",
+                "weapon_hit_count", "weapon_armor_reduction",
+                "laser_burning",
                 "damage_radius", "explosion_radius", "gravity", "wind_power", "wind_ax"]) {
                 snapshot[key] = state[key];
             }

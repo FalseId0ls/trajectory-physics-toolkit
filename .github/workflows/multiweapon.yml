@@ -182,16 +182,6 @@ jobs:
           cd "$RUNNER_TEMP/rabcdasm"
           rdmd build_rabcdasm.d rabcasm rabcdasm abcexport abcreplace
 
-      - name: Publish isolated internal AVM2 tools for local source investigation
-        uses: actions/upload-artifact@v4
-        with:
-          name: avm2-disassembly-tools-internal
-          path: |
-            ${{ runner.temp }}/rabcdasm/abcexport
-            ${{ runner.temp }}/rabcdasm/rabcdasm
-            ${{ runner.temp }}/rabcdasm/rabcasm
-            ${{ runner.temp }}/rabcdasm/abcreplace
-
       - name: Compile standalone Aim overlay library for additive v31 patcher
         shell: bash
         run: |
@@ -222,38 +212,6 @@ jobs:
           name: aim-overlay-standalone-abc
           path: download/v5/aim-overlay-standalone.swf
 
-      - name: Export original weapon, upgrade, buff pcode for damage port
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/source-disasm"
-          cp download/wormix-mobile-patched.swf "$RUNNER_TEMP/source-disasm/game.swf"
-          cd "$RUNNER_TEMP/source-disasm"
-          "$RUNNER_TEMP/rabcdasm/abcexport" game.swf
-          for abc in game-*.abc; do
-            "$RUNNER_TEMP/rabcdasm/rabcdasm" "$abc"
-          done
-          python3 - <<'PY'
-          import pathlib,zipfile
-          matches=("WeaponsConfig", "WeaponUpgradeConfig", "Shotgun", "Rifle",
-                   "LaserGun", "FireThrower", "Kamikaze", "FireMinigun",
-                   "LaserRay", "Flame", "Fire", "Shot", "Laser", "Weapon",
-                   "Ammo", "Burn", "KamikazeBuff", "Damage")
-          candidates=list(pathlib.Path(".").glob("game-*/*.asasm"))
-          paths=[p for p in candidates
-                 if any(w.lower() in p.name.lower() for w in matches)]
-          with zipfile.ZipFile("weapon-source-asasm.zip","w",
-                               compression=zipfile.ZIP_DEFLATED,compresslevel=9) as out:
-              for p in paths:out.write(p,arcname=str(p))
-              # Save directory listing and all game.* names for debugging.
-              out.writestr("inventory.txt",
-                           "\\n".join(str(p) for p in candidates[:60]))
-          print("Stored",len(paths),"weapon source classes across",len(candidates),"files")
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: original-weapon-source-pcode
-          path: ${{ runner.temp }}/source-disasm/weapon-source-asasm.zip
       - name: Compile modified game SWF
         shell: bash
         run: |

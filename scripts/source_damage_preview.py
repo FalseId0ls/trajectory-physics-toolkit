@@ -21,7 +21,17 @@ def _bad(snapshot, reason):
             "simulation_mode": "full_hit_damage_preview"}
 
 
-def _physical_hit(raw, attacker, defender):
+def _physical_hit(raw, attacker, defender, bullet_armor_reduction_pc=0):
+    if not isinstance(bullet_armor_reduction_pc, int) or not 0 <= bullet_armor_reduction_pc <= 100:
+        raise ValueError("invalid bullet armor reduction")
+    if bullet_armor_reduction_pc:
+        # Source Bullet.getReducedVictimArmor = uint(Math.round(0.01 * pct
+        # * victim.armor)). Bullet TEMPORARILY subtracts this number from
+        # target armor during inflictDamage and restores armor immediately.
+        # Standard attacker penetration is then applied independently.
+        original_armor = defender["armor"]
+        armor_removed = math.floor(original_armor * bullet_armor_reduction_pc / 100 + 0.5)
+        defender = {**defender, "armor": original_armor - armor_removed}
     result = adjust_physical_damage(raw, attacker, defender)
     if not result.stats_verified:
         raise ValueError("uncaptured physical damage modifier: " +
@@ -93,35 +103,59 @@ def analyze_full_hit(snapshot: dict) -> dict:
         if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 64:
             raise ValueError("weapon projectile/frame count not captured")
         if weapon == "Shotgun":
-            if n != 9 or raw != 14:
-                raise ValueError("Jackhammer requires source ShotgunUpg1: 9 bullets × 14 raw damage")
+            # The Jackhammer has TWO shots of SIX pellets each (per the
+            # upgrade description). The captured quantityBullets is 6.
+            if n != 6 or raw != 14:
+                raise ValueError("Jackhammer requires 2 shots × 6 pellets × 14 HP")
             display = "Jackhammer"
             hit = _physical_hit(raw, atk, defense)
+            components = [{"label": "pellets", "hits": 12,
+                           "hp_each": hit, "raw_each": raw}]
         elif weapon == "Kalash":
-            if not 3 <= n <= 8:
-                raise ValueError("unexpected Assault Rifle bullet count")
+            # Kalash sets Bullet.setArmorReductionPc(30) on EVERY bullet.
+            # Source Bullet temporarily subtracts round(armor * .30)
+            # before the normal attack/armor/penetration/HP pipeline.
+            percent = snapshot.get("weapon_armor_reduction")
+            if n != 3 or raw != 18 or percent != 30:
+                raise ValueError("Assault Rifle requires 3 bursts × 3 bullets × 18 HP with 30% armor reduction")
             display = "Assault Rifle"
-            hit = _physical_hit(raw, atk, defense)
+            hit = _physical_hit(raw, atk, defense, bullet_armor_reduction_pc=percent)
+            components = [{"label": "bullets", "bursts": 3,
+                           "bullets_per_burst": 3, "hits": 9,
+                           "hp_each": hit, "raw_each": raw,
+                           "armor_reduction_percent": percent}]
         elif weapon == "ElectroGun":
-            if n != 1:
-                raise ValueError("Energy Rifle fires one SHOCK projectile")
+            # Source _-S1A is SHOCK type: its first collision deals 45,
+            # then bounce dispatches 3 independent SHOCK customDamage
+            # events of 30 (static fields _-fI=3, _-g1c=30).
+            if n != 1 or raw != 45:
+                raise ValueError("Energy Rifle requires 45 HP main hit + 3 × 30 HP SHOCK strikes")
             display = "Energy Rifle"
             hit = _elemental_hit(raw, atk, defense, "SHOCK")
+            strike = _elemental_hit(30.0, atk, defense, "SHOCK")
+            components = [{"label": "initial_shock", "hits": 1,
+                           "hp_each": hit, "raw_each": raw},
+                          {"label": "electric_strikes", "hits": 3,
+                           "hp_each": strike, "raw_each": 30.0}]
         else:
             if snapshot.get("laser_burning") is not True:
                 raise ValueError("Requires FIRE Incinerator laser upgrade")
             display = "Incinerator"
             hit = _elemental_hit(raw, atk, defense, "FIRE")
+            components = [{"label": "beam_frames", "hits": n,
+                           "hp_each": hit, "raw_each": raw}]
         kamikaze = _physical_hit(KAMIKAZE_RAW_DAMAGE, atk, defense)
-        damage = n * hit
+        damage = sum(c["hits"] * c["hp_each"] for c in components)
+        total_hits = sum(c["hits"] for c in components)
         combined = damage + kamikaze
     except (ValueError, KeyError, TypeError, OverflowError) as exc:
         return _bad(snapshot, str(exc))
     return {
         "version": 2, "id": snapshot.get("id"),
         "status": "damage_prediction", "target": target_id, "weapon": weapon,
-        "weapon_name": display, "weapon_hit_count": n,
-        "per_hit_hp_damage": hit, "weapon_damage": damage,
+        "weapon_name": display, "weapon_hit_count": total_hits,
+        "per_hit_hp_damage": hit, "damage_components": components,
+        "weapon_damage": damage,
         "kamikaze_damage": kamikaze,
         "weapon_plus_kamikaze_damage": combined,
         "damage_type": ("FIRE" if weapon == "LaserGun" else
@@ -130,6 +164,6 @@ def analyze_full_hit(snapshot: dict) -> dict:
         "damage_assumption": ("All bullets / beam contact frames hit; point-blank "
                               "belt after volley. Excludes delayed FIRE DOT, "
                               "falloff, HP cap, movement and misses."),
-        "message": (f"{display}: {damage} HP (all {n} hits assumed)\n"
+        "message": (f"{display}: {damage} HP (all {total_hits} hits assumed)\n"
                     f"weapon+kamikaze: {combined} |         kamikaze damage:{kamikaze}")
     }

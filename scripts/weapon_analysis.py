@@ -221,7 +221,10 @@ def analyze_weapon(snapshot: dict) -> dict:
     started = time.perf_counter()
     if snapshot.get("version") != 2:
         raise ValueError("unsupported snapshot version")
-    if snapshot.get("weapon") == "Mortar" and (
+    if snapshot.get("weapon") in ("Shotgun", "Kalash", "ElectroGun", "LaserGun"):
+        from source_damage_preview import analyze_full_hit
+        result = analyze_full_hit(snapshot)
+    elif snapshot.get("weapon") == "Mortar" and (
             snapshot.get("mortar_variant") == "siege_destroyer"
             or snapshot.get("weapon_display") == "Siege Destroyer"):
         # Keep PR #18's Siege terrain decoder path identical for the

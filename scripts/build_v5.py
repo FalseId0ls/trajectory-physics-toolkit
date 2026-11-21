@@ -188,6 +188,28 @@ def main():
                              repr([str(p.relative_to(game)) for p in ground_paths[:12]]))
         ground_path = ground_paths[0]
         ground_path.write_text(hook_scene_ground_rgb(ground_path.read_text()))
+        # Make the original sealed Dodge buff counter readable by the UI.
+        # This changes ONLY the QName namespace on the existing private slot,
+        # including its pre-existing method references. No RNG/dodge method
+        # instructions are added, and the game still owns the counter.
+        exposed = []
+        dodge_fields = (
+            ("_-814.class.asasm",
+             'QName(PrivateNamespace("*", "ru.pragmatix.wormix.objects.buffs.buff:_-814"), "dodgeCounter")',
+             'QName(PackageNamespace("", "#0"), "dodgeCounter")'),
+            ("_-FY.class.asasm",
+             'QName(PrivateNamespace("*", "ru.pragmatix.wormix.objects.buffs.race:_-FY"), "_-H1C")',
+             'QName(PackageNamespace("", "#0"), "_-H1C")'),
+        )
+        for basename, before, after in dodge_fields:
+            found = list(game.rglob(basename))
+            if len(found) != 1:
+                raise ValueError("Dodge source class missing: " + basename)
+            original_text = found[0].read_text()
+            if original_text.count(before) < 2:
+                raise ValueError("Missing original Dodge trait or method refs: " + basename)
+            found[0].write_text(original_text.replace(before, after))
+            exposed.append(found[0].relative_to(game))
         run(tools / "rabcasm", game / "game-0.main.asasm")
         result = work / "v5.swf"
         shutil.copyfile(baseline, result)
@@ -205,6 +227,7 @@ def main():
                    "FugasNativeShotObserver.class.asasm", "FugasNativeShotObserver.script.asasm",
                    "FugasNativePhysicsAudit.class.asasm", "FugasNativePhysicsAudit.script.asasm")}
         allowed.add(ground_path.relative_to(game))
+        allowed.update(exposed)
         unrelated = [str(path) for path, before in old.items() if path not in allowed and
                      instruction_template(before) != instruction_template((rebuilt / path).read_text())]
         if unrelated:
@@ -233,7 +256,8 @@ def main():
                   "compiled_script_scopes": scopes, "compiled_script_stacks": stacks, "trace_calls_retained": True,
                   "unrelated_class_script_template_changes": unrelated,
                   "expected_changed_game_classes": ["Application", "MobileMain",
-                                                    "FugasAimMod", "SceneGround"],
+                                                    "FugasAimMod", "SceneGround",
+                                                    "DodgeBuff", "CatDodge"],
                   "ground_rgb_source": "SceneGround.init -> GeneratedTilesData.tileDataArray -> TileData.bitmapData.getPixel",
                   "new_game_classes": ["FugasDiagnostics", "FugasNativeTerrainProbe",
                                        "FugasNativeFlightSearch", "FugasNativeWorld",

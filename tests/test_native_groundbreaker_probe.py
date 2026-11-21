@@ -50,7 +50,7 @@ class NativeGroundBreakerProbeSourceTests(unittest.TestCase):
         self.assertIn('getBarrelPoint(candidate.angle)', flight)
         self.assertIn('MAX_CANDIDATES', flight)
         self.assertIn('SUBSTEPS_PER_PUMP', flight)
-        self.assertIn('setNativePreviewAction', diagnostics)
+        # The source-only native diagnostic remains callable, but its\n        # visible Native preview button was deliberately removed.\n        self.assertNotIn('setNativePreviewAction', diagnostics)
         self.assertIn('NATIVE MAIN-SHELL ONLY', self.mod)
         self.assertIn('FugasNativeFlightSearch.pump(', self.mod)
         self.assertNotIn('weapon.fire(', flight)

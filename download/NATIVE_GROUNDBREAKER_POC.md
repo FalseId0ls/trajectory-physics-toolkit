@@ -1,3 +1,57 @@
+## Python bridge integration of uploaded worm-physics kit (2026-11-21)
+
+**Normal entry point unchanged**: from the root of this repo,
+
+```bash
+python3 scripts/bridge.py --dump-snapshots snapshots
+```
+
+For an Android launcher attached by USB also run
+`adb reverse tcp:51337 tcp:51337` in another terminal. In the patched
+game select GroundBreaker, tap **Aim menu** (not Native preview), and
+select a target. The existing v2 framed JSON protocol and port 51337
+remain unchanged. Snapshots and observed shot traces still save to
+`snapshots/` where `physics_oracle.compare` can analyze them.
+
+The standard Python `analyze_weapon -> drown_solver -> shards.run_sample`
+path now **automatically attaches one original-source-ported
+`UnitModel` to each simulated GroundBreaker worm** via
+`groundbreaker_unit_adapter.py`; no flags or additional process.
+`shards.knockback_pop` delegates damaged-worm impulses to
+`UnitModel.on_damaged`, and `shards.step_worm` delegates every frame
+to `UnitModel.next_state`. The existing source-ordered
+`GroundBreakerSceneScheduler` still moves game objects before
+`Scene.FRAME` shard-fuse listeners, and the port can now execute
+original rolling, crawling, the 1e-6 collision cutoff, 1e-7 precision,
+and on-collision unstick crater calls in its **private** mutable world.
+Other weapon analyzers keep their previous methods.
+
+`scripts/unit_physics.py` vendors the exact original `unit_physics.py`
+from the uploaded `wormix-physics-kit.zip` as a lossless, checksum-
+validated zlib+base64 payload. `python3 -c 'import sys; sys.path.insert(0,
+"scripts"); from unit_physics import source_text; print(source_text())'`
+prints the full readable original source for review. SHA-256
+`31b6f74c1d3fa8d1e857cd0a00127676f67a3a2497885ff9a6c41815fc9328f8`.
+
+**Scope and remaining blockers:** the kit's 115/115 and 235/235 frame
+matches come from two provided original AIR traces under *recorded
+explosion timing, positions, damage power, and fitted crater stencils*.
+The kit itself did not contain the full trace fixtures to reproduce
+those claims in this environment. GroundBreaker shard trajectories,
+fire-time RNG and all AIR event listeners are **not yet engine-verified**.
+The latest bridge still uses its prior, unverified analytic raster
+policy for candidate search; the uploaded `flash_raster.py` calibration
+has not been made the production ground backend. The SWF currently
+captures RGB24, not the original ARGB alpha state required for exact
+mid-battle rerasterization. Therefore **do not claim full-shot physics
+or drowning parity merely because the same bridge command now uses the
+worm model**.
+
+The standalone raster calibration app from the previous update remains
+available separately. Save `wormix-raster-calibration.json` and a new
+`snapshot-*.json` plus corresponding `shot-trace-*.json` pair to test
+the remaining mismatches.
+
 # Native GroundBreaker isolation POC — stages 1–4 (experimental)
 
 **Status: experimental, NOT a complete native physics replay.** This branch

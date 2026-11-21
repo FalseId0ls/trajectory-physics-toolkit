@@ -50,7 +50,7 @@ post-explosion worm fall:
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 import math
 import os
@@ -208,7 +208,8 @@ def clear_fall(crater: Crater, target: Worm, worms: list[Worm], gravity: float,
                 x, y = math.floor(px), math.floor(py)
                 if not crater.terrain.covered(x, y, margin=18):
                     return None  # outside captured area, not a proven drown
-                if y > crater.terrain.water_y:
+                if y > (target.sink_level if target.sink_level is not None
+                        else crater.terrain.water_y):
                     path.append([x, y])
                     return path
                 if y < -1.2 * crater.terrain.height or x < -crater.terrain.width or x > 2 * crater.terrain.width:
@@ -424,7 +425,7 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
             details.pop("ally_drown_probability", None)
             details["seeded_enemy_drowned"] = True
             details["seeded_ally_drowned"] = bool(ally_probability)
-        rank = (probability, -abs(taps), -charge, -ally_probability)
+        rank = (charge, probability, -abs(taps), -ally_probability)
         item = (rank, details)
         if status in ("predicted", "conditional"):
             if best_safe is None or rank > best_safe[0]:
@@ -453,7 +454,7 @@ def shard_assisted_result(snapshot, terrain, permanent, worms, gravity, damage,
     return None
 
 
-def analyze_drown(snapshot: dict) -> dict:
+def _analyze_drown_once(snapshot: dict, water_shift_pixels: int = 0) -> dict:
     result = {"version": 2, "id": snapshot.get("id"), "status": "none",
               "message": "No modeled drowning shot found at the available launch powers."}
     weapon = snapshot.get("weapon")
@@ -466,14 +467,20 @@ def analyze_drown(snapshot: dict) -> dict:
     if weapon not in ("GroundBreaker", "WatermelonBomb") or snapshot.get("mode") != "drown":
         raise ValueError("unsupported analysis mode/weapon")
     terrain_data = snapshot["terrain"]
-    terrain = Terrain.from_snapshot(terrain_data)
+    original_terrain = Terrain.from_snapshot(terrain_data)
+    terrain = (replace(original_terrain, water_y=original_terrain.water_y - water_shift_pixels)
+               if water_shift_pixels else original_terrain)
     permanent = Terrain.from_permanent_snapshot(terrain_data)
     if not isinstance(snapshot["worms"], list) or not 1 <= len(snapshot["worms"]) <= 256:
         raise ValueError("invalid worm list")
-    worms = [Worm.from_snapshot(w, terrain) for w in snapshot["worms"]]
+    worms = [Worm.from_snapshot(w, original_terrain) for w in snapshot["worms"]]
+    if water_shift_pixels:
+        worms = [replace(w, sink_level=w.sink_level - water_shift_pixels) for w in worms]
     if len({w.id for w in worms}) != len(worms):
         raise ValueError("duplicate worm id")
-    shooter = Worm.from_snapshot(snapshot["shooter"], terrain)
+    shooter = Worm.from_snapshot(snapshot["shooter"], original_terrain)
+    if water_shift_pixels:
+        shooter = replace(shooter, sink_level=shooter.sink_level - water_shift_pixels)
     if shooter.enemy or shooter not in worms:
         raise ValueError("invalid shooter")
     if terrain.roi is not None:
@@ -585,7 +592,8 @@ def analyze_drown(snapshot: dict) -> dict:
                 if (not target.enemy or
                         not terrain.covered(math.floor(target.x),
                                             math.floor(target.y), margin=18) or
-                        target.y >= terrain.water_y or
+                        target.y >= (target.sink_level if target.sink_level is not None
+                                     else terrain.water_y) or
                         target.hp <= math.ceil(expected_damage(
                             impact, target, damage, damage_radius))):
                     continue
@@ -610,7 +618,7 @@ def analyze_drown(snapshot: dict) -> dict:
                 if falling_allies:
                     if weapon == "GroundBreaker":
                         add_candidate(impact, angle, trajectory, target, charge, power)
-                    candidate_rank = (-abs(taps), -charge, target.hp, -abs(angle))
+                    candidate_rank = (charge, -abs(taps), target.hp, -abs(angle))
                     if unsafe_rank is None or candidate_rank > unsafe_rank:
                         unsafe_rank = candidate_rank
                         unsafe_main = {
@@ -636,7 +644,7 @@ def analyze_drown(snapshot: dict) -> dict:
                             "limitations": "Main-blast fall is deterministic only in the approximate model."
                         }
                     continue
-                rank = (-abs(taps), -charge, target.hp, -abs(angle))
+                rank = (charge, -abs(taps), target.hp, -abs(angle))
                 if best_rank is None or rank > best_rank:
                     best_rank = rank
                     result = {
@@ -676,3 +684,51 @@ def analyze_drown(snapshot: dict) -> dict:
                 "the real weapon may still drown the target."
             )
     return result
+
+
+def analyze_drown(snapshot: dict) -> dict:
+    """Original-source sink levels plus optional next-turn ground submersion.
+
+    SOURCE PVP settings._-Mf.PVP = (20 pixels, starts turn 7, end -1).
+    Scene.increaseWaterHeight actually shifts ground AND units down, leaving
+    absolute water.y fixed: on pre-shift snapshot coordinates this equals
+    testing each unit's getSinkLevel() minus 20. This is a counterfactual
+    terminal water shift, not a guarantee the current shot will land.
+    """
+    baseline = _analyze_drown_once(snapshot)
+    target_id = str(snapshot.get("target_id", ""))
+    target_data = next((w for w in snapshot.get("worms", ())
+                        if str(w.get("id")) == target_id), {})
+    special = bool(target_data.get("water_protection") is True or
+                   target_data.get("sinkable") is False)
+    baseline["water_dependence"] = "without_turn_shift" if baseline.get("status") in (
+        "predicted", "conditional", "unsafe", "low_confidence") else "unknown"
+    baseline["target_special_sink_threshold"] = special
+    if baseline["water_dependence"] == "without_turn_shift":
+        baseline["message"] += (
+            " MODELED DROWN WITHOUT next-turn water change" +
+            (" (demon/underwater protection: scene-bottom threshold)." if special else "."))
+        return baseline
+    delta = snapshot.get("water_rise_next_turn_px")
+    if not isinstance(delta, int) or isinstance(delta, bool) or delta <= 0:
+        baseline["water_rise_next_turn_px"] = 0
+        return baseline
+    if delta > 300:
+        baseline["water_rise_next_turn_unverified"] = True
+        return baseline
+    after = _analyze_drown_once(snapshot, delta)
+    if after.get("status") not in ("predicted", "conditional", "unsafe", "low_confidence"):
+        baseline["water_rise_next_turn_px"] = delta
+        return baseline
+    after["water_rise_next_turn_px"] = delta
+    after["water_dependence"] = "requires_next_turn_ground_shift"
+    after["target_special_sink_threshold"] = special
+    after["status"] = "conditional" if after["status"] == "predicted" else after["status"]
+    after["message"] = (
+        "WATER-SHIFT-ONLY: target is NOT modeled to drown before the next turn; "
+        "drowns only IF the game applies its %dpx ground/worm submersion "
+        "after this move. " % delta +
+        ("DEMON/UNDERWATER PROTECTION: only conditional crossing of the "
+         "scene-bottom sink threshold. " if special else "") +
+        after["message"])
+    return after
